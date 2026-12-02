@@ -30,3 +30,11 @@ Choices that deviate from the brief, or fill a gap in it, and why.
 - **Mileage typed on the Add car screen is checked against the MOT reading** before anything is saved.
 - **Added `expo-font` and `expo-asset`**, the peer dependencies of `@expo/vector-icons`. All three are in Expo Go.
 - **Maestro flows target the preview APK** (`uk.carcare.app`), not Expo Go.
+
+## Stage 3
+
+- **Seller and guide links open with `Linking.openURL`**, which sends a plain Android browser intent. `expo-web-browser` was removed because nothing needs an in-app browser.
+- **Seller search URLs are guesses** (`TODO(confirm)` in `app/src/domain/affiliate.ts`). A configured template must be `https://` and contain `{q}`, or the plain search link is used instead. The search term is the car's make and model plus the part's search term.
+- **The guide screen adds one fixed safety line:** "Follow the guide's own steps and torque settings. If you're not sure, use a garage." It gives no steps or settings of its own.
+- **Forecast bars are scaled to the largest share on the screen**, so the top row fills the bar (as in the wireframe). The percentage is always printed next to the bar.
+- **Tapping an advisory's text opens its guide** when one exists for that part. Tapping the box ticks it.

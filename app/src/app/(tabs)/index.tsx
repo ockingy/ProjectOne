@@ -8,6 +8,7 @@ import type { Car } from '../../domain/types';
 import {
   Button,
   Card,
+  DemoTag,
   ErrorText,
   Heading,
   Loading,
@@ -28,20 +29,23 @@ export default function GarageScreen() {
   const { data, error, reload } = useLoad(async () => {
     const cars = await ds.getCars();
     const main = cars.find((c) => c.isMain) ?? null;
-    const todos = main ? await ds.getTodos(main.id) : [];
-    return { cars, main, todos };
+    const [todos, forecast, guides] = main
+      ? await Promise.all([ds.getTodos(main.id), ds.getForecast(main.id), ds.getGuides(main.id)])
+      : [[], null, []];
+    return { cars, main, todos, forecast, guides };
   });
 
   if (error) return <ErrorText>{error.message}</ErrorText>;
   if (!data) return <Loading />;
 
-  const { cars, main, todos } = data;
+  const { cars, main, todos, forecast, guides } = data;
+  const guideFor = (partCode: string | null) => guides.find((g) => g.partCode === partCode);
   const others = cars.filter((c) => c !== main);
   const openCount = todos.filter((t) => t.status === 'open').length;
 
   async function makeMain(car: Car) {
     await ds.setMainCar(car.id);
-    await reload();
+    reload();
   }
 
   if (!main) {
@@ -103,18 +107,46 @@ export default function GarageScreen() {
         {todos.length === 0 ? (
           <Muted>No advisories on the last MOT.</Muted>
         ) : (
-          todos.map((t) => (
-            <TodoRow
-              key={t.id}
-              todo={t}
-              onToggle={async () => {
-                await ds.setTodoDone(t.id, t.status !== 'done');
-                await reload();
-              }}
-            />
-          ))
+          todos.map((t) => {
+            const guide = guideFor(t.partCode);
+            return (
+              <TodoRow
+                key={t.id}
+                todo={t}
+                onToggle={async () => {
+                  await ds.setTodoDone(t.id, t.status !== 'done');
+                  reload();
+                }}
+                onOpen={
+                  guide ? () => router.push(`/guide/${guide.id}?carId=${main.id}`) : undefined
+                }
+              />
+            );
+          })
         )}
       </Card>
+
+      <Heading right={forecast?.isDemo ? <DemoTag /> : undefined}>Likely next</Heading>
+      <Pressable
+        testID="likely-next-preview"
+        accessibilityRole="button"
+        accessibilityLabel="Likely next. See all forecasts for this car."
+        onPress={() => router.push(`/likely-next/${main.id}`)}
+      >
+        <Card>
+          {forecast && forecast.rows.length > 0 ? (
+            forecast.rows.slice(0, 2).map((r) => (
+              <View key={r.partCode} style={styles.row}>
+                <Text style={[styles.body, styles.grow]}>{r.label}</Text>
+                <Text style={styles.strong}>{r.pct}%</Text>
+              </View>
+            ))
+          ) : (
+            <Muted>No forecast for this car and mileage yet.</Muted>
+          )}
+          <Muted>From MOT results · see all</Muted>
+        </Card>
+      </Pressable>
 
       {others.length > 0 && <Heading>Other cars</Heading>}
       {others.map((car) => (

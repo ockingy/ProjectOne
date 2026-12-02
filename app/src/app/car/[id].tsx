@@ -65,6 +65,27 @@ export default function CarScreen() {
         <KeyValue label="First registered" value={formatDate(car.firstRegistered)} />
       </Card>
 
+      <View style={styles.row}>
+        <View style={styles.grow}>
+          <Button
+            label="MOT history"
+            kind="ghost"
+            icon="time-outline"
+            testID="open-mot-history"
+            onPress={() => router.push(`/mot/${car.id}`)}
+          />
+        </View>
+        <View style={styles.grow}>
+          <Button
+            label="Likely next"
+            kind="ghost"
+            icon="analytics-outline"
+            testID="open-likely-next"
+            onPress={() => router.push(`/likely-next/${car.id}`)}
+          />
+        </View>
+      </View>
+
       <Heading>Mileage</Heading>
       <Card>
         <MileageEditor car={car} onSaved={reload} />
@@ -78,7 +99,7 @@ export default function CarScreen() {
           testID="make-main"
           onPress={async () => {
             await ds.setMainCar(car.id);
-            await reload();
+            reload();
           }}
         />
       )}
@@ -94,7 +115,7 @@ export default function CarScreen() {
               todo={t}
               onToggle={async () => {
                 await ds.setTodoDone(t.id, t.status !== 'done');
-                await reload();
+                reload();
               }}
             />
           ))

@@ -1,0 +1,25 @@
+# Open a guide and tap a seller button. Maestro can't intercept an Android intent, so this
+# checks the app hands off to the browser (the guide screen leaves the foreground), then
+# goes back. The seller's site may start to load; nothing else is asserted about it.
+appId: uk.carcare.app
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: 'tab-guides'
+- tapOn:
+    id: 'guide-g-astra-front-discs'
+- assertVisible: 'Medium'
+- assertVisible: '.*reviewed 4 Nov 2026.*'
+- assertVisible: '• Axle stands'
+- scrollUntilVisible:
+    element:
+      id: 'seller-ecp'
+- assertVisible: "Affiliate links. We may earn commission. Check fit on the seller's site."
+- tapOn:
+    id: 'seller-ecp'
+- assertNotVisible:
+    id: 'guide-screen'
+- back
+- assertVisible:
+    id: 'guide-screen'

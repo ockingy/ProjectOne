@@ -29,3 +29,5 @@ export function forecastForCar(
     )
     .sort((a, b) => b.pct - a.pct);
 }
+
+export const FORECAST_DISCLAIMER = 'Averages from MOT results for this model. Not a diagnosis.';

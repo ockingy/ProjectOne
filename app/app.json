@@ -23,6 +23,6 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": ["expo-router", "expo-web-browser", "expo-font", "expo-asset"]
+    "plugins": ["expo-router", "expo-font", "expo-asset"]
   }
 }

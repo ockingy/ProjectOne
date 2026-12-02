@@ -127,6 +127,7 @@ export function Button({
   disabled,
   testID,
   icon,
+  accessibilityHint,
 }: {
   label: string;
   onPress: () => void;
@@ -134,11 +135,13 @@ export function Button({
   disabled?: boolean;
   testID?: string;
   icon?: keyof typeof Ionicons.glyphMap;
+  accessibilityHint?: string;
 }) {
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -314,6 +317,30 @@ export function TodoRow({
   );
 }
 
+/** A horizontal bar for a percentage. `scaleMax` is the value that fills the bar. */
+export function PercentBar({
+  pct,
+  scaleMax,
+  label,
+}: {
+  pct: number;
+  scaleMax: number;
+  label: string;
+}) {
+  const width = `${Math.max(2, Math.min(100, (pct / Math.max(scaleMax, 1)) * 100))}%` as const;
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={{ min: 0, max: 100, now: pct, text: `${pct}%` }}
+      style={styles.barTrack}
+    >
+      <View style={[styles.barFill, { width }]} />
+    </View>
+  );
+}
+
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   screenContent: { padding: space.lg, gap: space.md, paddingBottom: space.xl * 2 },
@@ -372,5 +399,7 @@ export const styles = StyleSheet.create({
   buttonSolid: { backgroundColor: colors.ink },
   buttonDanger: { borderColor: colors.danger },
   buttonText: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  barTrack: { height: 10, borderRadius: 5, backgroundColor: colors.fill, overflow: 'hidden' },
+  barFill: { height: 10, borderRadius: 5, backgroundColor: colors.ink },
   iconButton: { minWidth: TOUCH, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center' },
 });

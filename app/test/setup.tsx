@@ -13,6 +13,9 @@ import GuidesScreen from '../src/app/(tabs)/guides';
 import AddCarScreen from '../src/app/add-car';
 import CarScreen from '../src/app/car/[id]';
 import SettingsScreen from '../src/app/settings';
+import MotHistoryScreen from '../src/app/mot/[carId]';
+import LikelyNextScreen from '../src/app/likely-next/[carId]';
+import GuideScreen from '../src/app/guide/[id]';
 
 export const TODAY = CONTRACT_TODAY;
 
@@ -34,4 +37,7 @@ export const routes = {
   'add-car': AddCarScreen,
   'car/[id]': CarScreen,
   settings: SettingsScreen,
+  'mot/[carId]': MotHistoryScreen,
+  'likely-next/[carId]': LikelyNextScreen,
+  'guide/[id]': GuideScreen,
 };
