@@ -11,3 +11,14 @@ Choices that deviate from the brief, or fill a gap in it, and why.
 - **Expo template licence removed.** `create-expo-app` added an MIT licence naming Expo's company. Choosing a licence is the owner's call.
 - **Routes in `app/src/app/`**, following the Expo Router convention in the template's `AGENTS.md`. Screen tests live in `app/test/`, because Expo Router bundles every file under `src/app/` as a route.
 - **Emulator and Maestro cannot run in the cloud sandbox** (no KVM), so E2E flows and emulator screenshots must be run on a local machine. The CI workflow covers lint, format, type-check, unit tests and the Android JS bundle export.
+
+## Stage 1
+
+- **A lower MOT reading never lowers the floor.** The brief says the floor is "the latest MOT reading" and that a new reading "still raises the floor". I read that as: the floor only goes up. A lower reading (a typo at the test centre, say) changes nothing, and the user can correct it once with "Report a wrong reading".
+- **`UNREADABLE` readings are ignored as well as `NO_ODOMETER`**, because neither has a usable value. Kilometre readings are converted to miles. `TODO(confirm)`: DVSA's exact unit values.
+- **"Report a wrong reading" sets both the mileage and the floor** to the corrected value, dated today. It works once per car.
+- **Job and fill-up mileages are checked against the floor but do not change the car's mileage.** The car's mileage changes only when the user updates it or a new MOT arrives. That keeps the demo's "74,000, as of 14 Mar 2026" intact, and it is a question for you (see the end-of-stage notes).
+- **To-dos are due 14 days before MOT expiry, or today** if that date has passed (as on the demo Fiesta, whose MOT has expired).
+- **Same-day fail and retest:** the pass counts as the latest test.
+- **Deleting the account in demo mode empties the garage**, and "Reset demo data" brings the three cars back. This is also how the E2E "add ET14 UNJ" flow starts from an empty garage.
+- **Errors carry messages that are safe to show the user** (`DataError` with a code). Screens show the message as-is.
