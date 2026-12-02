@@ -21,7 +21,8 @@ npx expo start         # dev server (Expo Go)
 EXPO_OFFLINE=1 npx expo export --platform android   # build the JS bundle
 EXPO_OFFLINE=1 npx expo install <pkg>               # add an SDK-compatible package
                                                      # (EXPO_OFFLINE is needed in the cloud sandbox: api.expo.dev is blocked)
-maestro test e2e/      # E2E on an Android emulator (needs a local emulator)
+maestro test e2e/      # E2E on an Android emulator with the preview APK (not runnable in the cloud sandbox)
+# Web-rendered screenshots into docs/screens: see docs/screens/README.md
 
 cd pipeline && python3 -m pytest -q
 ```
@@ -41,4 +42,10 @@ cd pipeline && python3 -m pytest -q
 
 ## Stages
 
-Demo track 0–5 (stop at 5 for the owner to try it), then live track 6–10. See the brief in the first session for detail.
+Demo track 0–5 is done; the owner is trying it on their phone (`docs/DEMO.md`). Next comes the live track, 6–10: Supabase and RLS, auth, the DVLA/DVSA edge functions with mock mode, the forecast pipeline with `supabaseSource` passing `app/src/data/contract.ts`, then receipts, push and hardening.
+
+## Testing notes
+
+- The DataSource contract suite is `app/src/data/contract.ts`. Any new source must pass it.
+- Screen tests use `renderRouter` from `expo-router/testing-library` with the route map in `app/test/setup.tsx`. RNTL 14's `fireEvent` is async, so always `await` it.
+- `clock.today` and the demo source are pinned to 2 Dec 2026 in tests.

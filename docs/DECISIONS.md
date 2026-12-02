@@ -47,3 +47,8 @@ Choices that deviate from the brief, or fill a gap in it, and why.
 - **Dates are typed day/month/year** (for example 02/12/2026) and cannot be in the future. No date-picker library, to stay inside Expo Go with nothing extra.
 - **A fill-up is always dated today**, as a quick add should be.
 - **Receipt scanning is not shown** in this version. It is planned for Stage 10, and it must not block the demo.
+
+## Stage 5
+
+- **Added `react-native-web`, `react-dom` and `@expo/metro-runtime`** so the app also renders on the web. This was used to screenshot every screen in a headless browser, because the sandbox has no Android emulator. They don't affect Expo Go or the APK, and they give a head start on the web version.
+- **`docs/screens/` holds web renders, not emulator screenshots**, and says so in its README.
