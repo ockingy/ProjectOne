@@ -33,3 +33,21 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Secrets: only .env.example files are committed
+.env
+.env.*
+!.env.example
+
+# Node / Expo
+node_modules/
+.expo/
+
+# Python
+__pycache__/
+.pytest_cache/
+.venv/
+
+# Supabase local
+supabase/.temp/
+supabase/.branches/
