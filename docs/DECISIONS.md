@@ -38,3 +38,12 @@ Choices that deviate from the brief, or fill a gap in it, and why.
 - **The guide screen adds one fixed safety line:** "Follow the guide's own steps and torque settings. If you're not sure, use a garage." It gives no steps or settings of its own.
 - **Forecast bars are scaled to the largest share on the screen**, so the top row fills the bar (as in the wireframe). The percentage is always printed next to the bar.
 - **Tapping an advisory's text opens its guide** when one exists for that part. Tapping the box ticks it.
+
+## Stage 4
+
+- **Cost per mile** is everything spent on the car in the last 365 days, divided by the miles between the lowest and highest mileage recorded on cost entries in that window. It is blank until there are two different readings. The demo Astra starts at 24.7p per mile.
+- **Logged jobs are filed as repairs** in costs. The demo's seeded services are filed as services. Choosing a kind when logging a job can come later if you want it.
+- **The Log a job part picker** offers the parts from open advisories, any part passed in from a guide, and "Other". A full 30-part picker felt too heavy for the demo.
+- **Dates are typed day/month/year** (for example 02/12/2026) and cannot be in the future. No date-picker library, to stay inside Expo Go with nothing extra.
+- **A fill-up is always dated today**, as a quick add should be.
+- **Receipt scanning is not shown** in this version. It is planned for Stage 10, and it must not block the demo.

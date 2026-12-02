@@ -21,6 +21,8 @@ export default function RootLayout() {
         <Stack.Screen name="mot/[carId]" options={{ title: 'MOT history' }} />
         <Stack.Screen name="likely-next/[carId]" options={{ title: 'Likely next' }} />
         <Stack.Screen name="guide/[id]" options={{ title: 'Job guide' }} />
+        <Stack.Screen name="log-job" options={{ title: 'Log a job' }} />
+        <Stack.Screen name="add-fuel" options={{ title: 'Add fuel fill-up' }} />
       </Stack>
     </>
   );

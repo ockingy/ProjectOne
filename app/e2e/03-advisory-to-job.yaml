@@ -1,0 +1,41 @@
+# Tick an advisory by hand, then log a job for another part and see that to-do close too.
+appId: uk.carcare.app
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: 'todo-list'
+# Tick the wiper blade advisory by hand.
+- tapOn:
+    id: 'todo-check-wiper_blade'
+- assertVisible:
+    id: 'todo-check-wiper_blade'
+    checked: true
+# Open the brake disc advisory's guide and log the job.
+- tapOn: 'Front brake discs worn.*'
+- assertVisible:
+    id: 'guide-screen'
+- scrollUntilVisible:
+    element:
+      id: 'log-this-job'
+- tapOn:
+    id: 'log-this-job'
+- tapOn:
+    id: 'job-cost'
+- inputText: '84.50'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'save-job'
+- tapOn:
+    id: 'save-job'
+- assertVisible:
+    id: 'todo-check-brake_disc_front'
+    checked: true
+- assertVisible:
+    id: 'todo-check-tyre'
+    checked: false
+# The Costs tab shows the job.
+- tapOn:
+    id: 'tab-costs'
+- assertVisible: 'Front brake discs'

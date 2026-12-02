@@ -1,0 +1,24 @@
+# Adding a fuel fill-up changes cost per mile.
+appId: uk.carcare.app
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: 'tab-costs'
+- assertVisible: '24.7p per mile'
+- tapOn:
+    id: 'add-fuel-button'
+- tapOn:
+    id: 'fuel-litres'
+- inputText: '33.5'
+- tapOn:
+    id: 'fuel-amount'
+- inputText: '50.25'
+- tapOn:
+    id: 'fuel-mileage'
+- inputText: '78400'
+- hideKeyboard
+- tapOn:
+    id: 'save-fuel'
+- assertNotVisible: '24.7p per mile'
+- assertVisible: 'Fuel, 33.5 L'

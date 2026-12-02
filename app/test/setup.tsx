@@ -16,6 +16,8 @@ import SettingsScreen from '../src/app/settings';
 import MotHistoryScreen from '../src/app/mot/[carId]';
 import LikelyNextScreen from '../src/app/likely-next/[carId]';
 import GuideScreen from '../src/app/guide/[id]';
+import LogJobScreen from '../src/app/log-job';
+import AddFuelScreen from '../src/app/add-fuel';
 
 export const TODAY = CONTRACT_TODAY;
 
@@ -40,4 +42,6 @@ export const routes = {
   'mot/[carId]': MotHistoryScreen,
   'likely-next/[carId]': LikelyNextScreen,
   'guide/[id]': GuideScreen,
+  'log-job': LogJobScreen,
+  'add-fuel': AddFuelScreen,
 };

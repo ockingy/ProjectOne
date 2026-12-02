@@ -6,6 +6,8 @@ import {
   formatNumber,
   formatPounds,
   normaliseReg,
+  parseUkDate,
+  toUkDateInput,
 } from './format';
 
 it.each([
@@ -39,4 +41,21 @@ it('adds days across a month and a year', () => {
   expect(addDays('2027-03-13', -14)).toBe('2027-02-27');
   expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
   expect(daysBetween('2026-12-02', '2027-03-13')).toBe(101);
+});
+
+describe('parseUkDate', () => {
+  it.each([
+    ['2/12/2026', '2026-12-02'],
+    ['02/12/26', '2026-12-02'],
+    ['14-03-2026', '2026-03-14'],
+    ['29/02/2028', '2028-02-29'],
+    ['29/02/2027', null],
+    ['31/04/2026', null],
+    ['2026-12-02', null],
+    ['', null],
+  ])('%p -> %p', (input, expected) => expect(parseUkDate(input)).toBe(expected));
+
+  it('round-trips with toUkDateInput', () => {
+    expect(parseUkDate(toUkDateInput('2026-03-14'))).toBe('2026-03-14');
+  });
 });

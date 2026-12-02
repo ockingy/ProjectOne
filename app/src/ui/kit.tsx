@@ -341,6 +341,48 @@ export function PercentBar({
   );
 }
 
+/** A row of mutually exclusive options. */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  testID,
+  vertical,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  label: string;
+  testID?: string;
+  vertical?: boolean;
+}) {
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={label}
+      style={[styles.seg, vertical && { flexDirection: 'column' }]}
+      testID={testID}
+    >
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            testID={testID ? `${testID}-${o.value}` : undefined}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            onPress={() => onChange(o.value)}
+            style={[styles.segItem, on && styles.segOn]}
+          >
+            <Text style={[styles.segText, on && { color: colors.panel }]}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   screenContent: { padding: space.lg, gap: space.md, paddingBottom: space.xl * 2 },
@@ -399,6 +441,23 @@ export const styles = StyleSheet.create({
   buttonSolid: { backgroundColor: colors.ink },
   buttonDanger: { borderColor: colors.danger },
   buttonText: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  seg: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+  },
+  segItem: {
+    flex: 1,
+    minHeight: TOUCH,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.xs,
+    backgroundColor: colors.panel,
+  },
+  segOn: { backgroundColor: colors.ink },
+  segText: { fontSize: 14, fontWeight: '500', color: colors.ink, textAlign: 'center' },
   barTrack: { height: 10, borderRadius: 5, backgroundColor: colors.fill, overflow: 'hidden' },
   barFill: { height: 10, borderRadius: 5, backgroundColor: colors.ink },
   iconButton: { minWidth: TOUCH, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center' },
