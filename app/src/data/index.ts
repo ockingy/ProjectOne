@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { isDemoMode } from '../config';
-import { toIsoDate } from '../domain/format';
+import { clock } from '../clock';
 import type { DataSource } from './DataSource';
 import { createDemoSource } from './demoSource';
 
@@ -14,7 +14,7 @@ export function getDataSource(): DataSource {
     // supabaseSource arrives in Stage 9.
     throw new Error('Live mode is not built yet. Set EXPO_PUBLIC_DEMO_MODE=true.');
   }
-  instance = createDemoSource({ store: AsyncStorage, today: () => toIsoDate(new Date()) });
+  instance = createDemoSource({ store: AsyncStorage, today: () => clock.today() });
   return instance;
 }
 

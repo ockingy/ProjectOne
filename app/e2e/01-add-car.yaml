@@ -1,0 +1,26 @@
+# Add ET14 UNJ to an empty garage and see it first, tagged "Main car".
+appId: uk.carcare.app
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: 'open-settings'
+- tapOn:
+    id: 'delete-account'
+- tapOn: '(?i)delete'
+- assertVisible: 'Your garage is empty'
+- tapOn:
+    id: 'add-car-button'
+- tapOn:
+    id: 'plate-input'
+- inputText: 'ET14 UNJ'
+- hideKeyboard
+- tapOn:
+    id: 'lookup-button'
+- assertVisible: 'Vauxhall Astra GTC 1.6 Turbo'
+- tapOn:
+    id: 'add-to-garage'
+- assertVisible:
+    id: 'garage-car-ET14 UNJ'
+- assertVisible:
+    id: 'main-car-tag'

@@ -22,3 +22,11 @@ Choices that deviate from the brief, or fill a gap in it, and why.
 - **Same-day fail and retest:** the pass counts as the latest test.
 - **Deleting the account in demo mode empties the garage**, and "Reset demo data" brings the three cars back. This is also how the E2E "add ET14 UNJ" flow starts from an empty garage.
 - **Errors carry messages that are safe to show the user** (`DataError` with a code). Screens show the message as-is.
+
+## Stage 2
+
+- **The Jobs, Costs and Guides tabs show the main car.** Starring a car switches what they show. This keeps the tab screens simple.
+- **A car's detail screen is where mileage is updated** (checklist step 2, "Tap the car"). The garage card shows the mileage and its date.
+- **Mileage typed on the Add car screen is checked against the MOT reading** before anything is saved.
+- **Added `expo-font` and `expo-asset`**, the peer dependencies of `@expo/vector-icons`. All three are in Expo Go.
+- **Maestro flows target the preview APK** (`uk.carcare.app`), not Expo Go.

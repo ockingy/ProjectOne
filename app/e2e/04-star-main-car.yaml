@@ -1,0 +1,15 @@
+# Starring another car makes it the main car, shown first.
+appId: uk.carcare.app
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: 'star-YH66 RVO'
+- tapOn:
+    id: 'star-YH66 RVO'
+# The main car card has no star; the old main car now has one.
+- assertNotVisible:
+    id: 'star-YH66 RVO'
+- assertVisible:
+    id: 'star-ET14 UNJ'
+- assertVisible: 'Volkswagen Golf'

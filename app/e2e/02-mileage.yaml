@@ -1,0 +1,28 @@
+# Mileage below the MOT reading is rejected; a higher value is saved and dated today.
+appId: uk.carcare.app
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: 'garage-car-ET14 UNJ'
+- assertVisible: '74,000 mi'
+- assertVisible: 'as of 14 Mar 2026, from MOT'
+- tapOn:
+    id: 'mileage-input'
+- inputText: '60000'
+- hideKeyboard
+- tapOn:
+    id: 'save-mileage'
+- assertVisible:
+    id: 'mileage-input-error'
+    text: "Mileage can't be lower than the MOT reading of 74,000 \\(14 Mar 2026\\)\\."
+- tapOn:
+    id: 'mileage-input'
+- eraseText: 10
+- inputText: '75000'
+- hideKeyboard
+- tapOn:
+    id: 'save-mileage'
+- assertVisible: '75,000 mi'
+- evalScript: ${output.stamp = 'as of ' + new Date().getDate() + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][new Date().getMonth()] + ' ' + new Date().getFullYear()}
+- assertVisible: ${output.stamp}
