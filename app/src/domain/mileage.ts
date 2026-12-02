@@ -78,6 +78,19 @@ export function applyMotHistory(state: MileageState, tests: MotReading[]): Milea
     .reduce(applyMotReading, state);
 }
 
+/**
+ * A mileage recorded on a job or fill-up (already checked against the floor) raises the
+ * car's mileage if it is higher, dated by the entry.
+ */
+export function applyEntryMileage(
+  state: MileageState,
+  value: number | null,
+  date: IsoDate,
+): MileageState {
+  if (value === null || (state.mileage !== null && value <= state.mileage)) return state;
+  return { ...state, mileage: value, mileageAsOf: date, mileageSource: 'user' };
+}
+
 export function overrideFloor(state: MileageState, value: number, today: IsoDate): MileageResult {
   const invalid = validate(value);
   if (invalid) return { ok: false, error: invalid };

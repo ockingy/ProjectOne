@@ -37,13 +37,13 @@ describe('demoSource only', () => {
     await second.resetDemoData();
     const third = createDemoSource({ store, today });
     const [astraAgain] = await third.getCars();
-    expect(astraAgain).toMatchObject({ reg: 'ET14 UNJ', mileage: 74000 });
+    expect(astraAgain).toMatchObject({ reg: 'ET14 UNJ', mileage: 77690 });
   });
 
   it('a failed write leaves stored data unchanged', async () => {
     const ds = createDemoSource({ store: memoryStore(), today });
     const [astra] = await ds.getCars();
     await expect(ds.updateMileage(astra.id, 1)).rejects.toBeInstanceOf(DataError);
-    expect((await ds.getCar(astra.id))?.mileage).toBe(74000);
+    expect((await ds.getCar(astra.id))?.mileage).toBe(77690);
   });
 });

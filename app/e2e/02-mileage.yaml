@@ -5,8 +5,8 @@ appId: uk.carcare.app
     clearState: true
 - tapOn:
     id: 'garage-car-ET14 UNJ'
-- assertVisible: '74,000 mi'
-- assertVisible: 'as of 14 Mar 2026, from MOT'
+- assertVisible: '77,690 mi'
+- assertVisible: 'as of 24 Nov 2026'
 - tapOn:
     id: 'mileage-input'
 - inputText: '60000'
@@ -19,10 +19,10 @@ appId: uk.carcare.app
 - tapOn:
     id: 'mileage-input'
 - eraseText: 10
-- inputText: '75000'
+- inputText: '80000'
 - hideKeyboard
 - tapOn:
     id: 'save-mileage'
-- assertVisible: '75,000 mi'
+- assertVisible: '80,000 mi'
 - evalScript: ${output.stamp = 'as of ' + new Date().getDate() + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][new Date().getMonth()] + ' ' + new Date().getFullYear()}
 - assertVisible: ${output.stamp}

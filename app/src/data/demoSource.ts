@@ -2,7 +2,12 @@ import { hasFeature } from '../domain/features';
 import { forecastForCar, bandStart } from '../domain/forecast';
 import { displayReg, normaliseReg } from '../domain/format';
 import { sortGarage } from '../domain/garage';
-import { applyMotHistory, overrideFloor, setManualMileage } from '../domain/mileage';
+import {
+  applyEntryMileage,
+  applyMotHistory,
+  overrideFloor,
+  setManualMileage,
+} from '../domain/mileage';
 import { advisoriesToTodos, closeTodosForJob, latestTest } from '../domain/todos';
 import type { Car, Cost, IsoDate, Job, MotTest, Todo } from '../domain/types';
 import {
@@ -111,6 +116,11 @@ function seedDb(today: IsoDate): DemoDb {
   const { jobs, costs } = demoJobsAndCosts(idByReg);
   db.jobs = jobs;
   db.costs = costs;
+  // Seeded entries count as readings too, oldest first.
+  for (const c of [...costs].sort((a, b) => a.date.localeCompare(b.date))) {
+    const car = db.cars.find((x) => x.id === c.carId)!;
+    Object.assign(car, applyEntryMileage(car, c.mileage, c.date));
+  }
   return db;
 }
 
@@ -292,6 +302,7 @@ export function createDemoSource(options: {
           jobId: job.id,
         });
         db.todos = closeTodosForJob(db.todos, job);
+        Object.assign(car, applyEntryMileage(car, job.mileage, job.doneOn));
         return job;
       });
     },
@@ -310,6 +321,7 @@ export function createDemoSource(options: {
         }
         const cost: Cost = { id: nextId(db, 'cost'), ...input, jobId: null };
         db.costs.push(cost);
+        Object.assign(car, applyEntryMileage(car, cost.mileage, cost.date));
         return cost;
       });
     },

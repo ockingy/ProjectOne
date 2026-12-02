@@ -96,6 +96,8 @@ describe('Running costs', () => {
     );
     expect(screen.getByTestId('month-total')).toHaveTextContent('£50.25');
     expect(screen.getByText('Fuel, 33.5 L')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('tab-garage'));
+    expect(await screen.findByText('78,400 mi')).toBeTruthy();
   });
 
   it('filters the list', async () => {

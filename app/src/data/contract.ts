@@ -36,7 +36,7 @@ export function describeDataSourceContract(name: string, makeSource: () => Promi
       ]);
     });
 
-    it('holds the Astra details with mileage dated by the latest MOT', async () => {
+    it('holds the Astra details, mileage dated by its latest reading, floor from the MOT', async () => {
       const car = await ds.getCar(await astraId());
       expect(car).toMatchObject({
         make: 'Vauxhall',
@@ -45,10 +45,11 @@ export function describeDataSourceContract(name: string, makeSource: () => Promi
         colour: 'Red',
         fuel: 'Petrol',
         motExpiry: '2027-03-13',
-        mileage: 74000,
-        mileageAsOf: '2026-03-14',
-        mileageSource: 'mot',
+        mileage: 77690, // the latest fill-up, 24 Nov 2026
+        mileageAsOf: '2026-11-24',
+        mileageSource: 'user',
         motFloor: 74000,
+        motFloorDate: '2026-03-14',
       });
     });
 
@@ -138,6 +139,45 @@ export function describeDataSourceContract(name: string, makeSource: () => Promi
       expect(todos.filter((t) => t.status === 'open')).toHaveLength(2);
       expect((await ds.getJobs(id))[0].id).toBe(job.id);
       expect((await ds.getCosts(id))[0]).toMatchObject({ amount: 84.5, jobId: job.id });
+    });
+
+    it('a job or fill-up with higher mileage raises the car mileage, dated by the entry', async () => {
+      const id = await astraId();
+      await ds.logJob({
+        carId: id,
+        title: 'Wipers',
+        partCode: 'wiper_blade',
+        doneOn: '2026-12-01',
+        mileage: 78000,
+        cost: 12,
+        bySelf: true,
+      });
+      expect(await ds.getCar(id)).toMatchObject({ mileage: 78000, mileageAsOf: '2026-12-01' });
+      await ds.addCost({
+        carId: id,
+        kind: 'fuel',
+        date: CONTRACT_TODAY,
+        amount: 50,
+        label: 'Fuel',
+        litres: 33,
+        mileage: 76000, // lower: ignored
+      });
+      expect(await ds.getCar(id)).toMatchObject({ mileage: 78000, mileageAsOf: '2026-12-01' });
+      await ds.addCost({
+        carId: id,
+        kind: 'fuel',
+        date: CONTRACT_TODAY,
+        amount: 50,
+        label: 'Fuel',
+        litres: 33,
+        mileage: 78400,
+      });
+      expect(await ds.getCar(id)).toMatchObject({
+        mileage: 78400,
+        mileageAsOf: CONTRACT_TODAY,
+        mileageSource: 'user',
+        motFloor: 74000,
+      });
     });
 
     it('rejects a job or fill-up with mileage below the MOT floor', async () => {

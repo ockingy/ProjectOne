@@ -1,4 +1,10 @@
-import { applyMotReading, overrideFloor, setManualMileage, type MileageState } from './mileage';
+import {
+  applyEntryMileage,
+  applyMotReading,
+  overrideFloor,
+  setManualMileage,
+  type MileageState,
+} from './mileage';
 
 const base: MileageState = {
   mileage: 74000,
@@ -159,5 +165,28 @@ describe('overrideFloor', () => {
 
   it('rejects invalid input', () => {
     expect(overrideFloor(base, -5, TODAY).ok).toBe(false);
+  });
+});
+
+describe('applyEntryMileage', () => {
+  it('raises the mileage to a higher job or fill-up reading, dated by the entry', () => {
+    expect(applyEntryMileage(base, 77690, '2026-11-24')).toEqual({
+      ...base,
+      mileage: 77690,
+      mileageAsOf: '2026-11-24',
+      mileageSource: 'user',
+    });
+  });
+
+  it.each([
+    ['equal', 74000],
+    ['lower', 73000],
+    ['missing', null],
+  ])('leaves mileage alone when the reading is %s', (_label, value) => {
+    expect(applyEntryMileage(base, value, '2026-11-24')).toBe(base);
+  });
+
+  it('never changes the floor', () => {
+    expect(applyEntryMileage(base, 90000, '2026-11-24').motFloor).toBe(74000);
   });
 });

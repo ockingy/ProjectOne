@@ -14,10 +14,8 @@ async function openAstra() {
 describe('Car screen mileage', () => {
   it('shows mileage with the date it comes from', async () => {
     await openAstra();
-    expect(screen.getByTestId('mileage-value')).toHaveTextContent('74,000 mi');
-    expect(screen.getByTestId('mileage-value-stamp')).toHaveTextContent(
-      'as of 14 Mar 2026, from MOT',
-    );
+    expect(screen.getByTestId('mileage-value')).toHaveTextContent('77,690 mi');
+    expect(screen.getByTestId('mileage-value-stamp')).toHaveTextContent('as of 24 Nov 2026');
   });
 
   it('rejects a value below the MOT reading, then accepts a higher one dated today', async () => {
@@ -29,12 +27,12 @@ describe('Car screen mileage', () => {
         "Mileage can't be lower than the MOT reading of 74,000 (14 Mar 2026).",
       ),
     ).toBeTruthy();
-    expect(screen.getByTestId('mileage-value')).toHaveTextContent('74,000 mi');
+    expect(screen.getByTestId('mileage-value')).toHaveTextContent('77,690 mi');
 
-    await fireEvent.changeText(screen.getByTestId('mileage-input'), '75000');
+    await fireEvent.changeText(screen.getByTestId('mileage-input'), '80000');
     await fireEvent.press(screen.getByTestId('save-mileage'));
     expect(await screen.findByText('as of 2 Dec 2026')).toBeTruthy();
-    expect(screen.getByTestId('mileage-value')).toHaveTextContent('75,000 mi');
+    expect(screen.getByTestId('mileage-value')).toHaveTextContent('80,000 mi');
   });
 
   it('offers "Report a wrong reading" after a rejection, with a warning', async () => {
@@ -124,7 +122,7 @@ describe('Settings', () => {
     expect(await screen.findByTestId('mode-indicator')).toHaveTextContent('Demo');
     await fireEvent.press(screen.getByTestId('reset-demo'));
     expect(await screen.findByTestId('garage-car-ET14 UNJ')).toBeTruthy();
-    expect((await ds.getCar(astra.id))?.mileage).toBe(74000);
+    expect((await ds.getCar(astra.id))?.mileage).toBe(77690);
     jest.restoreAllMocks();
   });
 });

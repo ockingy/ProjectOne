@@ -30,9 +30,9 @@ const base = 'http://localhost:8099';
   await tid(p, 'mileage-input-error').waitFor();
   await tid(p, 'mileage-input').scrollIntoViewIfNeeded();
   await shot(p, '03-mileage-rejected');
-  await tid(p, 'mileage-input').fill('75000');
+  await tid(p, 'mileage-input').fill('80000');
   await tid(p, 'save-mileage').click();
-  await p.getByText('75,000 mi').waitFor();
+  await p.getByText('80,000 mi').waitFor();
   await tid(p, 'mileage-value').scrollIntoViewIfNeeded();
   await shot(p, '04-mileage-accepted');
 

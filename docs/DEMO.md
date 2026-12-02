@@ -64,7 +64,7 @@ The `preview` profile builds an APK with demo mode on. Commit the change `eas in
 ## Five-minute demo script
 
 1. **Garage** (30 s). "This is my Astra, ET14 UNJ. It's the main car, so it's first. The MOT countdown and tax date come from the government record."
-2. **Mileage** (45 s). Tap the car. "Mileage always shows where it came from: 74,000, as of the MOT on 14 Mar 2026." Type 60,000 and save: it's refused because it's below the MOT reading. Type 75,000 and save: it's accepted and dated today.
+2. **Mileage** (45 s). Tap the car. "Mileage always shows where it came from: 77,690, as of my last fill-up on 24 Nov 2026." Type 60,000 and save: it's refused because it's below the MOT reading of 74,000. Type 80,000 and save: it's accepted and dated today.
 3. **To-dos** (30 s). Back to the garage. "The three advisories from my last MOT became a checklist, due two weeks before the next test."
 4. **Likely next** (60 s). Tap the Likely next card. "This is the part nobody else has: what usually goes wrong next on this model at this mileage, from MOT results, with how many tests it's based on." Point at the disclaimer and the Demo data tag.
 5. **Guide and parts** (45 s). Back, then tap the brake disc advisory. "Difficulty, time, tools, a reviewed guide, and the part at UK sellers." Tap Euro Car Parts; the browser opens. Come back.
@@ -82,20 +82,20 @@ Run these in order, starting from fresh demo data (Settings, then **Reset demo d
 | # | Do this | Expected result |
 |---|---|---|
 | 1 | Open the app. | The garage shows **ET14 UNJ** (Vauxhall Astra GTC) first, tagged **★ Main car**, with an MOT countdown pill (on 2 Dec 2026: "MOT in 101 days"). Further down, "Other cars" lists the Ford Fiesta (red "MOT expired…" pill) then the VW Golf ("MOT in … days"). |
-| 2 | Tap the Astra card. | The car screen shows **74,000 mi** with "as of 14 Mar 2026, from MOT" underneath. |
-| 3 | Type 60000 in "Update mileage" and tap Save mileage. Then type 75000 and save. | First: red error "Mileage can't be lower than the MOT reading of 74,000 (14 Mar 2026)." and a "Report a wrong reading" link. Then: **75,000 mi**, "as of" today's date. |
+| 2 | Tap the Astra card. | The car screen shows **77,690 mi** with "as of 24 Nov 2026" underneath (the latest fill-up). The hint under the box says "Minimum 74,000, the MOT reading on 14 Mar 2026." |
+| 3 | Type 60000 in "Update mileage" and tap Save mileage. Then type 80000 and save. | First: red error "Mileage can't be lower than the MOT reading of 74,000 (14 Mar 2026)." and a "Report a wrong reading" link. Then: **80,000 mi**, "as of" today's date. |
 | 4 | Go back to the garage and look at "To do before the MOT". | Three advisories (front brake discs, rear tyre, wiper blade), each "Advisory · do by 27 Feb". The count pill shows 3. |
 | 5 | Tap the Likely next card. | Six parts with bars and percentages, front suspension arm 14% first, each showing "Most often …k–…k mi · from 1,840 MOT results". The **Demo data** tag is top right, and the disclaimer "Averages from MOT results for this model. Not a diagnosis." is at the bottom. |
 | 6 | Back, then tap the brake disc advisory's text (not the box). Tap **Euro Car Parts**. | The guide shows **Medium**, "about 2 hrs", the tools (jack, axle stands, socket set, torque wrench) and "reviewed 4 Nov 2026". The browser opens a Euro Car Parts search for "Vauxhall Astra GTC front brake discs". (The search URL format is unconfirmed, so the seller's page may not show results yet.) |
 | 7 | Come back to the app, tap **Log this job**, enter cost 84.50, tap Save job. | You return to the garage, and the brake disc advisory is ticked and struck through. The count drops to 2. The Costs tab shows £84.50 for this month, and "Front brake discs" tops the list. |
-| 8 | Costs tab: tap **Add fuel fill-up**, enter 33.5 litres, £50.25, 78400 miles, and save. | The cost per mile pill changes (on 2 Dec 2026, after step 7: 26.5p becomes 23.9p), and "Fuel, 33.5 L" appears in the list. |
+| 8 | Costs tab: tap **Add fuel fill-up**, enter 33.5 litres, £50.25, 78400 miles, and save. | The cost per mile pill changes (on 2 Dec 2026, after step 7: 26.5p becomes 23.9p), and "Fuel, 33.5 L" appears in the list. The garage now shows the Astra at 80,000 mi still, because 78,400 is lower than the 80,000 you entered in step 3. (Skip step 3 and it would show 78,400, dated today.) |
 | 9 | Garage: tap the star next to the VW Golf. | The Golf moves to the top as the main car. The Astra moves into "Other cars" with an empty star. |
-| 10 | Settings: tap **Reset demo data**, then Reset. | You land on the garage with ET14 UNJ as the main car again, 74,000 mi, three open advisories. |
+| 10 | Settings: tap **Reset demo data**, then Reset. | You land on the garage with ET14 UNJ as the main car again, 77,690 mi as of 24 Nov 2026, three open advisories. |
 
 Also worth trying:
 
 - Add car, then type any other registration, such as AB12 CDE: "Demo mode has three cars. Switch to live mode for real lookups."
-- Settings, then **Delete account and data**: the garage empties. Add car, then ET14 UNJ: it comes back as the main car.
+- Settings, then **Delete account and data**: the garage empties. Add car, then ET14 UNJ: it comes back as the main car, at 74,000 mi "as of 14 Mar 2026, from MOT" (no fill-ups yet).
 - Android Settings, then Display, then Font size at the largest: check that nothing is cut off. (Not yet checked on a real device.)
 
 ---
