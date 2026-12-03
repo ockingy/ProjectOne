@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#06121f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="StartLine">
+<title>StartLine</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#06121f;--panel:#0d2236;--fg:#f4f8fb;--muted:#8fa6ba;--accent:#2ec4ff;
+  --good:#2ee86a;--warn:#ffb020;--bad:#ff3b3b;--btn:#173a57;--btnfg:#fff;--line:#24496b;
+}
+body.contrast{
+  --bg:#fff;--panel:#fff;--fg:#000;--muted:#000;--accent:#000;
+  --good:#006b1b;--warn:#8a4b00;--bad:#d00000;--btn:#000;--btnfg:#fff;--line:#000;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg);color:var(--fg);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-weight:700;
+  font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  transition:background .15s;
+}
+body.contrast{font-weight:900}
+body.ocs{--bg:#b30000;--panel:#d00000;--line:#fff;--muted:#fff}
+body.contrast.ocs{--bg:#d00000;--panel:#d00000;--fg:#fff;--muted:#fff}
+button{
+  font:inherit;font-weight:800;color:var(--btnfg);background:var(--btn);border:2px solid var(--line);
+  border-radius:12px;min-height:54px;padding:6px 8px;font-size:18px;touch-action:manipulation;cursor:pointer;
+}
+button:active{transform:scale(.97);filter:brightness(1.3)}
+button:disabled,button.lockedout{opacity:.3;pointer-events:none}
+button.on{background:var(--accent);color:#001;border-color:var(--accent)}
+body.contrast button.on{background:#fff;color:#000;border:4px solid #000}
+small{display:block;font-size:11px;font-weight:600;opacity:.8;letter-spacing:.05em}
+label.cap,.cap{display:block;font-size:12px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+
+header.bar{display:flex;gap:6px;align-items:center;padding:6px 8px;position:sticky;top:0;background:var(--bg);z-index:5}
+.pill{font-size:14px;min-height:36px;padding:4px 10px;border-radius:18px;border:2px solid var(--line);background:var(--panel);color:var(--fg);display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block}
+.dot.ok{background:var(--good)}.dot.meh{background:var(--warn)}
+.spacer{flex:1}
+
+main{padding:0 8px 96px}
+.screen{display:none}.screen.active{display:block}
+
+.timer{font-size:min(30vw,170px);line-height:1;text-align:center;letter-spacing:-.02em;margin:4px 0 0}
+.timer.urgent{color:var(--warn)}
+.timer-sub{text-align:center;font-size:14px;color:var(--muted);letter-spacing:.15em;margin-bottom:6px}
+.row{display:grid;gap:6px;margin:6px 0}
+.presets{grid-template-columns:repeat(5,1fr)}
+.presets button{font-size:22px}
+.ctl{grid-template-columns:2fr 1fr}
+.ctl button{min-height:72px;font-size:28px}
+#startBtn{background:var(--good);color:#001;border-color:var(--good)}
+#startBtn.running{background:var(--warn);border-color:var(--warn)}
+body.contrast #startBtn{background:#000;color:#fff;border:4px solid #000}
+.ctl4{grid-template-columns:1fr 1.3fr 1fr 1fr}
+
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.tile{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:8px 10px;text-align:center;min-width:0}
+body.contrast .tile{border-width:4px}
+.tile.wide{grid-column:1/-1}
+.num{font-size:min(15vw,72px);line-height:1.05;white-space:nowrap;overflow:hidden}
+.tile.wide .num{font-size:min(24vw,120px)}
+.sub{font-size:16px;color:var(--muted);min-height:20px}
+.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+body.ocs .bad,body.ocs .warn,body.ocs .good{color:#fff}
+
+.line-box{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:8px;margin-top:8px}
+.ends{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.end{display:flex;flex-direction:column;gap:4px;text-align:center}
+.ping{min-height:78px;font-size:22px}
+.ping.pin{background:#b8312f;border-color:#ff6b68}
+.ping.boat{background:#1f7a3a;border-color:#4fe07c}
+body.contrast .ping{background:#000;border-color:#000}
+.pinginfo{font-size:14px;color:var(--muted);min-height:18px}
+.pinginfo.set{color:var(--good)}
+.nudge{display:grid;grid-template-columns:1fr auto 1fr;gap:4px;align-items:center}
+.nudge button{min-height:46px;font-size:16px}
+.nudge span{font-size:14px;min-width:44px}
+#lineInfo{text-align:center;font-size:18px;margin:8px 0 4px}
+.lockrow{display:grid;grid-template-columns:1fr auto;gap:6px}
+#unlockWrap{display:none;position:relative;margin-top:6px}
+body.locked #unlockWrap{display:block}
+body.locked #lockBtn{display:none}
+body.locked .lockrow{grid-template-columns:1fr}
+#unlock{-webkit-appearance:none;appearance:none;width:100%;height:60px;border-radius:30px;background:var(--btn);border:2px solid var(--line);margin:0}
+#unlock::-webkit-slider-thumb{-webkit-appearance:none;width:72px;height:56px;border-radius:28px;background:var(--warn);border:none}
+#unlock::-moz-range-thumb{width:72px;height:56px;border-radius:28px;background:var(--warn);border:none}
+#unlockWrap span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;color:var(--btnfg);font-size:16px;letter-spacing:.1em}
+
+.card{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px;margin:8px 0}
+body.contrast .card{border-width:4px}
+.card h2{margin:0 0 6px;font-size:14px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.big-read{font-size:min(12vw,56px);text-align:center;line-height:1.1}
+.mid-read{font-size:24px;text-align:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+input[type=range].wind{width:100%;height:44px}
+input[type=number],input[type=text],select{
+  font:inherit;font-size:20px;width:100%;padding:10px;border-radius:10px;border:2px solid var(--line);
+  background:var(--bg);color:var(--fg);user-select:text;-webkit-user-select:text
+}
+.field{display:grid;grid-template-columns:1fr 120px;gap:8px;align-items:center;margin:8px 0;font-size:17px}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 2px;font-size:17px;border-top:1px solid var(--line)}
+.sw input{width:30px;height:30px;accent-color:var(--accent)}
+.hint{font-size:13px;color:var(--muted);font-weight:500;line-height:1.35}
+.marks{list-style:none;padding:0;margin:6px 0}
+.marks li{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:4px 0;border-top:1px solid var(--line);font-size:15px}
+.marks li button{min-height:40px;font-size:14px}
+#qr{display:block;margin:8px auto;background:#fff;border-radius:8px;max-width:100%;image-rendering:pixelated}
+#shareUrl{word-break:break-all;text-align:center;font-size:14px;user-select:text;-webkit-user-select:text}
+
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--bg);border-top:2px solid var(--line);z-index:10}
+nav.tabs button{min-height:58px;font-size:17px}
+#toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:12px 18px;border-radius:12px;
+  font-size:18px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+#flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:30;transition:opacity .4s}
+</style>
+</head>
+<body>
+<header class="bar">
+  <span class="pill" id="gpsPill"><span class="dot" id="gpsDot"></span><span id="gpsTxt">GPS…</span></span>
+  <button class="pill" id="roleBtn" title="Tap to switch between BOW and HELM">HELM</button>
+  <span class="spacer"></span>
+  <span class="pill" id="wakePill" hidden>☀ AWAKE</span>
+  <span class="pill" id="lockPill" hidden>🔒</span>
+</header>
+
+<main>
+<!-- ============ SCREEN 1: START LINE ============ -->
+<section class="screen active" id="scr-line">
+  <div class="timer" id="timer">5:00</div>
+  <div class="timer-sub" id="timerSub">READY</div>
+
+  <div class="row presets">
+    <button data-preset="600">10</button>
+    <button data-preset="300">5</button>
+    <button data-preset="240">4</button>
+    <button data-preset="180">3</button>
+    <button data-preset="60">1</button>
+  </div>
+  <div class="row ctl">
+    <button id="startBtn">START</button>
+    <button id="resetBtn" data-lockable>RESET</button>
+  </div>
+  <div class="row ctl4">
+    <button id="minusBtn">−1m</button>
+    <button id="syncBtn">SYNC</button>
+    <button id="plusBtn">+1m</button>
+    <button id="rollBtn" title="Rolling start: auto-restart at the preset when the timer reaches 0:00">ROLL</button>
+  </div>
+
+  <div class="tiles">
+    <div class="tile wide" id="distTile">
+      <span class="cap" id="distCap">Distance to line</span>
+      <div class="num" id="dist">--</div>
+      <div class="sub" id="distSub">ping both ends</div>
+    </div>
+    <div class="tile">
+      <span class="cap">Time to burn</span>
+      <div class="num" id="burn">--</div>
+      <div class="sub" id="burnSub"></div>
+    </div>
+    <div class="tile" id="sogTile" title="Tap to change units">
+      <span class="cap">SOG</span>
+      <div class="num" id="sog">--</div>
+      <div class="sub" id="sogUnit">kn</div>
+    </div>
+  </div>
+
+  <div class="line-box">
+    <div class="ends">
+      <div class="end">
+        <button class="ping pin" id="pingPin" data-lockable>PING PIN<small>PORT END</small></button>
+        <div class="pinginfo" id="pinInfo">not set</div>
+        <div class="nudge">
+          <button data-nudge="Pin" data-d="-2" data-lockable>−2m</button>
+          <span id="nudgePin">±0m</span>
+          <button data-nudge="Pin" data-d="2" data-lockable>+2m</button>
+        </div>
+      </div>
+      <div class="end">
+        <button class="ping boat" id="pingBoat" data-lockable>PING BOAT<small>STARBOARD END</small></button>
+        <div class="pinginfo" id="boatInfo">not set</div>
+        <div class="nudge">
+          <button data-nudge="Boat" data-d="-2" data-lockable>−2m</button>
+          <span id="nudgeBoat">±0m</span>
+          <button data-nudge="Boat" data-d="2" data-lockable>+2m</button>
+        </div>
+      </div>
+    </div>
+    <div id="lineInfo">Line: --</div>
+    <div class="lockrow">
+      <button id="lockBtn">🔒 LOCK LINE</button>
+      <button id="swapBtn" data-lockable title="Swap pin and boat ends">⇄</button>
+    </div>
+    <div id="unlockWrap">
+      <input type="range" id="unlock" min="0" max="100" value="0" aria-label="Slide to unlock">
+      <span>SLIDE TO UNLOCK ▶</span>
+    </div>
+    <p class="hint">Nudge: + moves that end outward along the line (longer line), − moves it inward. Use it if you pinged a few metres off the mark or committee boat.</p>
+  </div>
+</section>
+
+<!-- ============ SCREEN 2: WIND & TACTICS ============ -->
+<section class="screen" id="scr-wind">
+  <div class="card">
+    <h2>Wind direction</h2>
+    <div class="big-read" id="windRead">--°</div>
+    <input type="range" class="wind" id="windSlider" min="0" max="359" step="1" value="0" aria-label="Wind direction">
+    <div class="grid3">
+      <button id="windMinus">−5°</button>
+      <button id="pingWind">PING WIND</button>
+      <button id="windPlus">+5°</button>
+    </div>
+    <p class="hint">Point the bow head-to-wind with the top of the phone facing the bow, then tap PING WIND (uses the phone compass, or GPS course if no compass).</p>
+  </div>
+
+  <div class="card">
+    <h2>Line bias</h2>
+    <div class="big-read" id="biasRead">--</div>
+    <div class="mid-read" id="biasSub"></div>
+    <p class="hint" id="biasHint"></p>
+  </div>
+
+  <div class="card">
+    <h2>Shifts (lift / header)</h2>
+    <div class="big-read" id="shiftRead">--</div>
+    <div class="mid-read" id="shiftSub">set tack references</div>
+    <div class="grid2" style="margin-top:6px">
+      <button id="setPort">PORT TACK<small id="portRef">not set</small></button>
+      <button id="setStbd">STBD TACK<small id="stbdRef">not set</small></button>
+    </div>
+    <button id="windFromTacks" style="width:100%;margin-top:6px">SET WIND FROM TACKS</button>
+    <p class="hint">Sail close-hauled on each tack and tap its button to lock the base heading. Lift is shown green (+), header red (−).</p>
+  </div>
+
+  <div class="card">
+    <h2>Windward mark</h2>
+    <div class="grid3">
+      <div><span class="cap">Bearing</span><div class="mid-read" id="mkBrg">--</div></div>
+      <div><span class="cap">Distance</span><div class="mid-read" id="mkDist">--</div></div>
+      <div><span class="cap">VMG</span><div class="mid-read" id="mkVmg">--</div></div>
+    </div>
+    <div class="mid-read" id="mkName" style="font-size:15px;color:var(--muted)">no mark</div>
+    <button id="pingMark" style="width:100%;margin-top:6px">PING MARK</button>
+    <details style="margin-top:8px">
+      <summary class="cap" style="padding:6px 0">Saved club marks</summary>
+      <ul class="marks" id="markList"></ul>
+      <input type="text" id="mkInName" placeholder="Mark name">
+      <div class="grid2" style="margin-top:6px">
+        <input type="text" id="mkInLat" placeholder="Lat e.g. 50.7712" inputmode="decimal">
+        <input type="text" id="mkInLon" placeholder="Lon e.g. -1.2960" inputmode="decimal">
+      </div>
+      <button id="mkSave" style="width:100%;margin-top:6px">SAVE &amp; USE MARK</button>
+    </details>
+  </div>
+</section>
+
+<!-- ============ SCREEN 3: SETUP ============ -->
+<section class="screen" id="scr-setup">
+  <div class="card">
+    <h2>Boat</h2>
+    <div class="field"><span>Boat length (m)</span><input type="number" id="optLen" min="1" max="40" step="0.1" inputmode="decimal"></div>
+    <div class="field"><span>Helm-to-bow offset (m)</span><input type="number" id="optOff" min="0" max="30" step="0.1" inputmode="decimal"></div>
+    <div class="field"><span>Speed units</span>
+      <select id="optUnits"><option value="kn">knots</option><option value="ms">m/s</option><option value="kmh">km/h</option></select></div>
+    <p class="hint">In HELM mode the offset is added ahead of the phone along your course, so distance is always to the bow. In BOW mode no offset is applied.</p>
+  </div>
+
+  <div class="card">
+    <h2>On the water</h2>
+    <label class="sw">Keep screen awake<input type="checkbox" id="optWake"></label>
+    <label class="sw">Sunlight high-contrast<input type="checkbox" id="optContrast"></label>
+    <label class="sw">Voice callouts<input type="checkbox" id="optVoice"></label>
+    <label class="sw">Vibration<input type="checkbox" id="optVibe"></label>
+    <label class="sw">Auto-lock line once both ends are pinged<input type="checkbox" id="optAutoLock"></label>
+    <div class="grid2"><button id="testVoice">TEST VOICE</button><button id="installBtn" disabled>INSTALL APP</button></div>
+    <p class="hint" id="wakeHint"></p>
+  </div>
+
+  <div class="card">
+    <h2>Share with crew</h2>
+    <canvas id="qr" width="264" height="264"></canvas>
+    <div id="shareUrl"></div>
+    <div class="grid2" style="margin-top:6px"><button id="shareBtn">SHARE LINK</button><button id="copyBtn">COPY LINK</button></div>
+    <p class="hint">Scan on the dock, then use "Add to Home Screen". Once opened with signal it works fully offline.</p>
+  </div>
+
+  <div class="card">
+    <h2>Data</h2>
+    <div class="grid2"><button id="clearLine">CLEAR LINE</button><button id="clearWind">CLEAR WIND &amp; MARKS</button></div>
+    <p class="hint" id="verInfo"></p>
+  </div>
+</section>
+</main>
+
+<nav class="tabs">
+  <button data-tab="line" class="on">START</button>
+  <button data-tab="wind">WIND</button>
+  <button data-tab="setup">SETUP</button>
+</nav>
+<div id="toast"></div>
+<div id="flash"></div>
+
+<script>
+'use strict';
+const VERSION = '1.0.0';
+const $ = id => document.getElementById(id);
+const $$ = sel => Array.from(document.querySelectorAll(sel));
+
+/* ---------------- persistence ---------------- */
+function load(k, d){ try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || '{}')); } catch(e){ return Object.assign({}, d); } }
+function save(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+const K = {s:'sl.settings', l:'sl.line', w:'sl.wind', t:'sl.timer'};
+const S = load(K.s, {boatLen:6, offset:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true});
+const L = load(K.l, {boat:null, pin:null, nudgeBoat:0, nudgePin:0, locked:false});
+const W = load(K.w, {dir:null, portBase:null, stbdBase:null, mark:null, marks:[]});
+const T = load(K.t, {preset:300, running:false, endAt:0, remaining:300000, rolling:false});
+const saveS=()=>save(K.s,S), saveL=()=>save(K.l,L), saveW=()=>save(K.w,W), saveT=()=>save(K.t,T);
+
+/* ---------------- maths ---------------- */
+const R = 6371008.8, D2R = Math.PI/180;
+const norm360 = a => ((a % 360) + 360) % 360;
+const norm180 = a => { a = norm360(a); return a > 180 ? a - 360 : a; };
+const toXY = (p, ref) => ({x:(p.lon-ref.lon)*D2R*R*Math.cos(ref.lat*D2R), y:(p.lat-ref.lat)*D2R*R});
+const brgOf = (dx, dy) => norm360(Math.atan2(dx, dy)/D2R);
+const pad = n => String(n).padStart(2,'0');
+const deg = a => pad3(Math.round(norm360(a)) % 360) + '°';
+function pad3(n){ return String(n).padStart(3,'0'); }
+function fmtClock(ms, up){
+  let s = up ? Math.floor(ms/1000) : Math.ceil(ms/1000);
+  if (s < 0) s = 0;
+  return Math.floor(s/60) + ':' + pad(s%60);
+}
+const fmtM = m => Math.abs(m) < 10 ? m.toFixed(1) : String(Math.round(m));
+const hhmmss = t => { const d = new Date(t); return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); };
+const UNITS = {kn:{f:1.943844, l:'kn'}, ms:{f:1, l:'m/s'}, kmh:{f:3.6, l:'km/h'}};
+const spd = ms => (ms*UNITS[S.units].f).toFixed(1);
+
+/* ---------------- UI helpers ---------------- */
+let toastT;
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'), 2200); }
+function flash(){ const f=$('flash'); f.style.transition='none'; f.style.opacity=.8; requestAnimationFrame(()=>{ f.style.transition='opacity .5s'; f.style.opacity=0; }); }
+function setText(el, txt){ if (el.textContent !== txt) el.textContent = txt; }
+function setCls(el, cls){ if (el.className !== cls) el.className = cls; }
+function buzz(p){ if (S.vibe && navigator.vibrate) try { navigator.vibrate(p); } catch(e){} }
+
+/* ---------------- speech ---------------- */
+function say(text){
+  if (!S.voice || !('speechSynthesis' in window)) return;
+  try {
+    const ss = window.speechSynthesis;
+    if (ss.speaking || ss.pending) ss.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 1.2; u.volume = 1; u.lang = navigator.language || 'en-GB';
+    ss.speak(u);
+  } catch(e){}
+}
+let audioPrimed = false;
+function primeAudio(){
+  if (audioPrimed) return; audioPrimed = true;
+  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch(e){}
+}
+
+/* ---------------- wake lock ---------------- */
+let wakeLock = null;
+async function wakeOn(){
+  if (!S.wake || !('wakeLock' in navigator) || wakeLock || document.visibilityState !== 'visible') { updWake(); return; }
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; updWake(); });
+  } catch(e){ wakeLock = null; }
+  updWake();
+}
+function wakeOff(){ if (wakeLock) { wakeLock.release().catch(()=>{}); wakeLock = null; } updWake(); }
+function updWake(){
+  $('wakePill').hidden = !wakeLock;
+  $('wakeHint').textContent = !('wakeLock' in navigator)
+    ? 'Screen wake lock is not supported in this browser: set your phone’s screen timeout to the maximum.'
+    : (wakeLock ? 'Screen is being kept awake.' : (S.wake ? 'Wake lock will start on your next tap.' : 'Wake lock off.'));
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeOn(); });
+
+/* ---------------- GPS ---------------- */
+let fix = null, gpsErr = null;
+let vel = {x:0, y:0}, velT = 0, lastCog = null;
+function onPos(p){
+  const c = p.coords, t = p.timestamp || Date.now();
+  const f = {lat:c.latitude, lon:c.longitude, acc:c.accuracy, t};
+  let vx = null, vy = null;
+  const hasSpd = c.speed != null && !isNaN(c.speed);
+  const hasHdg = c.heading != null && !isNaN(c.heading);
+  if (hasSpd && hasHdg) { vx = c.speed*Math.sin(c.heading*D2R); vy = c.speed*Math.cos(c.heading*D2R); }
+  else if (hasSpd && c.speed < 0.1) { vx = 0; vy = 0; }
+  else if (fix) {
+    const dt = (t - fix.t)/1000;
+    if (dt >= 0.5 && dt < 10) { const d = toXY(f, fix); vx = d.x/dt; vy = d.y/dt; }
+  }
+  if (vx != null) {
+    const a = (t - velT) > 5000 ? 1 : 0.6;   // light smoothing
+    vel = {x:a*vx + (1-a)*vel.x, y:a*vy + (1-a)*vel.y};
+    velT = t;
+  }
+  fix = f; gpsErr = null;
+}
+function onPosErr(e){ gpsErr = e.code === 1 ? 'GPS denied' : 'No GPS'; }
+function startGps(){
+  if (!('geolocation' in navigator)) { gpsErr = 'No GPS'; return; }
+  navigator.geolocation.watchPosition(onPos, onPosErr, {enableHighAccuracy:true, maximumAge:0, timeout:15000});
+}
+const fixFresh = () => fix && (Date.now() - fix.t) < 5000;
+function sog(){ return (Date.now() - velT) < 6000 ? Math.hypot(vel.x, vel.y) : 0; }
+function cog(){ const s = sog(); if (s > 0.3) { lastCog = brgOf(vel.x, vel.y); return lastCog; } return null; }
+
+/* ---------------- compass ---------------- */
+let compass = null, compassT = 0, compassOn = false;
+function onOri(e){
+  let h = null;
+  if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
+  else if (e.absolute && e.alpha != null) h = 360 - e.alpha;
+  if (h != null) {
+    const ang = (screen.orientation && screen.orientation.angle) || 0;
+    compass = norm360(h + ang); compassT = Date.now();
+  }
+}
+async function enableCompass(){
+  if (compassOn) return true;
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const r = await DeviceOrientationEvent.requestPermission();
+      if (r !== 'granted') return false;
+    }
+  } catch(e){ return false; }
+  if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', onOri);
+  else window.addEventListener('deviceorientation', onOri);
+  compassOn = true; return true;
+}
+const compassFresh = () => compass != null && (Date.now() - compassT) < 2000;
+/* Best heading for the boat: GPS course when moving, else compass. */
+function heading(){ const c = cog(); if (c != null && sog() > 0.5) return c; if (compassFresh()) return compass; return c; }
+
+/* ---------------- line geometry ---------------- */
+function lineGeom(){
+  if (!L.boat || !L.pin) return null;
+  const ref = L.pin;
+  const B0 = toXY(L.boat, ref);
+  const len0 = Math.hypot(B0.x, B0.y);
+  if (len0 < 1) return null;
+  const u = {x:B0.x/len0, y:B0.y/len0};          // pin -> boat
+  const n = {x:-u.y, y:u.x};                      // course side (left of pin->boat, i.e. upwind)
+  const P = {x:-u.x*L.nudgePin, y:-u.y*L.nudgePin};
+  const B = {x:B0.x + u.x*L.nudgeBoat, y:B0.y + u.y*L.nudgeBoat};
+  return {ref, P, B, u, n, len:Math.hypot(B.x-P.x, B.y-P.y), brg:brgOf(u.x, u.y)};
+}
+function compute(){
+  const g = lineGeom(), out = {g};
+  if (!g || !fixFresh()) return out;
+  const p = toXY(fix, g.ref);
+  let bx = p.x, by = p.y;
+  if (S.role === 'HELM' && S.offset > 0) {
+    const h = heading();
+    const ux = h == null ? g.n.x : Math.sin(h*D2R), uy = h == null ? g.n.y : Math.cos(h*D2R);
+    bx += ux*S.offset; by += uy*S.offset;
+  }
+  out.d = (bx - g.P.x)*g.n.x + (by - g.P.y)*g.n.y;         // >0 = over the line (course side)
+  out.along = (bx - g.P.x)*g.u.x + (by - g.P.y)*g.u.y;     // 0 at pin, len at boat
+  const v = (Date.now() - velT) < 6000 ? vel : {x:0, y:0};
+  out.closing = v.x*g.n.x + v.y*g.n.y;                      // m/s towards the line from behind
+  out.ttl = (out.d < 0 && out.closing > 0.15) ? -out.d/out.closing : null;
+  return out;
+}
+
+/* ---------------- timer ---------------- */
+let lastSecs = null, gunDone = false, ocs = false;
+const THR = [10, 8, 6, 5, 4, 3, 2, 1];
+let distAnn = {};
+function remMs(){ return T.running ? T.endAt - Date.now() : T.remaining; }
+function timerChanged(){
+  const r = remMs();
+  gunDone = T.running && r <= 0;
+  lastSecs = Math.ceil(r/1000);
+  if (r > 0) distAnn = {};
+  saveT(); renderNow();
+}
+function setRemaining(ms){
+  ms = Math.max(0, ms);
+  if (T.running) T.endAt = Date.now() + ms; else T.remaining = ms;
+  timerChanged();
+}
+function startPause(){
+  if (T.running) { T.remaining = Math.max(0, remMs()); T.running = false; }
+  else { if (T.remaining <= 0) T.remaining = T.preset*1000; T.endAt = Date.now() + T.remaining; T.running = true; wakeOn(); }
+  timerChanged();
+}
+function resetTimer(){ T.running = false; T.remaining = T.preset*1000; ocs = false; timerChanged(); }
+function sync(){
+  const r = remMs();
+  if (r < 0) return toast('Race already started');
+  setRemaining(Math.round(r/60000)*60000);
+  buzz(80); toast('Synced to ' + fmtClock(remMs()));
+}
+function callout(s){
+  if (s <= 10) { say(String(s)); buzz(s <= 3 ? 150 : 60); }
+  else if (s === 15 || s === 30) { say(s + ' seconds'); buzz(200); }
+  else if (s % 60 === 0) { const m = s/60; say(m + (m === 1 ? ' minute' : ' minutes')); buzz([200, 100, 200]); }
+}
+function gun(c){
+  flash();
+  if (c.d != null && c.d > 0) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
+  else { say('Go!'); buzz(800); }
+}
+
+/* ---------------- main loop ---------------- */
+function tick(){
+  const c = compute();
+  let rem = remMs();
+  if (T.running && rem <= 0 && !gunDone) {
+    gun(c);
+    if (T.rolling) {
+      while (T.endAt <= Date.now()) T.endAt += T.preset*1000;
+      saveT(); rem = remMs(); distAnn = {};
+    } else gunDone = true;
+    lastSecs = Math.ceil(rem/1000);
+  }
+  const secs = Math.ceil(rem/1000);
+  if (T.running && rem > 0 && lastSecs != null && secs < lastSecs && lastSecs - secs <= 2) callout(secs);
+  lastSecs = secs;
+
+  const pre = T.running && rem > 0;
+  if (c.d != null && T.running) {
+    if (pre && c.d > 0 && !ocs) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
+    else if (c.d < -1 && ocs) ocs = false;
+  } else if (!T.running) ocs = false;
+
+  if (pre && c.d != null && c.d <= 0 && !ocs) {
+    const dist = -c.d;
+    let hit = null;
+    for (const t of THR) if (dist <= t && !distAnn[t]) hit = t;
+    if (hit != null) {
+      for (const t of THR) if (t >= hit) distAnn[t] = true;
+      if (secs > 10) { say(hit + (hit === 1 ? ' metre' : ' metres')); buzz(60); }
+    }
+    for (const t of THR) if (dist > t + 2) distAnn[t] = false;
+  }
+  render(c, rem);
+}
+function renderNow(){ render(compute(), remMs()); }
+
+/* ---------------- rendering ---------------- */
+let activeTab = 'line';
+function render(c, rem){
+  document.body.classList.toggle('ocs', ocs);
+  document.body.classList.toggle('locked', !!L.locked);
+  $('lockPill').hidden = !L.locked;
+  $$('[data-lockable]').forEach(b => b.classList.toggle('lockedout', !!L.locked));
+
+  // GPS pill
+  const dot = $('gpsDot');
+  if (fixFresh()) {
+    setText($('gpsTxt'), '±' + Math.round(fix.acc) + 'm');
+    setCls(dot, 'dot ' + (fix.acc <= 10 ? 'ok' : fix.acc <= 25 ? 'meh' : ''));
+  } else { setText($('gpsTxt'), gpsErr || 'GPS…'); setCls(dot, 'dot'); }
+  setText($('roleBtn'), S.role === 'HELM' ? 'HELM +' + (+S.offset).toFixed(1) + 'm' : 'BOW');
+
+  // timer
+  const up = T.running && rem <= 0;
+  setText($('timer'), up ? '+' + fmtClock(-rem, true) : fmtClock(rem));
+  setCls($('timer'), 'timer' + (!up && T.running && rem <= 60000 ? ' urgent' : ''));
+  setText($('timerSub'), ocs ? 'OCS — OVER EARLY' : up ? 'RACING' : T.running ? (T.rolling ? 'ROLLING SEQUENCE' : 'START SEQUENCE') : (rem === T.preset*1000 ? 'READY' : 'PAUSED'));
+  const sb = $('startBtn'); setText(sb, T.running ? 'PAUSE' : 'START'); sb.classList.toggle('running', T.running);
+  $('rollBtn').classList.toggle('on', !!T.rolling);
+  $$('[data-preset]').forEach(b => b.classList.toggle('on', +b.dataset.preset === T.preset));
+
+  // distance
+  const dEl = $('dist'), dSub = $('distSub'), dCap = $('distCap');
+  if (!c.g) { setText(dEl, '--'); setText(dSub, 'ping both ends'); setText(dCap, 'Distance to line'); setCls(dEl, 'num'); }
+  else if (c.d == null) { setText(dEl, '--'); setText(dSub, 'waiting for GPS'); setCls(dEl, 'num'); }
+  else {
+    const beyond = c.along < 0 ? ' · ◀ outside pin' : c.along > c.g.len ? ' · outside boat ▶' : '';
+    if (c.d > 0) {
+      setText(dCap, up && !ocs ? 'Past the line' : 'OVER THE LINE');
+      setText(dEl, '+' + fmtM(c.d) + 'm');
+      setCls(dEl, 'num ' + (up && !ocs ? 'good' : 'bad'));
+    } else {
+      setText(dCap, 'Distance to line');
+      setText(dEl, fmtM(-c.d) + 'm');
+      setCls(dEl, 'num');
+    }
+    setText(dSub, (Math.abs(c.d)/S.boatLen).toFixed(1) + ' BL' + beyond);
+  }
+
+  // time to burn
+  const bEl = $('burn'), bSub = $('burnSub');
+  if (c.d == null || rem <= 0 || !T.running && rem === 0) { setText(bEl, '--'); setCls(bEl, 'num'); setText(bSub, c.d == null ? '' : up ? 'started' : ''); }
+  else if (c.d > 0) { setText(bEl, 'OVER'); setCls(bEl, 'num bad'); setText(bSub, 'dip back'); }
+  else if (c.ttl == null) { setText(bEl, '--'); setCls(bEl, 'num'); setText(bSub, 'not closing'); }
+  else {
+    const burn = rem/1000 - c.ttl;
+    setText(bEl, (burn >= 0 ? '+' : '−') + Math.abs(burn).toFixed(0) + 's');
+    setCls(bEl, 'num ' + (burn >= 0 ? 'good' : burn > -5 ? 'warn' : 'bad'));
+    setText(bSub, 'line in ' + Math.round(c.ttl) + 's');
+  }
+
+  // SOG
+  setText($('sog'), fixFresh() ? spd(sog()) : '--');
+  setText($('sogUnit'), UNITS[S.units].l + (cog() != null ? ' · ' + deg(cog()) : ''));
+
+  // line info
+  const pi = $('pinInfo'), bi = $('boatInfo');
+  setText(pi, L.pin ? '✓ ' + hhmmss(L.pin.t) + ' ±' + Math.round(L.pin.acc) + 'm' : 'not set'); setCls(pi, 'pinginfo' + (L.pin ? ' set' : ''));
+  setText(bi, L.boat ? '✓ ' + hhmmss(L.boat.t) + ' ±' + Math.round(L.boat.acc) + 'm' : 'not set'); setCls(bi, 'pinginfo' + (L.boat ? ' set' : ''));
+  const nf = v => v === 0 ? '±0m' : (v > 0 ? '+' : '−') + Math.abs(v) + 'm';
+  setText($('nudgePin'), nf(L.nudgePin)); setText($('nudgeBoat'), nf(L.nudgeBoat));
+  setText($('lineInfo'), c.g ? 'Line ' + Math.round(c.g.len) + 'm · ' + (c.g.len/S.boatLen).toFixed(1) + ' BL · ' + deg(c.g.brg) : 'Line: --');
+
+  if (activeTab === 'wind') renderWind(c);
+}
+
+function renderWind(c){
+  setText($('windRead'), W.dir == null ? '--°' : deg(W.dir));
+  // bias
+  const br = $('biasRead'), bs = $('biasSub'), bh = $('biasHint');
+  if (!c.g || W.dir == null) {
+    setText(br, '--'); setCls(br, 'big-read'); setText(bs, '');
+    setText(bh, !c.g ? 'Ping both ends of the line first.' : 'Set the wind direction.');
+  } else {
+    const bias = norm180(W.dir - (c.g.brg - 90));     // + = boat end upwind
+    const gain = c.g.len*Math.sin(Math.abs(bias)*D2R);
+    if (Math.abs(bias) < 1) { setText(br, 'SQUARE'); setCls(br, 'big-read'); }
+    else { setText(br, (bias > 0 ? 'BOAT' : 'PIN') + ' FAVORED'); setCls(br, 'big-read ' + (bias > 0 ? 'good' : 'warn')); }
+    setText(bs, Math.abs(bias).toFixed(0) + '° · ' + Math.round(gain) + 'm (' + (gain/S.boatLen).toFixed(1) + ' BL)');
+    setText(bh, Math.abs(bias) > 60 ? 'Bias over 60°: check the wind direction, or whether the ends were pinged the wrong way round (⇄ on the start screen).' : 'Line bearing pin→boat ' + deg(c.g.brg) + '; square line would be ' + deg(W.dir + 90) + '.');
+  }
+  // shifts
+  setText($('portRef'), W.portBase == null ? 'not set' : deg(W.portBase));
+  setText($('stbdRef'), W.stbdBase == null ? 'not set' : deg(W.stbdBase));
+  const h = heading(), sr = $('shiftRead'), ss = $('shiftSub');
+  if (h == null || (W.portBase == null && W.stbdBase == null)) {
+    setText(sr, '--'); setCls(sr, 'big-read');
+    setText(ss, h == null ? 'need heading (sail, or enable compass)' : 'set tack references');
+  } else {
+    const dP = W.portBase == null ? Infinity : norm180(h - W.portBase);
+    const dS = W.stbdBase == null ? Infinity : norm180(h - W.stbdBase);
+    const tack = Math.abs(dP) < Math.abs(dS) ? 'PORT' : 'STBD';
+    const lift = tack === 'STBD' ? dS : -dP;
+    if (Math.abs(lift) > 45) { setText(sr, '--'); setCls(sr, 'big-read'); setText(ss, 'not close-hauled · hdg ' + deg(h)); }
+    else {
+      const v = Math.round(lift);
+      setText(sr, (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '° ' + (v > 0 ? 'LIFT' : v < 0 ? 'HEADER' : ''));
+      setCls(sr, 'big-read ' + (v > 0 ? 'good' : v < 0 ? 'bad' : ''));
+      setText(ss, tack + ' tack · hdg ' + deg(h));
+    }
+  }
+  // mark
+  const m = W.mark;
+  setText($('mkName'), m ? m.name : 'no mark');
+  if (!m || !fixFresh()) { ['mkBrg','mkDist','mkVmg'].forEach(id => setText($(id), '--')); }
+  else {
+    const d = toXY(m, fix), dist = Math.hypot(d.x, d.y), b = brgOf(d.x, d.y);
+    setText($('mkBrg'), deg(b));
+    setText($('mkDist'), dist >= 1852 ? (dist/1852).toFixed(2) + 'nm' : Math.round(dist) + 'm');
+    const vmg = (vel.x*d.x + vel.y*d.y)/(dist || 1);
+    setText($('mkVmg'), sog() > 0.2 ? spd(vmg) + UNITS[S.units].l : '--');
+  }
+  renderMarks();
+}
+let marksKey = '';
+function renderMarks(){
+  const key = JSON.stringify(W.marks) + (W.mark ? W.mark.name : '');
+  if (key === marksKey) return; marksKey = key;
+  const ul = $('markList'); ul.innerHTML = '';
+  if (!W.marks.length) { ul.innerHTML = '<li class="hint">No saved marks yet.</li>'; return; }
+  W.marks.forEach((m, i) => {
+    const li = document.createElement('li');
+    const s = document.createElement('span'); s.textContent = m.name + ' (' + m.lat.toFixed(4) + ', ' + m.lon.toFixed(4) + ')';
+    const use = document.createElement('button'); use.textContent = 'USE'; use.onclick = () => { W.mark = {...m}; saveW(); toast('Mark: ' + m.name); renderNow(); };
+    const del = document.createElement('button'); del.textContent = '✕'; del.onclick = () => { W.marks.splice(i, 1); saveW(); renderNow(); };
+    li.append(s, use, del); ul.append(li);
+  });
+}
+
+/* ---------------- actions ---------------- */
+function ping(end){
+  if (L.locked) return;
+  if (!fixFresh()) { toast('No GPS fix yet'); buzz([100,50,100]); return; }
+  L[end] = {lat:fix.lat, lon:fix.lon, acc:fix.acc, t:Date.now()};
+  L['nudge' + (end === 'boat' ? 'Boat' : 'Pin')] = 0;
+  saveL(); buzz(60);
+  toast((end === 'boat' ? 'Boat' : 'Pin') + ' end set ✓');
+  if (L.boat && L.pin && S.autoLock) { L.locked = true; saveL(); setTimeout(() => toast('Line set ✓ · locked against spray'), 900); }
+  renderNow();
+}
+function setTab(t){
+  activeTab = t;
+  $$('.screen').forEach(s => s.classList.toggle('active', s.id === 'scr-' + t));
+  $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  if (t === 'setup') { fillSetup(); drawShare(); }
+  window.scrollTo(0, 0); renderNow();
+}
+function setWind(d){ W.dir = Math.round(norm360(d)) % 360; $('windSlider').value = W.dir; saveW(); renderNow(); }
+
+$$('[data-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+$$('[data-preset]').forEach(b => b.addEventListener('click', () => {
+  T.preset = +b.dataset.preset; setRemaining(T.preset*1000); buzz(40);
+}));
+$('startBtn').onclick = startPause;
+$('resetBtn').onclick = () => { if (!L.locked) resetTimer(); };
+$('syncBtn').onclick = sync;
+$('plusBtn').onclick = () => setRemaining(remMs() + 60000);
+$('minusBtn').onclick = () => { const r = remMs(); if (r <= 0) return; setRemaining(r - 60000 <= 0 ? 0 : r - 60000); };
+$('rollBtn').onclick = () => { T.rolling = !T.rolling; saveT(); toast(T.rolling ? 'Rolling start ON' : 'Rolling start OFF'); renderNow(); };
+$('roleBtn').onclick = () => { S.role = S.role === 'HELM' ? 'BOW' : 'HELM'; saveS(); toast(S.role === 'HELM' ? 'HELM: bow offset ' + S.offset + 'm applied' : 'BOW: no offset'); renderNow(); };
+$('sogTile').onclick = () => { const ks = Object.keys(UNITS); S.units = ks[(ks.indexOf(S.units) + 1) % ks.length]; saveS(); renderNow(); };
+$('pingBoat').onclick = () => ping('boat');
+$('pingPin').onclick = () => ping('pin');
+$$('[data-nudge]').forEach(b => b.addEventListener('click', () => {
+  if (L.locked) return;
+  const k = 'nudge' + b.dataset.nudge;
+  if (!L[b.dataset.nudge.toLowerCase()]) return toast('Ping that end first');
+  L[k] += +b.dataset.d; saveL(); buzz(30); renderNow();
+}));
+$('swapBtn').onclick = () => {
+  if (L.locked) return;
+  [L.boat, L.pin] = [L.pin, L.boat]; [L.nudgeBoat, L.nudgePin] = [L.nudgePin, L.nudgeBoat];
+  saveL(); toast('Ends swapped'); renderNow();
+};
+$('lockBtn').onclick = () => { L.locked = true; saveL(); buzz(60); toast('Line locked'); renderNow(); };
+const unl = $('unlock');
+unl.addEventListener('input', () => {
+  if (+unl.value >= 95) { L.locked = false; saveL(); unl.value = 0; buzz(60); toast('Unlocked'); renderNow(); }
+});
+['change', 'pointerup', 'touchend', 'mouseup'].forEach(ev => unl.addEventListener(ev, () => { if (+unl.value < 95) unl.value = 0; }));
+
+// wind
+$('windSlider').addEventListener('input', e => setWind(+e.target.value));
+$('windMinus').onclick = () => setWind((W.dir ?? 0) - 5);
+$('windPlus').onclick = () => setWind((W.dir ?? 0) + 5);
+$('pingWind').onclick = async () => {
+  await enableCompass();
+  const take = () => {
+    if (compassFresh()) { setWind(compass); toast('Wind ' + deg(W.dir) + ' (compass)'); buzz(60); }
+    else if (cog() != null) { setWind(cog()); toast('Wind ' + deg(W.dir) + ' (GPS course)'); buzz(60); }
+    else toast('No compass or GPS course: use the slider');
+  };
+  if (compassFresh()) take(); else setTimeout(take, 700);
+};
+async function setTack(which){
+  await enableCompass();
+  const take = () => {
+    const h = heading();
+    if (h == null) return toast('No heading yet: sail a few seconds or enable compass');
+    W[which] = Math.round(h) % 360; saveW(); buzz(60);
+    toast((which === 'portBase' ? 'Port' : 'Starboard') + ' ref ' + deg(h)); renderNow();
+  };
+  if (heading() != null) take(); else setTimeout(take, 700);
+}
+$('setPort').onclick = () => setTack('portBase');
+$('setStbd').onclick = () => setTack('stbdBase');
+$('windFromTacks').onclick = () => {
+  if (W.portBase == null || W.stbdBase == null) return toast('Set both tack references first');
+  setWind(W.stbdBase + norm360(W.portBase - W.stbdBase)/2);
+  toast('Wind ' + deg(W.dir) + ' from tacks');
+};
+$('pingMark').onclick = () => {
+  if (!fixFresh()) return toast('No GPS fix yet');
+  const name = 'Pinged ' + hhmmss(Date.now()).slice(0,5);
+  W.mark = {lat:fix.lat, lon:fix.lon, name}; W.marks.push({...W.mark}); saveW(); buzz(60); toast('Mark set ✓'); renderNow();
+};
+$('mkSave').onclick = () => {
+  const lat = parseFloat($('mkInLat').value.replace(',', '.')), lon = parseFloat($('mkInLon').value.replace(',', '.'));
+  if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return toast('Enter decimal lat / lon');
+  const name = $('mkInName').value.trim() || ('Mark ' + (W.marks.length + 1));
+  W.mark = {lat, lon, name}; W.marks.push({...W.mark}); saveW();
+  $('mkInName').value = $('mkInLat').value = $('mkInLon').value = '';
+  toast('Mark saved: ' + name); renderNow();
+};
+
+// setup
+function fillSetup(){
+  $('optLen').value = S.boatLen; $('optOff').value = S.offset; $('optUnits').value = S.units;
+  $('optWake').checked = S.wake; $('optContrast').checked = S.contrast; $('optVoice').checked = S.voice;
+  $('optVibe').checked = S.vibe; $('optAutoLock').checked = S.autoLock;
+  updWake();
+}
+$('optLen').addEventListener('change', e => { const v = parseFloat(e.target.value); if (v > 0) { S.boatLen = v; saveS(); } fillSetup(); renderNow(); });
+$('optOff').addEventListener('change', e => { const v = parseFloat(e.target.value); if (v >= 0) { S.offset = v; saveS(); } fillSetup(); renderNow(); });
+$('optUnits').addEventListener('change', e => { S.units = e.target.value; saveS(); renderNow(); });
+$('optWake').addEventListener('change', e => { S.wake = e.target.checked; saveS(); S.wake ? wakeOn() : wakeOff(); });
+$('optContrast').addEventListener('change', e => { S.contrast = e.target.checked; saveS(); applyTheme(); });
+$('optVoice').addEventListener('change', e => { S.voice = e.target.checked; saveS(); });
+$('optVibe').addEventListener('change', e => { S.vibe = e.target.checked; saveS(); });
+$('optAutoLock').addEventListener('change', e => { S.autoLock = e.target.checked; saveS(); });
+$('testVoice').onclick = () => { primeAudio(); say('Five metres. Ten. Go!'); buzz([100,50,100]); };
+$('clearLine').onclick = () => {
+  if (L.locked) return toast('Unlock the line first (start screen)');
+  Object.assign(L, {boat:null, pin:null, nudgeBoat:0, nudgePin:0}); saveL(); toast('Line cleared'); renderNow();
+};
+$('clearWind').onclick = () => { Object.assign(W, {dir:null, portBase:null, stbdBase:null, mark:null, marks:[]}); saveW(); toast('Wind & marks cleared'); renderNow(); };
+function applyTheme(){
+  document.body.classList.toggle('contrast', !!S.contrast);
+  document.querySelector('meta[name=theme-color]').content = S.contrast ? '#ffffff' : '#06121f';
+}
+
+// share
+function appUrl(){ return location.origin + location.pathname.replace(/index\.html$/, ''); }
+function drawShare(){
+  const url = appUrl(); $('shareUrl').textContent = url;
+  try { QR.draw($('qr'), url); } catch(e){ $('qr').hidden = true; }
+}
+$('shareBtn').onclick = async () => {
+  const url = appUrl();
+  if (navigator.share) { try { await navigator.share({title:'StartLine', text:'Sailing start line app', url}); } catch(e){} }
+  else { copy(url); }
+};
+$('copyBtn').onclick = () => copy(appUrl());
+async function copy(t){ try { await navigator.clipboard.writeText(t); toast('Link copied'); } catch(e){ toast(t); } }
+
+// install
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; $('installBtn').disabled = false; });
+$('installBtn').onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); try { await deferredPrompt.userChoice; } catch(e){} deferredPrompt = null; $('installBtn').disabled = true; };
+
+// first interaction: unlock speech + wake lock (browsers need a gesture)
+document.addEventListener('pointerdown', () => { primeAudio(); wakeOn(); }, {capture:true});
+
+/* ---------------- QR code (byte mode, EC level M, versions 1-10) ---------------- */
+const QR = (() => {
+  const EC = {1:[10,[[1,16]]],2:[16,[[1,28]]],3:[26,[[1,44]]],4:[18,[[2,32]]],5:[24,[[2,43]]],6:[16,[[4,27]]],
+              7:[18,[[4,31]]],8:[22,[[2,38],[2,39]]],9:[22,[[3,36],[2,37]]],10:[26,[[4,43],[1,44]]]};
+  const ALIGN = {1:[],2:[6,18],3:[6,22],4:[6,26],5:[6,30],6:[6,34],7:[6,22,38],8:[6,24,42],9:[6,26,46],10:[6,28,50]};
+  const MASKS = [(x,y)=>(x+y)%2===0, (x,y)=>y%2===0, (x,y)=>x%3===0, (x,y)=>(x+y)%3===0,
+    (x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2===0, (x,y)=>x*y%2+x*y%3===0,
+    (x,y)=>(x*y%2+x*y%3)%2===0, (x,y)=>((x+y)%2+x*y%3)%2===0];
+  function mul(x, y){ let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z; }
+  function divisor(deg){
+    const r = new Array(deg).fill(0); r[deg-1] = 1; let root = 1;
+    for (let i = 0; i < deg; i++) { for (let j = 0; j < deg; j++) { r[j] = mul(r[j], root); if (j + 1 < deg) r[j] ^= r[j+1]; } root = mul(root, 2); }
+    return r;
+  }
+  function remainder(data, div){
+    const r = new Array(div.length).fill(0);
+    for (const b of data) { const f = b ^ r.shift(); r.push(0); for (let i = 0; i < r.length; i++) r[i] ^= mul(div[i], f); }
+    return r;
+  }
+  function encode(text){
+    const bytes = Array.from(new TextEncoder().encode(text));
+    let ver = 0;
+    for (let v = 1; v <= 10; v++) {
+      const cap = EC[v][1].reduce((a, [c, n]) => a + c*n, 0);
+      if (4 + (v < 10 ? 8 : 16) + bytes.length*8 <= cap*8) { ver = v; break; }
+    }
+    if (!ver) throw new Error('URL too long for QR');
+    const [ecLen, groups] = EC[ver];
+    const cap = groups.reduce((a, [c, n]) => a + c*n, 0);
+    const bits = [];
+    const push = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    push(4, 4); push(bytes.length, ver < 10 ? 8 : 16); bytes.forEach(b => push(b, 8));
+    push(0, Math.min(4, cap*8 - bits.length));
+    while (bits.length % 8) bits.push(0);
+    const data = [];
+    for (let i = 0; i < bits.length; i += 8) { let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | bits[i+j]; data.push(b); }
+    for (let p = 0xEC; data.length < cap; p ^= 0xEC ^ 0x11) data.push(p);
+    const div = divisor(ecLen), blocks = []; let k = 0;
+    for (const [count, n] of groups) for (let i = 0; i < count; i++) { const d = data.slice(k, k + n); k += n; blocks.push({d, e:remainder(d, div)}); }
+    const out = [], maxD = Math.max(...blocks.map(b => b.d.length));
+    for (let i = 0; i < maxD; i++) for (const b of blocks) if (i < b.d.length) out.push(b.d[i]);
+    for (let i = 0; i < ecLen; i++) for (const b of blocks) out.push(b.e[i]);
+
+    const size = ver*4 + 17;
+    const M = Array.from({length:size}, () => new Array(size).fill(false));
+    const F = Array.from({length:size}, () => new Array(size).fill(false));
+    const set = (x, y, v) => { M[y][x] = v; F[y][x] = true; };
+    for (let i = 0; i < size; i++) { set(6, i, i%2 === 0); set(i, 6, i%2 === 0); }
+    for (const [cx, cy] of [[3,3],[size-4,3],[3,size-4]])
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const x = cx + dx, y = cy + dy;
+        if (x >= 0 && x < size && y >= 0 && y < size) { const d = Math.max(Math.abs(dx), Math.abs(dy)); set(x, y, d !== 2 && d !== 4); }
+      }
+    const al = ALIGN[ver], na = al.length;
+    for (let i = 0; i < na; i++) for (let j = 0; j < na; j++) {
+      if ((i === 0 && j === 0) || (i === 0 && j === na-1) || (i === na-1 && j === 0)) continue;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(al[i]+dx, al[j]+dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }
+    const drawFormat = mask => {
+      const fd = (0 << 3) | mask;              // EC level M = 00
+      let rem = fd; for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+      const b = ((fd << 10) | rem) ^ 0x5412, g = i => ((b >>> i) & 1) === 1;
+      for (let i = 0; i <= 5; i++) set(8, i, g(i));
+      set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8));
+      for (let i = 9; i < 15; i++) set(14 - i, 8, g(i));
+      for (let i = 0; i < 8; i++) set(size - 1 - i, 8, g(i));
+      for (let i = 8; i < 15; i++) set(8, size - 15 + i, g(i));
+      set(8, size - 8, true);
+    };
+    drawFormat(0);
+    if (ver >= 7) {
+      let rem = ver; for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1F25);
+      const b = (ver << 12) | rem;
+      for (let i = 0; i < 18; i++) { const bit = ((b >>> i) & 1) === 1, a = size - 11 + i%3, c = Math.floor(i/3); set(a, c, bit); set(c, a, bit); }
+    }
+    let idx = 0; const total = out.length*8;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let v = 0; v < size; v++) for (let j = 0; j < 2; j++) {
+        const x = right - j, upward = ((right + 1) & 2) === 0, y = upward ? size - 1 - v : v;
+        if (!F[y][x] && idx < total) { M[y][x] = ((out[idx >>> 3] >>> (7 - (idx & 7))) & 1) === 1; idx++; }
+      }
+    }
+    const applyMask = m => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!F[y][x] && MASKS[m](x, y)) M[y][x] = !M[y][x]; };
+    const penalty = () => {
+      let p = 0, dark = 0;
+      const pat = [1,0,1,1,1,0,1];
+      const get = (x, y) => (x < 0 || y < 0 || x >= size || y >= size) ? 0 : (M[y][x] ? 1 : 0);
+      for (let a = 0; a < size; a++) {
+        let rr = 1, rc = 1;
+        for (let b = 1; b < size; b++) {
+          if (M[a][b] === M[a][b-1]) { rr++; if (rr === 5) p += 3; else if (rr > 5) p++; } else rr = 1;
+          if (M[b][a] === M[b-1][a]) { rc++; if (rc === 5) p += 3; else if (rc > 5) p++; } else rc = 1;
+        }
+        for (let b = -4; b < size; b++) {
+          let mr = true, mc = true;
+          for (let q = 0; q < 7; q++) { if (get(b+q, a) !== pat[q]) mr = false; if (get(a, b+q) !== pat[q]) mc = false; }
+          const lightR = (s, e) => { for (let q = s; q < e; q++) if (get(q, a)) return false; return true; };
+          const lightC = (s, e) => { for (let q = s; q < e; q++) if (get(a, q)) return false; return true; };
+          if (mr && (lightR(b-4, b) || lightR(b+7, b+11))) p += 40;
+          if (mc && (lightC(b-4, b) || lightC(b+7, b+11))) p += 40;
+        }
+      }
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        if (M[y][x]) dark++;
+        if (x < size-1 && y < size-1 && M[y][x] === M[y][x+1] && M[y][x] === M[y+1][x] && M[y][x] === M[y+1][x+1]) p += 3;
+      }
+      const tot = size*size;
+      p += (Math.ceil(Math.abs(dark*20 - tot*10)/tot) - 1)*10;
+      return p;
+    };
+    let best = 0, bestP = Infinity;
+    for (let m = 0; m < 8; m++) { applyMask(m); drawFormat(m); const pp = penalty(); if (pp < bestP) { bestP = pp; best = m; } applyMask(m); }
+    applyMask(best); drawFormat(best);
+    return M;
+  }
+  function draw(canvas, text){
+    const M = encode(text), n = M.length, quiet = 4, scale = Math.max(2, Math.floor(264/(n + quiet*2)));
+    canvas.width = canvas.height = (n + quiet*2)*scale;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = '#000';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (M[y][x]) ctx.fillRect((x + quiet)*scale, (y + quiet)*scale, scale, scale);
+  }
+  return {encode, draw};
+})();
+
+/* ---------------- boot ---------------- */
+applyTheme();
+$('windSlider').value = W.dir ?? 0;
+$('verInfo').textContent = 'StartLine v' + VERSION + ' · settings and pings are saved on this phone only.';
+if (T.running && remMs() <= 0) {
+  if (T.rolling) { while (T.endAt <= Date.now()) T.endAt += T.preset*1000; saveT(); }
+  else gunDone = true;
+}
+lastSecs = Math.ceil(remMs()/1000);
+startGps();
+wakeOn();
+setInterval(tick, 100);
+renderNow();
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
