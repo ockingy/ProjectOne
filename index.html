@@ -74,6 +74,7 @@ header.bar{display:flex;gap:5px;align-items:center;padding:6px 6px;position:stic
 #dayBar{position:fixed;left:8px;right:8px;top:calc(60px + env(safe-area-inset-top));z-index:35;background:var(--panel);border:2px solid var(--warn);border-radius:14px;padding:8px;display:flex;gap:8px;align-items:center;font-size:15px}
 #dayBar[hidden]{display:none}
 #dayBar span{flex:1}
+#ocsDismiss{background:#fff;color:#b30000;border-color:#fff;min-height:48px;font-size:17px;margin-top:4px}
 #finishBtn{background:var(--bad);border-color:var(--bad);color:#fff}
 .savechk{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;margin:2px 0 4px;min-height:44px}
 .savechk input{width:26px;height:26px}
@@ -333,6 +334,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <button class="ping pin" id="qPingPin">PING PIN<small>PORT END</small></button>
     <button class="ping boat" id="qPingBoat">PING BOAT<small>STARBOARD END</small></button>
   </div>
+  <button id="ocsDismiss" class="wide-btn" hidden>NOT OVER ✕<small>I was behind the line: clear the OCS call</small></button>
   <button id="nextMarkBtn" class="wide-btn" hidden>NEXT MARK ▸</button>
  </div>
 </section>
@@ -912,7 +914,7 @@ function compute(){
 }
 
 /* ---------------- timer ---------------- */
-let lastSecs = null, gunDone = false, ocs = false;
+let lastSecs = null, gunDone = false, ocs = false, ocsDismissed = false;   // ocsDismissed: NOT OVER tapped; re-arms once back behind the line
 const THR = [10, 8, 6, 5, 4, 3, 2, 1];
 let distAnn = {};
 function remMs(){ return T.running ? T.endAt - Date.now() : T.remaining; }
@@ -934,7 +936,7 @@ function startPause(){
   else { if (T.remaining <= 0) T.remaining = T.preset*1000; T.endAt = Date.now() + T.remaining; T.running = true; wakeOn(); }
   timerChanged();
 }
-function resetTimer(){ T.running = false; T.remaining = T.preset*1000; ocs = false; if (RC.leg !== 'PRE') setLeg('PRE', true); timerChanged(); }
+function resetTimer(){ T.running = false; T.remaining = T.preset*1000; ocs = ocsDismissed = false; if (RC.leg !== 'PRE') setLeg('PRE', true); timerChanged(); }
 function sync(){
   const r = remMs();
   if (r < 0) return toast('Race already started');
@@ -954,7 +956,7 @@ function gun(c, lateMs){
   // the phone was asleep or the app suspended at the gun: where the boat is now says nothing about the start
   if (lateMs) { toast('Started ' + fmtClock(lateMs, true) + ' ago while the screen was off'); return; }
   flash();
-  if (c.d != null && c.d > 0 && !c.outside) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
+  if (c.d != null && c.d > 0 && !c.outside && !ocsDismissed) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
   else { say('Go!'); buzz(800); }
 }
 
@@ -1121,9 +1123,9 @@ function tick(){
 
   const pre = T.running && rem > 0;
   if (c.d != null && T.running) {
-    if (pre && c.d > 0 && !ocs && !c.outside) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
-    else if (c.d < -1 && ocs) ocs = false;
-  } else if (!T.running) ocs = false;
+    if (pre && c.d > 0 && !ocs && !c.outside && !ocsDismissed) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
+    else if (c.d < -1) { ocs = false; ocsDismissed = false; }
+  } else if (!T.running) ocs = ocsDismissed = false;
 
   if (pre && c.d != null && c.d <= 0 && !ocs) {
     const dist = -c.d;
@@ -1143,6 +1145,7 @@ function renderNow(){ render(compute(), remMs()); }
 let activeTab = 'view', lineEdit = false;
 function render(c, rem){
   document.body.classList.toggle('ocs', ocs);
+  $('ocsDismiss').hidden = !ocs;
   document.body.classList.toggle('locked', !!L.locked);
   const tb = $('tackBanner'), showTb = RC.leg === 'UP' && headerCalled && cur && cur.lift <= -S.headerThresh/2;
   tb.hidden = !showTb;
@@ -1851,6 +1854,7 @@ $('toolsBtn').onclick = () => {
 $('toolsClose').onclick = () => { $('tools').hidden = true; };
 $('tools').addEventListener('click', e => { if (e.target.id === 'tools') $('tools').hidden = true; });
 $('qPingPin').onclick = () => ping('pin');
+$('ocsDismiss').onclick = () => { ocs = false; ocsDismissed = true; buzz(60); toast('OCS cleared'); renderNow(); };
 $('qPingBoat').onclick = () => ping('boat');
 function sizeRace(){
   const hd = document.querySelector('header.bar'), nv = document.querySelector('nav.tabs');
@@ -1900,7 +1904,7 @@ function openFinish(){
 }
 function clearRace(){
   if (RC.tackAngle) W.tackLearned = Math.round(RC.tackAngle);   // next race starts from today's real tack angle
-  T.running = false; T.remaining = T.preset*1000; ocs = false; gunDone = false;
+  T.running = false; T.remaining = T.preset*1000; ocs = ocsDismissed = false; gunDone = false;
   RC.samples = []; RC.tackAngle = null; RC.meanWind = null; RC.track = []; RC.tacks = []; RC.rounded = false; lastImpl = null;
   setLeg('PRE', true); saveW(); timerChanged(); markUse();
 }
