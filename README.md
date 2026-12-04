@@ -1,4 +1,4 @@
-# StartLine – sailing start line PWA
+# SailHack – sailing start line PWA
 
 Single-page Progressive Web App for timing and distance to a sailing start line. Vanilla HTML/CSS/JS, no build step, works fully offline once loaded.
 
@@ -24,7 +24,7 @@ GPS, wake lock and the service worker need `https://` or `localhost`, so open it
 ## Deploy (GitHub Pages)
 Settings → Pages → Deploy from a branch → `main` / root. The app uses relative paths so it works at `https://<user>.github.io/ProjectOne/`.
 
-When you change any file, bump `CACHE` in `sw.js` (e.g. `startline-v1.0.1`) so phones pick up the new version on their next online load.
+When you change any file, bump `CACHE` in `sw.js` (e.g. `sailhack-v1.6.1`) so phones pick up the new version on their next online load.
 
 ## Notes
 - Pin = port end, Boat = starboard end (looking upwind from behind the line). If you ping them the wrong way round, tap ⇄ to swap.
