@@ -615,7 +615,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.10.0';
+const VERSION = '1.10.1';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1264,9 +1264,9 @@ function renderView(c, rem, up){
   if (!pts.length) pts.push({x:0, y:0});
   let x0 = Math.min(...pts.map(p => p.x)) - pad, x1 = Math.max(...pts.map(p => p.x)) + pad;
   let y0 = Math.min(...pts.map(p => p.y)) - pad, y1 = Math.max(...pts.map(p => p.y)) + pad;
-  const minSpan = 40; if (x1 - x0 < minSpan) { const m = (x0 + x1)/2; x0 = m - minSpan/2; x1 = m + minSpan/2; } if (y1 - y0 < minSpan) { const m = (y0 + y1)/2; y0 = m - minSpan/2; y1 = m + minSpan/2; }
+  const minSpan = 24; if (x1 - x0 < minSpan) { const m = (x0 + x1)/2; x0 = m - minSpan/2; x1 = m + minSpan/2; } if (y1 - y0 < minSpan) { const m = (y0 + y1)/2; y0 = m - minSpan/2; y1 = m + minSpan/2; }
   const mL = 34, mR = racing && RC.leg === 'UP' && lay('strip') ? 44 : 30, mT = 58, mB = 34;
-  const kT = Math.min((w - mL - mR)/(x1 - x0), (h - mT - mB)/(y1 - y0), 6);
+  const kT = Math.min((w - mL - mR)/(x1 - x0), (h - mT - mB)/(y1 - y0), 10);
   const cxT = (x0 + x1)/2 - (mR - mL)/2/kT, cyT = (y0 + y1)/2 + (mT - mB)/2/kT;
   if (view.k == null || kT < view.k*0.98) view.k = kT; else view.k += (kT - view.k)*0.15;
   view.cx = view.cx == null ? cxT : view.cx + (cxT - view.cx)*0.25;
@@ -1325,7 +1325,10 @@ function renderView(c, rem, up){
     ctx.globalAlpha = 1;
     if (!racing) {
       ctx.fillStyle = col.fg; ctx.font = '800 13px system-ui,sans-serif';
-      ctx.fillText(transit ? 'END' : 'PIN', P.x, P.y + 24); ctx.fillText(transit ? 'END' : 'BOAT', B.x, B.y + 30);
+      // labels sit outboard of each end so a short line doesn't stack them on top of each other
+      let du = {x:B.x - P.x, y:B.y - P.y}; const dl = Math.hypot(du.x, du.y); du = dl > 1 ? {x:du.x/dl, y:du.y/dl} : {x:1, y:0};
+      const off = dl < 90 ? 26 : 0;
+      ctx.fillText(transit ? 'END' : 'PIN', P.x - du.x*off, P.y - du.y*off + 24); ctx.fillText(transit ? 'END' : 'BOAT', B.x + du.x*off, B.y + du.y*off + 30);
       if (W.dir != null) {   // favoured end
         const bias = norm180(W.dir - (g.brg - 90));
         if (Math.abs(bias) >= 1) {
@@ -1691,7 +1694,7 @@ function setTab(t){
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   if (t === 'setup') { fillSetup(); drawShare(); setTimeout(fillCE, 0); }
   closeSheet(); $('tools').hidden = true;
-  window.scrollTo(0, 0); renderNow();
+  window.scrollTo(0, 0); sizeRace(); renderNow();
 }
 function setWind(d){ W.dir = Math.round(norm360(d)) % 360; $('windSlider').value = W.dir; saveW(); renderNow(); }
 
@@ -1826,10 +1829,15 @@ $('qPingPin').onclick = () => ping('pin');
 $('qPingBoat').onclick = () => ping('boat');
 function sizeRace(){
   const hd = document.querySelector('header.bar'), nv = document.querySelector('nav.tabs');
-  const top = hd.getBoundingClientRect().bottom + window.scrollY;   // includes the safe-area inset above the header
+  const top = (parseFloat(getComputedStyle(document.body).paddingTop) || 0) + hd.offsetHeight;   // safe-area inset + header; independent of scroll
   document.documentElement.style.setProperty('--raceH', Math.max(200, window.innerHeight - top - nv.offsetHeight - 4) + 'px');
 }
 window.addEventListener('resize', () => { sizeRace(); renderNow(); });
+// self-heal: phones resize the viewport on resume, rotation and keyboard without always firing resize
+let lastVH = 0;
+setInterval(() => { if (window.innerHeight !== lastVH) { lastVH = window.innerHeight; sizeRace(); } }, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => { sizeRace(); renderNow(); }, 300); });
+window.addEventListener('pageshow', () => { sizeRace(); renderNow(); });
 
 $('legDown').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('DOWN'); };
 // help: each card's ? shows or hides its help text
