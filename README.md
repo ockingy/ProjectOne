@@ -9,10 +9,9 @@ Single-page Progressive Web App for timing and distance to a sailing start line.
 | `manifest.json` + `icon*.png/svg` | "Add to Home Screen" full-screen app mode |
 
 ## Screens
-1. **Start** – line first: PING PIN / PING BOAT with ±2 m nudge, ⇄ swap, or LOAD CLUB LINE; once locked it folds into a one-line summary. Countdown (10/5/4/3/1 presets, START/PAUSE, RESET, SYNC, ±1m, rolling start), distance to line from the bow (m + boat lengths, red when OCS), time to burn, SOG, voice callouts and vibration.
-2. **Race** – plan view of the line, boat, mark 1 and laylines; switches here at the gun. Pre-start: time and distance to the line on your heading. Upwind: lift/header, mark 1, layline, wind trace and tack buttons. Downwind: mark distance, bearing, VMG and time to mark.
-3. **Course** – wind direction, line bias, mark 1 (ping, or bearing and distance from the committee boat in nm/m/km/mi), tide.
-4. **Setup** – boat and crew positions, phone mounting, heading source, magnetic variation, header threshold, units, club start lines (fixed or transit, shareable by link), saved club marks, tide table, on-the-water options, share link + QR code. Saved in `localStorage`.
+1. **Race** – the map, from the 5-minute gun to the finish. Timer bar on top (START/PAUSE, SYNC; ⋯ opens presets 10/5/4/3/1, ±1m, rolling start, RESET, leg buttons, tack buttons and map layers). Before the gun the map is framed on the start line and your boat, with mark 1 as an arrow on the edge (tap to peek at the whole course); tiles show distance to the line from the bow, time to burn and SOG, and PING PIN / PING BOAT appear until the line is set. From the gun the map turns wind-up and shows the whole beat: laylines, your track coloured by lift (blue) and header (orange), tack markers, mean and current wind arrows, a wind ladder, a shift strip and a light grid that rescales with the zoom. Mark 1 shows as a grey placeholder until entered. Downwind it frames the next mark.
+2. **Course** – start line (ping, ±2 m nudge, ⇄ swap, lock, LOAD CLUB LINE), wind direction, line bias, mark 1 (ping, or bearing and distance from the committee boat in nm/m/km/mi), tide.
+3. **Settings** – boat and crew positions, phone mounting, heading source, magnetic variation, header threshold, units, club start lines (fixed or transit, shareable by link), saved club marks, tide table, on-the-water options, race map layers, share link + QR code. Saved in `localStorage`.
 
 ## Test locally (Termux)
 ```sh
