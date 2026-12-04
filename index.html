@@ -351,7 +351,9 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   <div class="card">
     <h2>Boat</h2>
     <div class="field"><span>Boat length (m)</span><input type="number" id="optLen" min="1" max="40" step="0.1" inputmode="decimal"></div>
-    <div class="field"><span>Helm-to-bow offset (m)</span><input type="number" id="optOff" min="0" max="30" step="0.1" inputmode="decimal"></div>
+    <div class="field"><span>Helm position: distance to bow (m)</span><input type="number" id="optOffHelm" min="0" max="30" step="0.1" inputmode="decimal"></div>
+    <div class="field"><span>Trimmer position: distance to bow (m)</span><input type="number" id="optOffTrim" min="0" max="30" step="0.1" inputmode="decimal"></div>
+    <div class="field"><span>Bowman position: distance to bow (m)</span><input type="number" id="optOffBow" min="0" max="30" step="0.1" inputmode="decimal"></div>
     <div class="field" style="grid-template-columns:1fr 1.3fr"><span>Phone mounting</span>
       <select id="optMount">
         <option value="top">Top of phone to bow</option>
@@ -363,7 +365,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <div class="field"><span>Header tack call (°)</span><input type="number" id="optHdr" min="2" max="20" step="1" inputmode="numeric"></div>
     <div class="field"><span>Speed units</span>
       <select id="optUnits"><option value="kn">knots</option><option value="ms">m/s</option><option value="kmh">km/h</option></select></div>
-    <p class="hint">In HELM mode the offset is added ahead of the phone along your course, so distance is always to the bow. In BOW mode no offset is applied.</p>
+    <p class="hint">Tap the role button at the top (HELM / TRIM / BOW) to say where the phone is. That position’s distance is added ahead of the phone along your course, so distance to the line is always measured from the bow.</p>
   </div>
 
   <div class="card">
@@ -406,7 +408,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -414,10 +416,17 @@ const $$ = sel => Array.from(document.querySelectorAll(sel));
 function load(k, d){ try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || '{}')); } catch(e){ return Object.assign({}, d); } }
 function save(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 const K = {s:'sl.settings', l:'sl.line', w:'sl.wind', t:'sl.timer'};
-const S = load(K.s, {boatLen:6, offset:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true, variation:0, headerThresh:5, mount:'top'});
+const S = load(K.s, {boatLen:7, offHelm:6, offTrim:4, offBow:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true, variation:0, headerThresh:5, mount:'top'});
 const L = load(K.l, {boat:null, pin:null, nudgeBoat:0, nudgePin:0, locked:false});
 const W = load(K.w, {dir:null, portBase:null, stbdBase:null, mark:null, marks:[]});
 const T = load(K.t, {preset:300, running:false, endAt:0, remaining:300000, rolling:false});
+if ((S.v || 1) < 2) {   // v1.4 defaults: 7 m boat, helm 6 m / trimmer 4 m / bowman 2 m from the bow
+  Object.assign(S, {boatLen:7, offHelm:6, offTrim:4, offBow:2, v:2});
+  if (!['HELM', 'TRIM', 'BOW'].includes(S.role)) S.role = 'HELM';
+  delete S.offset; save(K.s, S);
+}
+const ROLES = ['HELM', 'TRIM', 'BOW'], ROLE_KEY = {HELM:'offHelm', TRIM:'offTrim', BOW:'offBow'};
+const roleOffset = () => +S[ROLE_KEY[S.role] || 'offHelm'] || 0;
 const TD = load('sl.tide', {on:false, mode:'manual', set:0, rate:0, hw:'', range:'spring', rows:[], adjSet:0, adjRate:0});
 while (TD.rows.length < 13) TD.rows.push({dir:'', sp:'', np:''});
 const saveTD = () => save('sl.tide', TD);
@@ -609,9 +618,10 @@ function compute(){
   let bx = p.x, by = p.y;
   const h = heading();
   out.h = h;
-  if (S.role === 'HELM' && S.offset > 0) {
+  const off = roleOffset();
+  if (off > 0) {
     const ux = h == null ? g.n.x : Math.sin(h*D2R), uy = h == null ? g.n.y : Math.cos(h*D2R);
-    bx += ux*S.offset; by += uy*S.offset;
+    bx += ux*off; by += uy*off;
   }
   out.d = (bx - g.P.x)*g.n.x + (by - g.P.y)*g.n.y;         // >0 = over the line (course side)
   out.along = (bx - g.P.x)*g.u.x + (by - g.P.y)*g.u.y;     // 0 at pin, len at boat
@@ -878,7 +888,7 @@ function render(c, rem){
     setText($('gpsTxt'), '±' + Math.round(fix.acc) + 'm');
     setCls(dot, 'dot ' + (fix.acc <= 10 ? 'ok' : fix.acc <= 25 ? 'meh' : ''));
   } else { setText($('gpsTxt'), gpsErr || 'GPS…'); setCls(dot, 'dot'); }
-  setText($('roleBtn'), S.role === 'HELM' ? 'HELM +' + (+S.offset).toFixed(1) + 'm' : 'BOW');
+  setText($('roleBtn'), S.role + ' +' + roleOffset().toFixed(1) + 'm');
 
   // timer
   const up = T.running && rem <= 0;
@@ -1231,7 +1241,10 @@ $('syncBtn').onclick = sync;
 $('plusBtn').onclick = () => setRemaining(remMs() + 60000);
 $('minusBtn').onclick = () => { const r = remMs(); if (r <= 0) return; setRemaining(r - 60000 <= 0 ? 0 : r - 60000); };
 $('rollBtn').onclick = () => { T.rolling = !T.rolling; saveT(); toast(T.rolling ? 'Rolling start ON' : 'Rolling start OFF'); renderNow(); };
-$('roleBtn').onclick = () => { S.role = S.role === 'HELM' ? 'BOW' : 'HELM'; saveS(); toast(S.role === 'HELM' ? 'HELM: bow offset ' + S.offset + 'm applied' : 'BOW: no offset'); renderNow(); };
+$('roleBtn').onclick = () => {
+  S.role = ROLES[(ROLES.indexOf(S.role) + 1) % ROLES.length]; saveS();
+  toast({HELM:'Helm', TRIM:'Trimmer', BOW:'Bowman'}[S.role] + ': phone ' + roleOffset() + 'm from bow'); renderNow();
+};
 $('sogTile').onclick = () => { const ks = Object.keys(UNITS); S.units = ks[(ks.indexOf(S.units) + 1) % ks.length]; saveS(); renderNow(); };
 $('pingBoat').onclick = () => ping('boat');
 $('pingPin').onclick = () => ping('pin');
@@ -1350,14 +1363,15 @@ $('mkSave').onclick = () => {
 
 // setup
 function fillSetup(){
-  $('optLen').value = S.boatLen; $('optOff').value = S.offset; $('optUnits').value = S.units;
+  $('optLen').value = S.boatLen; $('optOffHelm').value = S.offHelm; $('optOffTrim').value = S.offTrim; $('optOffBow').value = S.offBow; $('optUnits').value = S.units;
   $('optWake').checked = S.wake; $('optContrast').checked = S.contrast; $('optVoice').checked = S.voice;
   $('optVibe').checked = S.vibe; $('optAutoLock').checked = S.autoLock;
   $('optVar').value = S.variation; $('optHdr').value = S.headerThresh; $('optMount').value = S.mount;
   updWake();
 }
 $('optLen').addEventListener('change', e => { const v = parseFloat(e.target.value); if (v > 0) { S.boatLen = v; saveS(); } fillSetup(); renderNow(); });
-$('optOff').addEventListener('change', e => { const v = parseFloat(e.target.value); if (v >= 0) { S.offset = v; saveS(); } fillSetup(); renderNow(); });
+[['optOffHelm', 'offHelm'], ['optOffTrim', 'offTrim'], ['optOffBow', 'offBow']].forEach(([id, k]) =>
+  $(id).addEventListener('change', e => { const v = parseFloat(e.target.value); if (v >= 0) { S[k] = v; saveS(); } fillSetup(); renderNow(); }));
 $('optUnits').addEventListener('change', e => { S.units = e.target.value; saveS(); renderNow(); });
 $('optWake').addEventListener('change', e => { S.wake = e.target.checked; saveS(); S.wake ? wakeOn() : wakeOff(); });
 $('optContrast').addEventListener('change', e => { S.contrast = e.target.checked; saveS(); applyTheme(); });
