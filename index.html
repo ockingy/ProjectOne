@@ -137,6 +137,11 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 .vtimer .t{font-size:min(14vw,64px);line-height:1}
 .vtimer .s{font-size:14px;color:var(--muted);letter-spacing:.12em;text-align:right}
 #vStatus{text-align:center;font-size:18px;margin:6px 0;min-height:24px}
+#tackBanner{position:fixed;left:8px;right:8px;top:calc(52px + env(safe-area-inset-top));z-index:25;background:#d00000;color:#fff;
+  border:3px solid #fff;border-radius:14px;text-align:center;font-size:30px;padding:10px;animation:ocsblink 1s steps(1) infinite}
+#traceCanvas{display:block;width:100%;height:140px;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.legrow{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.legrow .pill{min-height:40px}
 #flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:30;transition:opacity .4s}
 </style>
 </head>
@@ -232,17 +237,17 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
   <div id="vStatus">ping both ends</div>
   <div class="tiles">
     <div class="tile wide">
-      <span class="cap">Time to line on this heading</span>
+      <span class="cap" id="vCap1">Time to line on this heading</span>
       <div class="num" id="vTime">--</div>
       <div class="sub" id="vTimeSub"></div>
     </div>
     <div class="tile">
-      <span class="cap">Burn</span>
+      <span class="cap" id="vCap2">Burn</span>
       <div class="num" id="vBurn">--</div>
-      <div class="sub">vs countdown</div>
+      <div class="sub" id="vBurnSub">vs countdown</div>
     </div>
     <div class="tile">
-      <span class="cap">Dist on heading</span>
+      <span class="cap" id="vCap3">Dist on heading</span>
       <div class="num" id="vDist">--</div>
       <div class="sub" id="vDistSub"></div>
     </div>
@@ -272,14 +277,19 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 
   <div class="card">
     <h2>Shifts (lift / header)</h2>
+    <div class="legrow"><span class="pill" id="legPill">PRE-START</span><span class="spacer"></span>
+      <button class="pill" id="legUp">UPWIND</button><button class="pill" id="legDown">DOWNWIND</button></div>
     <div class="big-read" id="shiftRead">--</div>
     <div class="mid-read" id="shiftSub">set tack references</div>
+    <canvas id="traceCanvas"></canvas>
+    <div class="hint" id="traceInfo" style="text-align:center"></div>
     <div class="grid2" style="margin-top:6px">
       <button id="setPort">PORT TACK<small id="portRef">not set</small></button>
       <button id="setStbd">STBD TACK<small id="stbdRef">not set</small></button>
     </div>
     <button id="windFromTacks" style="width:100%;margin-top:6px">SET WIND FROM TACKS</button>
-    <p class="hint">Sail close-hauled on each tack and tap its button to lock the base heading. Lift is shown green (+), header red (−).</p>
+    <button id="raceReset" style="width:100%;margin-top:6px">RESET RACE TRACKING</button>
+    <p class="hint">Before the start, sail close-hauled on each tack and tap its button: this sets the line bias and seeds the wind. From the gun the app learns the wind by itself from steady close-hauled sailing on upwind legs only (nothing is logged pre-start or downwind). Lift is green (+), header red (−). A header bigger than the threshold in SETUP, held for 15 s, calls “Header. Tack.” Legs switch automatically after rounding a mark; use UPWIND / DOWNWIND if it gets it wrong.</p>
   </div>
 
   <div class="card">
@@ -290,7 +300,16 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
       <div><span class="cap">VMG</span><div class="mid-read" id="mkVmg">--</div></div>
     </div>
     <div class="mid-read" id="mkName" style="font-size:15px;color:var(--muted)">no mark</div>
+    <div class="mid-read" id="mkLay" style="font-size:17px"></div>
     <button id="pingMark" style="width:100%;margin-top:6px">PING MARK</button>
+    <span class="cap" style="margin-top:12px">Mark 1 from committee boat</span>
+    <div class="grid3" style="margin-top:4px">
+      <input type="text" id="cbBrg" placeholder="Brg °M" inputmode="decimal">
+      <input type="text" id="cbDist" placeholder="Dist" inputmode="decimal">
+      <select id="cbUnit"><option value="nm">nm</option><option value="m">m</option></select>
+    </div>
+    <button id="cbSet" style="width:100%;margin-top:6px">SET MARK 1 FROM COMMITTEE BOAT</button>
+    <p class="hint">Copy the bearing (magnetic) and distance from the committee boat board. Uses your BOAT end ping and the magnetic variation in SETUP. Dashed laylines from the mark follow the learned wind and tacking angle.</p>
     <details style="margin-top:8px">
       <summary class="cap" style="padding:6px 0">Saved club marks</summary>
       <ul class="marks" id="markList"></ul>
@@ -310,6 +329,8 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
     <h2>Boat</h2>
     <div class="field"><span>Boat length (m)</span><input type="number" id="optLen" min="1" max="40" step="0.1" inputmode="decimal"></div>
     <div class="field"><span>Helm-to-bow offset (m)</span><input type="number" id="optOff" min="0" max="30" step="0.1" inputmode="decimal"></div>
+    <div class="field"><span>Magnetic variation (° E +, W −)</span><input type="number" id="optVar" min="-30" max="30" step="0.5" inputmode="decimal"></div>
+    <div class="field"><span>Header tack call (°)</span><input type="number" id="optHdr" min="2" max="20" step="1" inputmode="numeric"></div>
     <div class="field"><span>Speed units</span>
       <select id="optUnits"><option value="kn">knots</option><option value="ms">m/s</option><option value="kmh">km/h</option></select></div>
     <p class="hint">In HELM mode the offset is added ahead of the phone along your course, so distance is always to the bow. In BOW mode no offset is applied.</p>
@@ -351,10 +372,11 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 <div id="toast"></div>
 <div id="flash"></div>
 <div id="ocsFlash"></div>
+<div id="tackBanner" hidden></div>
 
 <script>
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -362,7 +384,7 @@ const $$ = sel => Array.from(document.querySelectorAll(sel));
 function load(k, d){ try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || '{}')); } catch(e){ return Object.assign({}, d); } }
 function save(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 const K = {s:'sl.settings', l:'sl.line', w:'sl.wind', t:'sl.timer'};
-const S = load(K.s, {boatLen:6, offset:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true});
+const S = load(K.s, {boatLen:6, offset:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true, variation:0, headerThresh:5});
 const L = load(K.l, {boat:null, pin:null, nudgeBoat:0, nudgePin:0, locked:false});
 const W = load(K.w, {dir:null, portBase:null, stbdBase:null, mark:null, marks:[]});
 const T = load(K.t, {preset:300, running:false, endAt:0, remaining:300000, rolling:false});
@@ -553,7 +575,7 @@ function startPause(){
   else { if (T.remaining <= 0) T.remaining = T.preset*1000; T.endAt = Date.now() + T.remaining; T.running = true; wakeOn(); }
   timerChanged();
 }
-function resetTimer(){ T.running = false; T.remaining = T.preset*1000; ocs = false; timerChanged(); }
+function resetTimer(){ T.running = false; T.remaining = T.preset*1000; ocs = false; if (RC.leg !== 'PRE') setLeg('PRE', true); timerChanged(); }
 function sync(){
   const r = remMs();
   if (r < 0) return toast('Race already started');
@@ -567,12 +589,148 @@ function callout(s){
 }
 function gun(c){
   flash();
+  if (RC.leg === 'PRE') startRace();
   if (c.d != null && c.d > 0) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
   else { say('Go!'); buzz(800); }
 }
 
+/* ---------------- race tracking: legs, upwind shifts, laylines ---------------- */
+const RK = 'sl.race';
+const RC = load(RK, {leg:'PRE', samples:[], meanWind:null, tackAngle:null});
+const saveR = () => save(RK, RC);
+let hist = [], steady = null, cur = null, lastRace = 0, lastSampleT = 0;
+let offWindSince = null, chSince = null, nearMark = false;
+let headerSince = null, headerCalled = false, headerTack = null;
+let layArmed = {PORT:true, STBD:true}, lastTackSmp = null;
+function circMean(arr){ let x = 0, y = 0; for (const a of arr) { x += Math.sin(a*D2R); y += Math.cos(a*D2R); } return norm360(Math.atan2(x, y)/D2R); }
+function windRef(){ return RC.leg !== 'PRE' && RC.meanWind != null ? RC.meanWind : W.dir; }
+function baseAngle(){ if (W.portBase != null && W.stbdBase != null) { const a = norm360(W.portBase - W.stbdBase); if (a >= 50 && a <= 140) return a; } return 90; }
+function tackAng(){ return RC.tackAngle || baseAngle(); }
+function impliedWind(smp, A){ return norm360(smp.tack === 'STBD' ? smp.cog + A/2 : smp.cog - A/2); }
+function setLeg(l, quiet){
+  RC.leg = l; offWindSince = chSince = null; nearMark = false; headerSince = null; headerCalled = false; layArmed = {PORT:true, STBD:true};
+  saveR();
+  if (!quiet) { toast(l === 'UP' ? 'Upwind leg' : l === 'DOWN' ? 'Downwind leg' : 'Pre-start'); if (l !== 'PRE') say(l === 'UP' ? 'Upwind leg' : 'Downwind leg'); }
+  renderNow();
+}
+function startRace(){
+  RC.samples = []; RC.tackAngle = null;
+  RC.meanWind = W.dir != null ? W.dir : (W.portBase != null && W.stbdBase != null ? norm360(W.stbdBase + norm360(W.portBase - W.stbdBase)/2) : null);
+  setLeg('UP', true);
+}
+function raceUpdate(){
+  const now = Date.now();
+  if (now - lastRace < 1000) return;
+  lastRace = now;
+  const c = cog(), s = sog();
+  if (c != null && fixFresh()) hist.push({t:now, cog:c, sog:s});
+  hist = hist.filter(h => now - h.t < 15000);
+  // steady = 12 s of COG within ±5° of its mean, faster than 2 kn
+  const win = hist.filter(h => now - h.t <= 12000);
+  steady = null;
+  if (win.length >= 8 && now - win[0].t >= 9000 && win.every(h => h.sog > 1.0)) {
+    const m = circMean(win.map(h => h.cog));
+    if (win.every(h => Math.abs(norm180(h.cog - m)) <= 5)) steady = {cog:m};
+  }
+  // classify against the wind: close-hauled on which tack, and the wind that heading implies
+  cur = null;
+  const w = windRef(), A = tackAng();
+  if (steady && w != null) {
+    const off = norm180(steady.cog - w);
+    if (Math.abs(Math.abs(off) - A/2) <= 25) {
+      const tack = off < 0 ? 'STBD' : 'PORT', imp = impliedWind({cog:steady.cog, tack}, A), shift = norm180(imp - w);
+      cur = {tack, cog:steady.cog, implied:imp, shift, lift:tack === 'STBD' ? shift : -shift};
+    }
+  }
+  if (RC.leg === 'PRE') return;
+  // automatic leg changes
+  if (W.mark && fixFresh()) { const d = toXY(W.mark, fix); if (Math.hypot(d.x, d.y) < 30) nearMark = true; }
+  if (RC.leg === 'UP') {
+    if (steady && w != null && Math.abs(norm180(steady.cog - w)) > 110) {
+      offWindSince = offWindSince ?? now;
+      if (now - offWindSince > (nearMark ? 5000 : 20000)) return setLeg('DOWN');
+    } else offWindSince = null;
+  } else if (RC.leg === 'DOWN') {
+    if (cur) { chSince = chSince ?? now; if (now - chSince > 30000) return setLeg('UP'); } else chSince = null;
+  }
+  if (RC.leg !== 'UP') { headerSince = null; headerCalled = false; return; }
+  // log steady close-hauled headings (upwind legs only)
+  if (cur && now - lastSampleT >= 2000) {
+    lastSampleT = now;
+    RC.samples.push({t:now, cog:Math.round(cur.cog*10)/10, tack:cur.tack});
+    RC.samples = RC.samples.filter(x => now - x.t < 30*60000);
+    // learn the tacking angle across each tack (steady heading just before vs just after: the wind barely changes in between)
+    if (lastTackSmp && lastTackSmp.tack !== cur.tack && now - lastTackSmp.t < 90000) {
+      const est = Math.abs(norm180(cur.cog - lastTackSmp.cog));
+      if (est >= 55 && est <= 130) RC.tackAngle = RC.tackAngle ? RC.tackAngle*0.6 + est*0.4 : est;
+    }
+    lastTackSmp = {tack:cur.tack, cog:cur.cog, t:now};
+    const A2 = tackAng(), last = RC.samples.filter(x => now - x.t < 10*60000);
+    if (last.length >= 10) RC.meanWind = circMean(last.map(x => impliedWind(x, A2)));
+    if (RC.samples.length % 5 === 0) saveR();
+  }
+  // big header held for 15 s -> tack call
+  const th = S.headerThresh;
+  if (cur && cur.lift <= -th) {
+    if (headerTack !== cur.tack) { headerTack = cur.tack; headerSince = now; headerCalled = false; }
+    headerSince = headerSince ?? now;
+    if (!headerCalled && now - headerSince >= 15000) { headerCalled = true; say('Header ' + Math.round(-cur.lift) + '. Tack.'); buzz([400, 150, 400]); }
+  } else if (!cur || cur.lift > -th/2) { headerSince = null; headerCalled = false; }
+  // layline calls for the layline you are sailing towards
+  const lay = layInfo();
+  if (lay && cur && lay.below) {
+    const ahead = cur.tack === 'PORT' ? 'STBD' : 'PORT', d = ahead === 'STBD' ? lay.dStbd : lay.dPort;
+    if (d <= 0 && layArmed[ahead]) { layArmed[ahead] = false; say((ahead === 'STBD' ? 'Starboard' : 'Port') + ' layline'); buzz([200, 100, 200]); }
+    else if (d > 20) layArmed[ahead] = true;
+  }
+}
+/* Laylines from the mark. d* = perpendicular metres still to go before reaching that layline (negative = overstood). */
+function layInfo(){
+  const m = W.mark, w = windRef();
+  if (!m || w == null || !fixFresh()) return null;
+  const A = tackAng(), p = toXY(fix, m);
+  const sd = norm360(w - A/2 + 180), pd = norm360(w + A/2 + 180);
+  const es = {x:Math.sin(sd*D2R), y:Math.cos(sd*D2R)}, ep = {x:Math.sin(pd*D2R), y:Math.cos(pd*D2R)};
+  const dStbd = p.x*es.y - p.y*es.x, dPort = -(p.x*ep.y - p.y*ep.x);
+  const below = p.x*Math.sin(w*D2R) + p.y*Math.cos(w*D2R) < 0;
+  const sinA = Math.abs(Math.sin(A*D2R)) || 1;
+  return {A, w, sd, pd, es, ep, dStbd, dPort, alongStbd:dStbd/sinA, alongPort:dPort/sinA, below, dist:Math.hypot(p.x, p.y), brg:brgOf(-p.x, -p.y)};
+}
+function layText(lay){
+  if (!lay) return '';
+  if (!lay.below) return 'above the mark';
+  const t = cur ? cur.tack : null;
+  const one = (nm, along) => along <= 0 ? nm + ' layline: PAST by ' + Math.round(-along) + 'm' : nm + ' layline in ' + Math.round(along) + 'm';
+  if (t === 'PORT') return one('Stbd', lay.alongStbd);
+  if (t === 'STBD') return one('Port', lay.alongPort);
+  return one('Stbd', lay.alongStbd) + ' · ' + one('Port', lay.alongPort);
+}
+const fmtDist = m => m >= 1852 ? (m/1852).toFixed(2) + 'nm' : Math.round(m) + 'm';
+function signed(v, unit){ const r = Math.round(v); return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r) + unit; }
+function drawTrace(){
+  const cv = $('traceCanvas'), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w*dpr)) { cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  const now = Date.now(), span = 20*60000, mid = h/2, sc = (h/2 - 8)/20, th = S.headerThresh;
+  ctx.strokeStyle = cssVar('--muted'); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+  for (const y of [mid - th*sc, mid + th*sc]) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(w, mid); ctx.stroke();
+  ctx.fillStyle = cssVar('--muted'); ctx.font = '700 11px system-ui,sans-serif'; ctx.textBaseline = 'top';
+  ctx.fillText('VEER ▲', 4, 3); ctx.textBaseline = 'bottom'; ctx.fillText('BACK ▼  · last 20 min', 4, h - 2);
+  const mw = RC.meanWind; if (mw == null) return;
+  const A = tackAng();
+  for (const smp of RC.samples) {
+    if (now - smp.t > span) continue;
+    const v = Math.max(-20, Math.min(20, norm180(impliedWind(smp, A) - mw)));
+    ctx.fillStyle = smp.tack === 'PORT' ? '#ff5a52' : '#2ee86a';
+    ctx.fillRect(w - (now - smp.t)/span*w - 1.5, mid - v*sc - 1.5, 3, 3);
+  }
+}
+
 /* ---------------- main loop ---------------- */
 function tick(){
+  raceUpdate();
   const c = compute();
   let rem = remMs();
   if (T.running && rem <= 0 && !gunDone) {
@@ -612,6 +770,9 @@ let activeTab = 'line';
 function render(c, rem){
   document.body.classList.toggle('ocs', ocs);
   document.body.classList.toggle('locked', !!L.locked);
+  const tb = $('tackBanner'), showTb = RC.leg === 'UP' && headerCalled && cur && cur.lift <= -S.headerThresh/2;
+  tb.hidden = !showTb;
+  if (showTb) setText(tb, 'HEADER ' + Math.round(-cur.lift) + '° · TACK');
   $('lockPill').hidden = !L.locked;
   $$('[data-lockable]').forEach(b => b.classList.toggle('lockedout', !!L.locked));
 
@@ -709,6 +870,8 @@ function renderView(c, rem, up){
   // auto-zoom to fit both ends and the boat
   let ex = g.len/2, ey = 15;
   if (c.bow) { ex = Math.max(ex, Math.abs(fx(c.bow)) + S.boatLen); ey = Math.max(ey, Math.abs(fy(c.bow)) + S.boatLen); }
+  const mk = W.mark ? toXY(W.mark, g.ref) : null;
+  if (mk && RC.leg !== 'PRE') { ex = Math.max(ex, Math.abs(fx(mk)) + 20); ey = Math.max(ey, Math.abs(fy(mk)) + 20); }
   const target = Math.min((w/2 - 28)/ex, (h/2 - 28)/ey);
   viewK = (viewK == null || target < viewK) ? target : viewK + (target - viewK)*0.15;
   const k = viewK, cx = w/2, cy = h/2;
@@ -752,6 +915,22 @@ function renderView(c, rem, up){
     }
   }
 
+  // mark 1 and dashed laylines (green = starboard layline, red = port layline)
+  if (mk) {
+    const M = S2(mk), wr = windRef();
+    if (wr != null) {
+      const A = tackAng(), len = Math.max(400, (c.bow ? Math.hypot(c.bow.x - mk.x, c.bow.y - mk.y) : 0)*1.6);
+      for (const [b, colr] of [[norm360(wr - A/2 + 180), '#2ee86a'], [norm360(wr + A/2 + 180), '#ff5a52']]) {
+        const e = {x:mk.x + Math.sin(b*D2R)*len, y:mk.y + Math.cos(b*D2R)*len}, E = S2(e);
+        ctx.strokeStyle = colr; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
+        ctx.beginPath(); ctx.moveTo(M.x, M.y); ctx.lineTo(E.x, E.y); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(M.x, M.y, 9, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = col.fg; ctx.font = '800 12px system-ui,sans-serif'; ctx.fillText('M1', M.x, M.y - 18);
+  }
+
   if (!c.bow) return clear('waiting for GPS');
 
   // projected course to the line
@@ -789,6 +968,8 @@ function renderView(c, rem, up){
   const m = pt(-0.4, 0); ctx.fillStyle = col.panel; ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(2.5, L*0.05), 0, Math.PI*2); ctx.fill();
 
   // readouts
+  if (RC.leg !== 'PRE') return raceReadouts();
+  setText($('vCap1'), 'Time to line on this heading'); setText($('vCap2'), 'Burn'); setText($('vCap3'), 'Dist on heading'); setText($('vBurnSub'), 'vs countdown');
   const p = c.proj;
   if (c.d > 0) {
     setText(vt, 'OVER'); setCls(vt, 'num ' + (up && !ocs ? 'good' : 'bad'));
@@ -811,6 +992,23 @@ function renderView(c, rem, up){
   } else { setText(vb, '--'); setCls(vb, 'num'); }
 }
 
+function raceReadouts(){
+  const vt = $('vTime'), vb = $('vBurn'), vd = $('vDist'), vs = $('vStatus'), lay = layInfo();
+  setText($('vCap1'), 'Mark 1'); setText($('vCap2'), 'Shift'); setText($('vCap3'), 'Layline');
+  if (lay) {
+    setText(vt, fmtDist(lay.dist)); setCls(vt, 'num');
+    const vmg = sog() > 0.2 ? (vel.x*Math.sin(lay.brg*D2R) + vel.y*Math.cos(lay.brg*D2R)) : null;
+    setText($('vTimeSub'), 'brg ' + deg(lay.brg) + (vmg != null ? ' · VMG ' + spd(vmg) + ' ' + UNITS[S.units].l : ''));
+  } else { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), W.mark ? 'waiting for GPS / wind' : 'set mark 1 on the WIND tab'); }
+  if (cur && RC.leg === 'UP') { const v = Math.round(cur.lift); setText(vb, signed(v, '°')); setCls(vb, 'num ' + (v > 0 ? 'good' : v < 0 ? 'bad' : '')); setText($('vBurnSub'), v > 0 ? 'lift' : v < 0 ? 'header' : 'mean'); }
+  else { setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), RC.leg === 'DOWN' ? 'downwind' : 'not close-hauled'); }
+  if (lay && lay.below && cur) {
+    const stb = cur.tack === 'PORT', a = stb ? lay.alongStbd : lay.alongPort;
+    setText(vd, a <= 0 ? 'PAST' : fmtDist(a)); setText($('vDistSub'), (stb ? 'stbd' : 'port') + ' layline');
+  } else { setText(vd, '--'); setText($('vDistSub'), ''); }
+  setText(vs, (RC.leg === 'UP' ? 'UPWIND' : 'DOWNWIND') + (lay ? ' · ' + layText(lay) : '')); setCls(vs, '');
+}
+
 function renderWind(c){
   setText($('windRead'), W.dir == null ? '--°' : deg(W.dir));
   // bias
@@ -827,6 +1025,25 @@ function renderWind(c){
     setText(bh, Math.abs(bias) > 60 ? 'Bias over 60°: check the wind direction, or whether the ends were pinged the wrong way round (⇄ on the start screen).' : 'Line bearing pin→boat ' + deg(c.g.brg) + '; square line would be ' + deg(W.dir + 90) + '.');
   }
   // shifts
+  setText($('legPill'), 'LEG: ' + {PRE:'PRE-START', UP:'UPWIND', DOWN:'DOWNWIND'}[RC.leg]);
+  $('legUp').classList.toggle('on', RC.leg === 'UP'); $('legDown').classList.toggle('on', RC.leg === 'DOWN');
+  drawTrace();
+  setText($('traceInfo'), RC.leg === 'PRE' ? 'Wind trace starts at the gun.' :
+    RC.samples.length + ' upwind samples · mean wind ' + (RC.meanWind == null ? '--' : deg(RC.meanWind)) + ' · tack angle ' + Math.round(tackAng()) + '°' + (RC.tackAngle ? '' : ' (from setup)'));
+  if (RC.leg !== 'PRE') {
+    setText($('portRef'), W.portBase == null ? 'not set' : deg(W.portBase));
+    setText($('stbdRef'), W.stbdBase == null ? 'not set' : deg(W.stbdBase));
+    const sr = $('shiftRead'), ss = $('shiftSub');
+    if (RC.leg === 'DOWN') { setText(sr, '--'); setCls(sr, 'big-read'); setText(ss, 'downwind: shifts not tracked'); }
+    else if (windRef() == null) { setText(sr, '--'); setCls(sr, 'big-read'); setText(ss, 'set the wind direction above'); }
+    else if (!cur) { setText(sr, '--'); setCls(sr, 'big-read'); setText(ss, steady ? 'not close-hauled · ' + deg(steady.cog) : 'waiting for steady close-hauled sailing'); }
+    else {
+      const v = Math.round(cur.lift);
+      setText(sr, signed(v, '° ') + (v > 0 ? 'LIFT' : v < 0 ? 'HEADER' : ''));
+      setCls(sr, 'big-read ' + (v > 0 ? 'good' : v < 0 ? 'bad' : ''));
+      setText(ss, cur.tack + ' tack · ' + deg(cur.cog) + ' · wind now ' + deg(cur.implied));
+    }
+  } else {
   setText($('portRef'), W.portBase == null ? 'not set' : deg(W.portBase));
   setText($('stbdRef'), W.stbdBase == null ? 'not set' : deg(W.stbdBase));
   const h = heading(), sr = $('shiftRead'), ss = $('shiftSub');
@@ -846,6 +1063,8 @@ function renderWind(c){
       setText(ss, tack + ' tack · hdg ' + deg(h));
     }
   }
+  }
+  setText($('mkLay'), layText(layInfo()));
   // mark
   const m = W.mark;
   setText($('mkName'), m ? m.name : 'no mark');
@@ -961,6 +1180,18 @@ $('pingMark').onclick = () => {
   const name = 'Pinged ' + hhmmss(Date.now()).slice(0,5);
   W.mark = {lat:fix.lat, lon:fix.lon, name}; W.marks.push({...W.mark}); saveW(); buzz(60); toast('Mark set ✓'); renderNow();
 };
+$('legUp').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('UP'); };
+$('legDown').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('DOWN'); };
+$('raceReset').onclick = () => { RC.samples = []; RC.tackAngle = null; RC.meanWind = null; setLeg('PRE', true); toast('Race tracking reset'); };
+$('cbSet').onclick = () => {
+  if (!L.boat) return toast('Ping the committee boat end first');
+  const b = parseFloat($('cbBrg').value.replace(',', '.')), d0 = parseFloat($('cbDist').value.replace(',', '.')), unit = $('cbUnit').value;
+  if (!(b >= 0 && b <= 360) || !(d0 > 0)) return toast('Enter bearing (°) and distance');
+  const d = unit === 'nm' ? d0*1852 : d0, t = norm360(b + (+S.variation || 0));
+  const lat = L.boat.lat + d*Math.cos(t*D2R)/R/D2R, lon = L.boat.lon + d*Math.sin(t*D2R)/(R*Math.cos(L.boat.lat*D2R))/D2R;
+  W.mark = {lat, lon, name:'Mark 1 (' + Math.round(b) + '°M ' + d0 + unit + ' from committee)'};
+  W.marks.push({...W.mark}); saveW(); buzz(60); toast('Mark 1 set'); renderNow();
+};
 $('mkSave').onclick = () => {
   const lat = parseFloat($('mkInLat').value.replace(',', '.')), lon = parseFloat($('mkInLon').value.replace(',', '.'));
   if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return toast('Enter decimal lat / lon');
@@ -975,6 +1206,7 @@ function fillSetup(){
   $('optLen').value = S.boatLen; $('optOff').value = S.offset; $('optUnits').value = S.units;
   $('optWake').checked = S.wake; $('optContrast').checked = S.contrast; $('optVoice').checked = S.voice;
   $('optVibe').checked = S.vibe; $('optAutoLock').checked = S.autoLock;
+  $('optVar').value = S.variation; $('optHdr').value = S.headerThresh;
   updWake();
 }
 $('optLen').addEventListener('change', e => { const v = parseFloat(e.target.value); if (v > 0) { S.boatLen = v; saveS(); } fillSetup(); renderNow(); });
@@ -985,6 +1217,8 @@ $('optContrast').addEventListener('change', e => { S.contrast = e.target.checked
 $('optVoice').addEventListener('change', e => { S.voice = e.target.checked; saveS(); });
 $('optVibe').addEventListener('change', e => { S.vibe = e.target.checked; saveS(); });
 $('optAutoLock').addEventListener('change', e => { S.autoLock = e.target.checked; saveS(); });
+$('optVar').addEventListener('change', e => { const v = parseFloat(e.target.value); if (Math.abs(v) <= 30) { S.variation = v; saveS(); } fillSetup(); });
+$('optHdr').addEventListener('change', e => { const v = parseFloat(e.target.value); if (v >= 2 && v <= 20) { S.headerThresh = v; saveS(); } fillSetup(); });
 $('testVoice').onclick = () => { primeAudio(); say('Five metres. Ten. Go!'); buzz([100,50,100]); };
 $('clearLine').onclick = () => {
   if (L.locked) return toast('Unlock the line first (start screen)');
