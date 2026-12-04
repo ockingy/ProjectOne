@@ -53,7 +53,7 @@ header.bar{display:flex;gap:6px;align-items:center;padding:6px 8px;position:stic
 main{padding:0 8px 96px}
 .screen{display:none}.screen.active{display:block}
 
-.timer{font-size:min(30vw,170px);line-height:1;text-align:center;letter-spacing:-.02em;margin:4px 0 0}
+.timer{font-size:min(30vw,170px,24vh);line-height:1;text-align:center;letter-spacing:-.02em;margin:4px 0 0}
 .timer.urgent{color:var(--warn)}
 .timer-sub{text-align:center;font-size:14px;color:var(--muted);letter-spacing:.15em;margin-bottom:6px}
 .row{display:grid;gap:6px;margin:6px 0}
@@ -146,6 +146,37 @@ table.tdt{width:100%;border-collapse:collapse;font-size:14px}
 table.tdt th{color:var(--muted);font-size:11px;letter-spacing:.08em;padding:2px}
 table.tdt td{padding:2px}
 table.tdt input{font-size:15px;padding:6px;text-align:center}
+/* ---- wide / landscape: two columns ---- */
+@media (orientation: landscape) and (min-width: 600px){
+  #scr-line.active,#scr-view.active{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+  #scr-line .tiles{margin-top:0}
+  #scr-view .col-a{position:sticky;top:52px}
+  #viewCanvas{height:calc(100vh - 210px);min-height:200px}
+  #scr-wind.active,#scr-setup.active{column-count:2;column-gap:12px}
+  #scr-wind .card,#scr-setup .card{break-inside:avoid;-webkit-column-break-inside:avoid;margin-top:0;display:inline-block;width:100%}
+  .tile.wide .num{font-size:min(12vw,120px,20vh)}
+  .num{font-size:min(8vw,72px,15vh)}
+  #scr-view .tile .num{font-size:min(7vw,56px,14vh)}
+  #scr-view .tile.wide .num{font-size:min(9vw,84px,17vh)}
+  .vtimer .t{font-size:min(8vw,64px,12vh)}
+}
+/* ---- short screens (phone on its side): tighter controls ---- */
+@media (max-height: 500px){
+  header.bar{padding:3px 8px}
+  .pill{min-height:30px;font-size:13px}
+  button{min-height:44px;font-size:16px}
+  .ctl button{min-height:50px;font-size:22px}
+  .presets button{font-size:18px}
+  .ping{min-height:56px;font-size:18px}
+  nav.tabs{padding-top:4px}
+  nav.tabs button{min-height:42px;font-size:15px}
+  main{padding-bottom:64px}
+  .timer-sub{margin-bottom:2px;font-size:12px}
+  .tile{padding:4px 8px}
+  .sub{font-size:13px;min-height:16px}
+  #viewCanvas{height:calc(100vh - 160px);min-height:160px}
+  #tackBanner{top:44px;font-size:22px;padding:6px}
+}
 #flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:30;transition:opacity .4s}
 </style>
 </head>
@@ -161,6 +192,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 <main>
 <!-- ============ SCREEN 1: START LINE ============ -->
 <section class="screen active" id="scr-line">
+ <div class="col-a">
   <div class="timer" id="timer">5:00</div>
   <div class="timer-sub" id="timerSub">READY</div>
 
@@ -182,6 +214,8 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <button id="rollBtn" title="Rolling start: auto-restart at the preset when the timer reaches 0:00">ROLL</button>
   </div>
 
+  </div>
+ <div class="col-b">
   <div class="tiles">
     <div class="tile wide" id="distTile">
       <span class="cap" id="distCap">Distance to line</span>
@@ -233,12 +267,16 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     </div>
     <p class="hint">Nudge: + moves that end outward along the line (longer line), − moves it inward. Use it if you pinged a few metres off the mark or committee boat.</p>
   </div>
+ </div>
 </section>
 
 <!-- ============ SCREEN 1b: LINE VIEW ============ -->
 <section class="screen" id="scr-view">
+ <div class="col-a">
   <div class="vtimer"><span class="t" id="vTimer">5:00</span><span class="s" id="vTimerSub">READY</span></div>
   <canvas id="viewCanvas"></canvas>
+ </div>
+ <div class="col-b">
   <div id="vStatus">ping both ends</div>
   <div class="tiles">
     <div class="tile wide">
@@ -257,6 +295,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
       <div class="sub" id="vDistSub"></div>
     </div>
   </div>
+ </div>
 </section>
 
 <!-- ============ SCREEN 2: WIND & TACTICS ============ -->
@@ -408,7 +447,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
