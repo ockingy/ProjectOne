@@ -75,6 +75,10 @@ header.bar{display:flex;gap:5px;align-items:center;padding:6px 6px;position:stic
 .dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block}
 .dot.ok{background:var(--good)}.dot.meh{background:var(--warn)}
 .pill.warnpill{border-color:var(--warn);color:var(--warn)}
+.pill.getapp{background:var(--accent);border-color:var(--accent);color:#001018;font-weight:800}
+#getApp[hidden]{display:none}
+.steps{margin:6px 0 10px;padding-left:22px;font-size:16px;line-height:1.5}
+.steps b{color:var(--accent)}
 .spacer{flex:1}
 
 main{padding:0 8px 96px}
@@ -244,6 +248,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   <button class="pill" id="roleBtn" title="Where the phone is: tap to switch HELM / TRIM / BOW">HELM</button>
   <button class="pill" id="headBtn" title="Heading source: tap to switch AUTO / COMPASS / GPS TRACK">AUTO</button>
   <span class="spacer"></span>
+  <button class="pill getapp" id="getApp" hidden title="Install SailHack on this phone">⬇ GET APP</button>
   <button class="pill sq" id="sunBtn" title="Sunlight high-contrast mode" aria-label="Sunlight mode">☀︎</button>
   <span class="pill sq" id="lockPill" hidden title="Line locked">🔒</span>
 </header>
@@ -496,6 +501,14 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <button id="sheetClose" class="wide-btn">CLOSE</button>
   </div>
 </div>
+<div id="installSheet" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2>Install SailHack</h2>
+    <p class="hint" style="margin:0 0 6px">Installed, it opens full screen from your home screen and works offline on the water.</p>
+    <div id="installSteps"></div>
+    <div class="grid2"><button id="installLater">NOT NOW</button><button id="installClose" style="background:var(--accent);color:#001018;border-color:var(--accent)">OK</button></div>
+  </div>
+</div>
 <div id="tools" class="overlay" hidden>
   <div class="sheet-in">
     <h2>Start timer</h2>
@@ -543,7 +556,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.9.2';
+const VERSION = '1.9.3';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1831,8 +1844,38 @@ async function copy(t){ try { await navigator.clipboard.writeText(t); toast('Lin
 
 // install
 let deferredPrompt = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; $('installBtn').disabled = false; });
-$('installBtn').onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); try { await deferredPrompt.userChoice; } catch(e){} deferredPrompt = null; $('installBtn').disabled = true; };
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function installSnoozed(){ const t = +localStorage.getItem('sl.installLater') || 0; return Date.now() - t < 3*86400000; }
+function syncInstall(){
+  const show = !isStandalone();
+  $('installBtn').disabled = !show;
+  $('getApp').hidden = !show || installSnoozed() || RC.leg !== 'PRE';
+}
+function installSteps(){
+  const ua = navigator.userAgent;
+  if (isIOS() && !/safari/i.test(ua.replace(/crios|fxios|edgios/ig, 'X'))) return '<ol class="steps"><li>Open <b>sailhack.com</b> in <b>Safari</b> (iPhone only installs from Safari).</li><li>Tap <b>Share</b> (the square with an arrow).</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>';
+  if (isIOS()) return '<ol class="steps"><li>Tap <b>Share</b> (the square with an arrow) in the Safari toolbar.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. Open SailHack from your home screen.</li></ol>';
+  if (/android/i.test(ua)) return '<ol class="steps"><li>Tap the browser menu <b>⋮</b> (top right).</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Tap <b>Install</b>. Open SailHack from your home screen.</li></ol>';
+  return '<ol class="steps"><li>In Chrome or Edge, click the <b>install icon</b> at the right of the address bar.</li><li>Or open the browser menu and choose <b>Install SailHack</b>.</li></ol>';
+}
+async function doInstall(){
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    try { await deferredPrompt.userChoice; } catch(e){}
+    deferredPrompt = null; syncInstall(); return;
+  }
+  $('installSteps').innerHTML = installSteps();
+  $('installSheet').hidden = false;
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; syncInstall(); });
+window.addEventListener('appinstalled', () => { deferredPrompt = null; $('installSheet').hidden = true; $('getApp').hidden = true; toast('SailHack installed'); });
+$('getApp').onclick = doInstall;
+$('installBtn').onclick = doInstall;
+$('installClose').onclick = () => { $('installSheet').hidden = true; };
+$('installLater').onclick = () => { localStorage.setItem('sl.installLater', Date.now()); $('installSheet').hidden = true; syncInstall(); };
+$('installSheet').addEventListener('click', e => { if (e.target.id === 'installSheet') $('installSheet').hidden = true; });
+syncInstall(); setInterval(syncInstall, 5000);
 
 // first interaction: unlock speech + wake lock (browsers need a gesture)
 document.addEventListener('pointerdown', () => { primeAudio(); wakeOn(); }, {capture:true});
