@@ -1,6 +1,6 @@
 /* StartLine service worker: cache the app shell so it runs 100% offline once loaded.
    Bump CACHE when you change any file so phones pick up the new version. */
-const CACHE = 'startline-v1.4.0';
+const CACHE = 'startline-v1.5.0';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
