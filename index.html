@@ -72,6 +72,8 @@ body.contrast .tile{border-width:4px}
 .tile.wide{grid-column:1/-1}
 .num{font-size:min(15vw,72px);line-height:1.05;white-space:nowrap;overflow:hidden}
 .tile.wide .num{font-size:min(24vw,120px)}
+#scr-view .tile .num{font-size:min(12vw,56px)}
+#scr-view .tile.wide .num{font-size:min(18vw,84px)}
 .sub{font-size:16px;color:var(--muted);min-height:20px}
 .good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 body.ocs .bad,body.ocs .warn,body.ocs .good{color:#fff}
@@ -121,12 +123,20 @@ input[type=number],input[type=text],select{
 #qr{display:block;margin:8px auto;background:#fff;border-radius:8px;max-width:100%;image-rendering:pixelated}
 #shareUrl{word-break:break-all;text-align:center;font-size:14px;user-select:text;-webkit-user-select:text}
 
-nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;
   padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--bg);border-top:2px solid var(--line);z-index:10}
 nav.tabs button{min-height:58px;font-size:17px}
 #toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:12px 18px;border-radius:12px;
   font-size:18px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.show{opacity:1}
+#ocsFlash{position:fixed;inset:0;pointer-events:none;background:#ff0000;opacity:0;z-index:29}
+body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
+@keyframes ocsblink{50%{opacity:.6}}
+#viewCanvas{display:block;width:100%;height:42vh;min-height:260px;border-radius:14px;border:2px solid var(--line);background:var(--panel);touch-action:none}
+.vtimer{display:flex;justify-content:space-between;align-items:baseline;margin:4px 2px}
+.vtimer .t{font-size:min(14vw,64px);line-height:1}
+.vtimer .s{font-size:14px;color:var(--muted);letter-spacing:.12em;text-align:right}
+#vStatus{text-align:center;font-size:18px;margin:6px 0;min-height:24px}
 #flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:30;transition:opacity .4s}
 </style>
 </head>
@@ -212,6 +222,30 @@ nav.tabs button{min-height:58px;font-size:17px}
       <span>SLIDE TO UNLOCK ▶</span>
     </div>
     <p class="hint">Nudge: + moves that end outward along the line (longer line), − moves it inward. Use it if you pinged a few metres off the mark or committee boat.</p>
+  </div>
+</section>
+
+<!-- ============ SCREEN 1b: LINE VIEW ============ -->
+<section class="screen" id="scr-view">
+  <div class="vtimer"><span class="t" id="vTimer">5:00</span><span class="s" id="vTimerSub">READY</span></div>
+  <canvas id="viewCanvas"></canvas>
+  <div id="vStatus">ping both ends</div>
+  <div class="tiles">
+    <div class="tile wide">
+      <span class="cap">Time to line on this heading</span>
+      <div class="num" id="vTime">--</div>
+      <div class="sub" id="vTimeSub"></div>
+    </div>
+    <div class="tile">
+      <span class="cap">Burn</span>
+      <div class="num" id="vBurn">--</div>
+      <div class="sub">vs countdown</div>
+    </div>
+    <div class="tile">
+      <span class="cap">Dist on heading</span>
+      <div class="num" id="vDist">--</div>
+      <div class="sub" id="vDistSub"></div>
+    </div>
   </div>
 </section>
 
@@ -310,15 +344,17 @@ nav.tabs button{min-height:58px;font-size:17px}
 
 <nav class="tabs">
   <button data-tab="line" class="on">START</button>
+  <button data-tab="view">VIEW</button>
   <button data-tab="wind">WIND</button>
   <button data-tab="setup">SETUP</button>
 </nav>
 <div id="toast"></div>
 <div id="flash"></div>
+<div id="ocsFlash"></div>
 
 <script>
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -346,7 +382,7 @@ function fmtClock(ms, up){
   if (s < 0) s = 0;
   return Math.floor(s/60) + ':' + pad(s%60);
 }
-const fmtM = m => Math.abs(m) < 10 ? m.toFixed(1) : String(Math.round(m));
+const fmtM = m => Math.abs(m) < 9.95 ? m.toFixed(1) : String(Math.round(m));
 const hhmmss = t => { const d = new Date(t); return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); };
 const UNITS = {kn:{f:1.943844, l:'kn'}, ms:{f:1, l:'m/s'}, kmh:{f:3.6, l:'km/h'}};
 const spd = ms => (ms*UNITS[S.units].f).toFixed(1);
@@ -471,8 +507,9 @@ function compute(){
   if (!g || !fixFresh()) return out;
   const p = toXY(fix, g.ref);
   let bx = p.x, by = p.y;
+  const h = heading();
+  out.h = h;
   if (S.role === 'HELM' && S.offset > 0) {
-    const h = heading();
     const ux = h == null ? g.n.x : Math.sin(h*D2R), uy = h == null ? g.n.y : Math.cos(h*D2R);
     bx += ux*S.offset; by += uy*S.offset;
   }
@@ -481,6 +518,16 @@ function compute(){
   const v = (Date.now() - velT) < 6000 ? vel : {x:0, y:0};
   out.closing = v.x*g.n.x + v.y*g.n.y;                      // m/s towards the line from behind
   out.ttl = (out.d < 0 && out.closing > 0.15) ? -out.d/out.closing : null;
+  out.bow = {x:bx, y:by};
+  if (h != null) {
+    const dir = {x:Math.sin(h*D2R), y:Math.cos(h*D2R)}, dn = dir.x*g.n.x + dir.y*g.n.y;
+    out.dir = dir;
+    if (out.d < 0 && dn > 0.05) {                            // heading towards the line
+      const t = -out.d/dn, hit = {x:bx + dir.x*t, y:by + dir.y*t};
+      const a = (hit.x - g.P.x)*g.u.x + (hit.y - g.P.y)*g.u.y, s = sog();
+      out.proj = {dist:t, hit, along:a, inside:a >= 0 && a <= g.len, time:s > 0.5 ? t/s : null};
+    }
+  }
   return out;
 }
 
@@ -628,6 +675,140 @@ function render(c, rem){
   setText($('lineInfo'), c.g ? 'Line ' + Math.round(c.g.len) + 'm · ' + (c.g.len/S.boatLen).toFixed(1) + ' BL · ' + deg(c.g.brg) : 'Line: --');
 
   if (activeTab === 'wind') renderWind(c);
+  if (activeTab === 'view') renderView(c, rem, up);
+}
+
+/* ---------------- line view (plan view, line across the screen, course side up) ---------------- */
+let viewK = null;
+function cssVar(n){ return getComputedStyle(document.body).getPropertyValue(n).trim(); }
+function renderView(c, rem, up){
+  setText($('vTimer'), $('timer').textContent);
+  setText($('vTimerSub'), $('timerSub').textContent);
+  const cv = $('viewCanvas'), dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) { cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const col = {fg:cssVar('--fg'), muted:cssVar('--muted'), good:cssVar('--good'), bad:cssVar('--bad'), warn:cssVar('--warn'), accent:cssVar('--accent'), panel:cssVar('--panel')};
+  if (ocs) col.panel = S.contrast ? '#ffffff' : '#1a0505';   // keep the plot readable while the screen flashes red
+  ctx.fillStyle = col.panel; ctx.fillRect(0, 0, w, h);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const g = c.g;
+  const vt = $('vTime'), vb = $('vBurn'), vd = $('vDist'), vs = $('vStatus');
+  const clear = msg => { setText(vt, '--'); setCls(vt, 'num'); setText(vb, '--'); setCls(vb, 'num'); setText(vd, '--'); setText($('vTimeSub'), ''); setText($('vDistSub'), ''); setText(vs, msg); setCls(vs, ''); };
+  if (!g) {
+    ctx.fillStyle = col.muted; ctx.font = '700 18px system-ui,sans-serif';
+    ctx.fillText('Ping both ends of the line', w/2, h/2);
+    return clear('ping both ends on the START screen');
+  }
+  // line frame: X along the line (pin left, boat right), Y towards the course side (up on screen)
+  const mid = {x:(g.P.x + g.B.x)/2, y:(g.P.y + g.B.y)/2};
+  const fx = p => (p.x - mid.x)*g.u.x + (p.y - mid.y)*g.u.y;
+  const fy = p => (p.x - mid.x)*g.n.x + (p.y - mid.y)*g.n.y;
+  // auto-zoom to fit both ends and the boat
+  let ex = g.len/2, ey = 15;
+  if (c.bow) { ex = Math.max(ex, Math.abs(fx(c.bow)) + S.boatLen); ey = Math.max(ey, Math.abs(fy(c.bow)) + S.boatLen); }
+  const target = Math.min((w/2 - 28)/ex, (h/2 - 28)/ey);
+  viewK = (viewK == null || target < viewK) ? target : viewK + (target - viewK)*0.15;
+  const k = viewK, cx = w/2, cy = h/2;
+  const S2 = p => ({x:cx + fx(p)*k, y:cy - fy(p)*k});
+  const vec = v => ({x:v.x*g.u.x + v.y*g.u.y, y:-(v.x*g.n.x + v.y*g.n.y)});   // world dir -> screen dir
+
+  // course side label + scale bar
+  ctx.fillStyle = col.muted; ctx.font = '700 12px system-ui,sans-serif';
+  ctx.fillText('COURSE SIDE ▲', w/2, 14);
+  const step = [5,10,20,50,100,200,500,1000].find(m => m*k >= 50) || 1000;
+  ctx.strokeStyle = col.muted; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(12, h - 12); ctx.lineTo(12 + step*k, h - 12); ctx.stroke();
+  ctx.textAlign = 'left'; ctx.fillText(step + ' m', 12, h - 24); ctx.textAlign = 'center';
+
+  // start line: red until the gun, green after
+  const P = S2(g.P), B = S2(g.B);
+  ctx.strokeStyle = up ? col.good : col.bad; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+  // pin buoy and committee boat
+  ctx.fillStyle = '#ff8c1a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(P.x, P.y, 10, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#e8e8e8';
+  ctx.beginPath(); ctx.moveTo(B.x - 8, B.y - 16); ctx.lineTo(B.x + 8, B.y - 16); ctx.lineTo(B.x + 8, B.y + 10); ctx.lineTo(B.x, B.y + 18); ctx.lineTo(B.x - 8, B.y + 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = col.fg; ctx.font = '800 13px system-ui,sans-serif';
+  ctx.fillText('PIN', P.x, P.y + 24); ctx.fillText('BOAT', B.x, B.y + 30);
+
+  // wind arrow (top right) and favoured end
+  if (W.dir != null) {
+    const wd = vec({x:Math.sin((W.dir + 180)*D2R), y:Math.cos((W.dir + 180)*D2R)});
+    const ax = w - 34, ay = 40;
+    ctx.strokeStyle = col.accent; ctx.fillStyle = col.accent; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(ax - wd.x*18, ay - wd.y*18); ctx.lineTo(ax + wd.x*14, ay + wd.y*14); ctx.stroke();
+    const tx = ax + wd.x*18, ty = ay + wd.y*18, px = -wd.y, py = wd.x;
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - wd.x*10 + px*7, ty - wd.y*10 + py*7); ctx.lineTo(tx - wd.x*10 - px*7, ty - wd.y*10 - py*7); ctx.closePath(); ctx.fill();
+    ctx.font = '700 11px system-ui,sans-serif'; ctx.fillText('WIND', ax, ay + 30);
+    const bias = norm180(W.dir - (g.brg - 90));
+    if (Math.abs(bias) >= 1) {
+      const e = bias > 0 ? B : P;
+      ctx.strokeStyle = col.accent; ctx.lineWidth = 3; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.arc(e.x, e.y, 22, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+
+  if (!c.bow) return clear('waiting for GPS');
+
+  // projected course to the line
+  const bow = S2(c.bow);
+  if (c.proj) {
+    const hit = S2(c.proj.hit), ok = c.proj.inside;
+    ctx.globalAlpha = c.proj.time == null ? 0.35 : 1;
+    ctx.strokeStyle = ok ? col.accent : col.warn; ctx.lineWidth = 3; ctx.setLineDash([10, 7]);
+    ctx.beginPath(); ctx.moveTo(bow.x, bow.y); ctx.lineTo(hit.x, hit.y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = ok ? col.accent : col.warn;
+    ctx.beginPath(); ctx.arc(hit.x, hit.y, 6, 0, Math.PI*2); ctx.fill();
+    ctx.globalAlpha = 1;
+  } else if (c.dir) {
+    const d = vec(c.dir);
+    ctx.globalAlpha = 0.35; ctx.strokeStyle = col.muted; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.moveTo(bow.x, bow.y); ctx.lineTo(bow.x + d.x*60, bow.y + d.y*60); ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  }
+
+  // boat shape: bow at the computed bow position, pointing along the heading
+  const dirW = c.dir || g.n, f = vec(dirW), fl = Math.hypot(f.x, f.y) || 1;
+  const fwd = {x:f.x/fl, y:f.y/fl}, stb = {x:-fwd.y, y:fwd.x};
+  const L = Math.max(S.boatLen*k, 36), bm = L*0.34;
+  const pt = (a, b) => ({x:bow.x + fwd.x*a*L + stb.x*b*bm, y:bow.y + fwd.y*a*L + stb.y*b*bm});
+  const tip = pt(0, 0), sS = pt(-1, 0.42), sP = pt(-1, -0.42);
+  const cS1 = pt(-0.25, 0.55), cS2 = pt(-0.7, 0.52), cP1 = pt(-0.25, -0.55), cP2 = pt(-0.7, -0.52);
+  ctx.beginPath(); ctx.moveTo(tip.x, tip.y);
+  ctx.bezierCurveTo(cS1.x, cS1.y, cS2.x, cS2.y, sS.x, sS.y);
+  ctx.lineTo(sP.x, sP.y);
+  ctx.bezierCurveTo(cP2.x, cP2.y, cP1.x, cP1.y, tip.x, tip.y);
+  ctx.closePath();
+  ctx.fillStyle = ocs ? col.bad : col.fg; ctx.fill();
+  ctx.strokeStyle = ocs ? '#fff' : col.panel; ctx.lineWidth = 2; ctx.stroke();
+  // mast dot
+  const m = pt(-0.4, 0); ctx.fillStyle = col.panel; ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(2.5, L*0.05), 0, Math.PI*2); ctx.fill();
+
+  // readouts
+  const p = c.proj;
+  if (c.d > 0) {
+    setText(vt, 'OVER'); setCls(vt, 'num ' + (up && !ocs ? 'good' : 'bad'));
+    setText($('vTimeSub'), up && !ocs ? 'racing' : 'dip back below the line');
+    setText(vb, '--'); setCls(vb, 'num'); setText(vd, '+' + fmtM(c.d) + 'm'); setText($('vDistSub'), 'past the line');
+    setText(vs, ocs ? 'OCS: OVER EARLY' : up ? 'RACING' : 'over the line');
+    return;
+  }
+  if (!p) return clear(c.h == null ? 'no heading yet: start moving' : 'not heading towards the line');
+  setText(vd, fmtM(p.dist) + 'm'); setText($('vDistSub'), (p.dist/S.boatLen).toFixed(1) + ' BL');
+  setText(vs, p.inside ? 'ON COURSE FOR THE LINE · ' + Math.round(p.along) + 'm from pin'
+                       : p.along < 0 ? '◀ MISSES PIN by ' + Math.round(-p.along) + 'm' : 'MISSES BOAT by ' + Math.round(p.along - g.len) + 'm ▶');
+  setCls(vs, p.inside ? '' : 'warn');
+  if (p.time == null) { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), 'too slow for a reliable course'); setText(vb, '--'); setCls(vb, 'num'); return; }
+  setText(vt, Math.round(p.time) + 's'); setCls(vt, 'num'); setText($('vTimeSub'), 'at ' + spd(sog()) + ' ' + UNITS[S.units].l);
+  if (T.running && rem > 0) {
+    const burn = rem/1000 - p.time;
+    setText(vb, (burn >= 0 ? '+' : '−') + Math.abs(burn).toFixed(0) + 's');
+    setCls(vb, 'num ' + (burn >= 0 ? 'good' : burn > -5 ? 'warn' : 'bad'));
+  } else { setText(vb, '--'); setCls(vb, 'num'); }
 }
 
 function renderWind(c){
