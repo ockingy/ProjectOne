@@ -7,11 +7,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="StartLine">
-<title>StartLine</title>
+<meta name="apple-mobile-web-app-title" content="SailHack">
+<title>SailHack</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{
   --bg:#06121f;--panel:#0d2236;--fg:#f4f8fb;--muted:#8fa6ba;--accent:#2ec4ff;
@@ -447,7 +447,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.5.1';
+const VERSION = '1.6.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1439,7 +1439,7 @@ function drawShare(){
 }
 $('shareBtn').onclick = async () => {
   const url = appUrl();
-  if (navigator.share) { try { await navigator.share({title:'StartLine', text:'Sailing start line app', url}); } catch(e){} }
+  if (navigator.share) { try { await navigator.share({title:'SailHack', text:'Sailing start line app', url}); } catch(e){} }
   else { copy(url); }
 };
 $('copyBtn').onclick = () => copy(appUrl());
@@ -1582,7 +1582,7 @@ const QR = (() => {
 /* ---------------- boot ---------------- */
 applyTheme();
 $('windSlider').value = W.dir ?? 0;
-$('verInfo').textContent = 'StartLine v' + VERSION + ' · settings and pings are saved on this phone only.';
+$('verInfo').textContent = 'SailHack v' + VERSION + ' · settings and pings are saved on this phone only.';
 if (T.running && remMs() <= 0) {
   if (T.rolling) { while (T.endAt <= Date.now()) T.endAt += T.preset*1000; saveT(); }
   else gunDone = true;
