@@ -75,6 +75,24 @@ header.bar{display:flex;gap:5px;align-items:center;padding:6px 6px;position:stic
 #dayBar[hidden]{display:none}
 #dayBar span{flex:1}
 #finishBtn{background:var(--bad);border-color:var(--bad);color:#fff}
+.savechk{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;margin:2px 0 4px;min-height:44px}
+.savechk input{width:26px;height:26px}
+#review{position:fixed;inset:0;z-index:45;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#review[hidden]{display:none}
+.rv-top{display:flex;gap:6px;align-items:center;padding:6px 8px}
+.rv-top h2{flex:1;margin:0;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-top button{min-height:44px;font-size:15px;padding:4px 12px}
+#rvCanvas{flex:1;min-height:0;width:100%;display:block}
+.rv-ctl{display:flex;gap:8px;align-items:center;padding:6px 8px}
+.rv-ctl input[type=range]{flex:1;height:44px}
+.rv-ctl button{min-height:48px;min-width:64px;font-size:16px}
+.rv-read{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:0 8px 8px;text-align:center}
+.rv-read div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 2px;font-size:18px;font-weight:800}
+.rv-read small{color:var(--muted)}
+#raceList li{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:center}
+#raceList li button{min-height:48px;font-size:15px;padding:4px 10px}
+.racelist .rmeta{font-size:15px;font-weight:700}
+.racelist .rmeta small{color:var(--muted)}
 #finAll.armed{background:var(--bad);border-color:var(--bad);color:#fff}
 .finsum{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 8px;text-align:center}
 .finsum div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 2px;font-size:18px;font-weight:800}
@@ -483,6 +501,12 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   </div>
 
   <div class="card">
+    <h2>Saved races</h2>
+    <button id="racesBtn2" class="wide-btn">📂 SAVED RACES</button>
+    <p class="hint">Finished races are kept on this phone. Open one to replay the track with lifts and headers, or export it as GPX.</p>
+  </div>
+
+  <div class="card">
     <h2>Race map<button class="q" aria-label="Help">?</button></h2>
     <div class="layers"></div>
     <p class="hint help">The race map turns so the wind blows from the top once racing. The grid is fixed to the mean wind; the wind ladder follows the wind now, so it tilts away from the grid when the wind shifts. Track colours: blue = lifted, orange = headed, pale = not close-hauled. These switches are also under ⋯ on the RACE tab.</p>
@@ -523,16 +547,30 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   <div class="sheet-in">
     <h2 id="finTitle">Race finished</h2>
     <div class="finsum" id="finSum"></div>
+    <label class="savechk" id="finSaveRow"><input type="checkbox" id="finSave" checked> Save this race to review later</label>
     <button id="finNext" class="wide-btn">NEXT RACE<small>same course · clears timer and track · keeps line, mark 1 and wind</small></button>
     <button id="finCourse" class="wide-btn">NEW COURSE<small>clears line, marks, timer and track · keeps wind and tack angle</small></button>
     <button id="finAll" class="wide-btn">RESET ALL<small>clears everything except club lines and settings</small></button>
     <button id="finCancel" class="wide-btn">CANCEL</button>
   </div>
 </div>
+<div id="racesSheet" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2>Saved races <span class="hint">on this phone</span></h2>
+    <ul class="marks racelist" id="raceList"></ul>
+    <button id="racesClose" class="wide-btn">CLOSE</button>
+  </div>
+</div>
+<div id="review" hidden>
+  <div class="rv-top"><h2 id="rvTitle">Race</h2><button id="rvGpx">GPX</button><button id="rvClose">CLOSE</button></div>
+  <canvas id="rvCanvas"></canvas>
+  <div class="rv-ctl"><button id="rvPlay">▶</button><input type="range" id="rvSlider" min="0" max="0" value="0"><button id="rvSpeed">30×</button></div>
+  <div class="rv-read"><div id="rvT">--<small>time</small></div><div id="rvSog">--<small>SOG kn</small></div><div id="rvLift">--<small>shift</small></div><div id="rvTacks">--<small>tacks</small></div></div>
+</div>
 <div id="dayBar" hidden><span id="dayTxt"></span><button id="dayYes">START FRESH</button><button id="dayNo">✕</button></div>
 <div id="tools" class="overlay" hidden>
   <div class="sheet-in">
-    <button id="finishBtn" class="wide-btn" style="margin:0 0 8px">🏁 FINISH RACE</button>
+    <div class="grid2" style="margin:0 0 8px"><button id="finishBtn">🏁 FINISH RACE</button><button id="racesBtn">📂 SAVED RACES</button></div>
     <h2>Start timer</h2>
     <div class="row presets">
       <button data-preset="600">10</button>
@@ -577,7 +615,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.9.5';
+const VERSION = '1.10.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1779,7 +1817,7 @@ $('legBtn').onclick = () => setLeg(RC.leg === 'DOWN' ? 'UP' : 'DOWN');
 const ZOOMS = ['COURSE', 'BOAT', 'LINE'];
 $('zoomBtn').onclick = () => { view.mode = ZOOMS[(ZOOMS.indexOf(view.mode) + 1) % ZOOMS.length]; view.modeT = Date.now(); buzz(30); renderNow(); };
 $('toolsBtn').onclick = () => {
-  setText($('finishBtn'), RC.leg !== 'PRE' || (T.running && remMs() <= 0) ? '🏁 FINISH RACE' : '↺ RESET: next race / new course / all');
+  setText($('finishBtn'), RC.leg !== 'PRE' || (T.running && remMs() <= 0) ? '🏁 FINISH RACE' : '↺ RESET');
   $('tools').hidden = false; renderTools();
 };
 $('toolsClose').onclick = () => { $('tools').hidden = true; };
@@ -1823,6 +1861,7 @@ function openFinish(){
     f.innerHTML = '<div>' + r.time + '<small>time</small></div><div>' + (r.dist ? fmtDist(r.dist) : '--') + '<small>sailed</small></div><div>' + r.tacks + '<small>tacks</small></div><div>' + (r.big ? signed(r.big, '°') : '--') + '<small>biggest shift</small></div>';
     f.hidden = false;
   } else f.hidden = true;
+  $('finSaveRow').hidden = !(racing && RC.track.length >= 5);
   $('finAll').classList.remove('armed'); setText($('finAll').firstChild, 'RESET ALL');
   $('tools').hidden = true; $('finishSheet').hidden = false;
 }
@@ -1840,14 +1879,16 @@ function clearCourse(){
 function finishDone(msg){ $('finishSheet').hidden = true; $('dayBar').hidden = true; setTab('view'); toast(msg); buzz(60); renderNow(); }
 $('finishBtn').onclick = openFinish;
 $('timer').closest('.tclock').addEventListener('click', () => { if (RC.leg !== 'PRE' || (T.running && remMs() <= 0)) openFinish(); });
-$('finNext').onclick = () => { clearRace(); finishDone('Ready for the next race'); };
-$('finCourse').onclick = () => { clearRace(); clearCourse(); finishDone('New course: ping the line'); };
-$('finAll').onclick = () => {
+async function saveIfAsked(){ if (!$('finSaveRow').hidden && $('finSave').checked) { try { await saveRace(); return ' · race saved'; } catch(e){ return ' · could not save race'; } } return ''; }
+$('finNext').onclick = async () => { const m = await saveIfAsked(); clearRace(); finishDone('Ready for the next race' + m); };
+$('finCourse').onclick = async () => { const m = await saveIfAsked(); clearRace(); clearCourse(); finishDone('New course: ping the line' + m); };
+$('finAll').onclick = async () => {
   const b = $('finAll');
   if (!b.classList.contains('armed')) { b.classList.add('armed'); setText(b.firstChild, 'TAP AGAIN TO RESET ALL'); return; }
+  const m = await saveIfAsked();
   clearRace(); clearCourse();
   Object.assign(W, {dir:null, portBase:null, stbdBase:null, tackLearned:null}); saveW(); $('windSlider').value = 0;
-  finishDone('Everything reset');
+  finishDone('Everything reset' + m);
 };
 $('finCancel').onclick = () => { $('finishSheet').hidden = true; };
 $('finishSheet').addEventListener('click', e => { if (e.target.id === 'finishSheet') $('finishSheet').hidden = true; });
@@ -1958,6 +1999,205 @@ syncInstall(); setInterval(syncInstall, 5000);
 
 // first interaction: unlock speech + wake lock (browsers need a gesture)
 document.addEventListener('pointerdown', () => { primeAudio(); wakeOn(); }, {capture:true});
+
+
+/* ---------------- saved races (IndexedDB, on this phone only) ---------------- */
+let rdb = null;
+function raceDB(){
+  if (rdb) return rdb;
+  rdb = new Promise((ok, no) => {
+    const rq = indexedDB.open('sailhack', 1);
+    rq.onupgradeneeded = () => { const db = rq.result; if (!db.objectStoreNames.contains('races')) db.createObjectStore('races', {keyPath:'id'}); };
+    rq.onsuccess = () => ok(rq.result); rq.onerror = () => { rdb = null; no(rq.error); };
+  });
+  return rdb;
+}
+async function dbDo(mode, fn){
+  const db = await raceDB();
+  return new Promise((ok, no) => { const tx = db.transaction('races', mode), st = tx.objectStore('races'), rq = fn(st); tx.oncomplete = () => ok(rq && rq.result); tx.onerror = () => no(tx.error); });
+}
+const racePut = r => dbDo('readwrite', st => st.put(r));
+const raceDel = id => dbDo('readwrite', st => st.delete(id));
+const raceGet = id => dbDo('readonly', st => st.get(id));
+const raceAll = () => dbDo('readonly', st => st.getAll());
+async function saveRace(){
+  const sm = raceSummary(), gunT = T.running && remMs() <= 0 ? T.endAt : (RC.track.length ? RC.track[0][0]*1000 : Date.now());
+  const pt = q => q ? {lat:q.lat, lon:q.lon} : null;
+  const rec = {
+    v:1, id:'r' + gunT, gun:gunT, end:Date.now(),
+    track:RC.track.slice(), tacks:RC.tacks.slice(),
+    wind:W.dir, meanWind:RC.meanWind, tackAngle:RC.tackAngle ? Math.round(RC.tackAngle) : (W.tackLearned || null),
+    line:{pin:pt(L.pin), boat:pt(L.boat), club:L.club ? L.club.name : null},
+    mark:W.mark ? {lat:W.mark.lat, lon:W.mark.lon, name:W.mark.name} : null,
+    marks:(W.marks || []).map(m => ({lat:m.lat, lon:m.lon, name:m.name})),
+    sum:{dist:Math.round(sm.dist), tacks:sm.tacks, big:sm.big, secs:Math.round((Date.now() - gunT)/1000)}
+  };
+  await racePut(rec);
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}   // ask the browser not to evict saved races
+  return rec;
+}
+const raceName = r => new Date(r.gun).toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'}) + ' ' + new Date(r.gun).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+async function openRaces(){
+  $('tools').hidden = true; $('racesSheet').hidden = false;
+  const ul = $('raceList'); ul.innerHTML = '<li class="hint">Loading…</li>';
+  let list = [];
+  try { list = (await raceAll()).sort((a, b) => b.gun - a.gun); } catch(e){ ul.innerHTML = '<li class="hint">Saved races are not available in this browser.</li>'; return; }
+  if (!list.length) { ul.innerHTML = '<li class="hint">No saved races yet. Finish a race with "Save this race" ticked.</li>'; return; }
+  ul.innerHTML = '';
+  for (const r of list) {
+    const li = document.createElement('li');
+    const meta = document.createElement('div'); meta.className = 'rmeta';
+    meta.textContent = raceName(r);
+    const sub = document.createElement('small');
+    sub.textContent = fmtClock(r.sum.secs*1000, true) + ' · ' + fmtDist(r.sum.dist) + ' · ' + r.sum.tacks + ' tacks' + (r.line.club ? ' · ' + r.line.club : '');
+    meta.appendChild(sub);
+    const bv = document.createElement('button'); bv.textContent = 'VIEW'; bv.onclick = () => openReview(r.id);
+    const bg = document.createElement('button'); bg.textContent = 'GPX'; bg.onclick = () => exportGpx(r);
+    const bd = document.createElement('button'); bd.textContent = '🗑'; bd.setAttribute('aria-label', 'Delete race');
+    bd.onclick = async () => {
+      if (!bd.classList.contains('armed')) { bd.classList.add('armed'); bd.textContent = 'DELETE?'; setTimeout(() => { bd.classList.remove('armed'); bd.textContent = '🗑'; }, 3000); return; }
+      await raceDel(r.id); toast('Race deleted'); openRaces();
+    };
+    li.append(meta, bv, bg, bd); ul.appendChild(li);
+  }
+}
+$('racesBtn').onclick = openRaces;
+$('racesBtn2').onclick = openRaces;
+$('racesClose').onclick = () => { $('racesSheet').hidden = true; };
+$('racesSheet').addEventListener('click', e => { if (e.target.id === 'racesSheet') $('racesSheet').hidden = true; });
+
+function gpxOf(r){
+  const esc = t => String(t).replace(/[<>&"]/g, c => ({'<':'&lt;', '>':'&gt;', '&':'&amp;', '"':'&quot;'}[c]));
+  const wpt = (q, n) => q ? '<wpt lat="' + q.lat + '" lon="' + q.lon + '"><name>' + esc(n) + '</name></wpt>\n' : '';
+  let g = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="SailHack" xmlns="http://www.topografix.com/GPX/1/1">\n';
+  g += '<metadata><name>' + esc('SailHack race ' + raceName(r)) + '</name><time>' + new Date(r.gun).toISOString() + '</time></metadata>\n';
+  g += wpt(r.line.pin, 'Pin end') + wpt(r.line.boat, 'Boat end') + wpt(r.mark, r.mark ? r.mark.name : '');
+  for (const t of r.tacks) if (t.lat != null) g += '<wpt lat="' + t.lat + '" lon="' + t.lon + '"><time>' + new Date(t.t*1000).toISOString() + '</time><name>Tack</name></wpt>\n';
+  g += '<trk><name>' + esc(raceName(r)) + '</name><trkseg>\n';
+  for (const p of r.track) g += '<trkpt lat="' + p[1] + '" lon="' + p[2] + '"><time>' + new Date(p[0]*1000).toISOString() + '</time></trkpt>\n';
+  return g + '</trkseg></trk>\n</gpx>\n';
+}
+async function exportGpx(r){
+  const name = 'sailhack-' + new Date(r.gun).toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.gpx';
+  const blob = new Blob([gpxOf(r)], {type:'application/gpx+xml'});
+  try {
+    const f = new File([blob], name, {type:'application/gpx+xml'});
+    if (navigator.canShare && navigator.canShare({files:[f]})) { await navigator.share({files:[f], title:name}); return; }
+  } catch(e){ if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+/* review: replay a saved race, wind-up, coloured by lift/header */
+const rv = {r:null, i:0, play:null, speed:30};
+async function openReview(id){
+  const r = await raceGet(id); if (!r) return;
+  rv.r = r; rv.i = r.track.length - 1;
+  $('racesSheet').hidden = true; $('review').hidden = false;
+  setText($('rvTitle'), raceName(r));
+  const sl = $('rvSlider'); sl.max = Math.max(0, r.track.length - 1); sl.value = rv.i;
+  drawReview();
+}
+function rvStop(){ if (rv.play) { clearInterval(rv.play); rv.play = null; } setText($('rvPlay'), '▶'); }
+$('rvClose').onclick = () => { rvStop(); $('review').hidden = true; };
+$('rvGpx').onclick = () => { if (rv.r) exportGpx(rv.r); };
+$('rvSlider').addEventListener('input', e => { rv.i = +e.target.value; drawReview(); });
+$('rvSpeed').onclick = () => { rv.speed = rv.speed === 30 ? 60 : rv.speed === 60 ? 10 : 30; setText($('rvSpeed'), rv.speed + '×'); if (rv.play) { rvStop(); $('rvPlay').click(); } };
+$('rvPlay').onclick = () => {
+  if (rv.play) return rvStop();
+  const n = rv.r.track.length; if (rv.i >= n - 1) rv.i = 0;
+  setText($('rvPlay'), '❚❚');
+  rv.play = setInterval(() => { rv.i = Math.min(n - 1, rv.i + rv.speed/20); $('rvSlider').value = Math.floor(rv.i); drawReview(); if (rv.i >= n - 1) rvStop(); }, 100);
+};
+window.addEventListener('resize', () => { if (!$('review').hidden) drawReview(); });
+function drawReview(){
+  const r = rv.r, cv = $('rvCanvas'), dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h || !r) return;
+  if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) { cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const hc = !!S.contrast, col = {fg:cssVar('--fg'), muted:cssVar('--muted'), panel:cssVar('--panel'), bad:cssVar('--bad')};
+  ctx.fillStyle = col.panel; ctx.fillRect(0, 0, w, h);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const tr = r.track; if (!tr.length) return;
+  const ref = {lat:tr[0][1], lon:tr[0][2]};
+  const wd = r.meanWind ?? r.wind;
+  const uy = wd != null ? {x:Math.sin(wd*D2R), y:Math.cos(wd*D2R)} : {x:0, y:1}, ux = {x:uy.y, y:-uy.x};
+  const P = q => { const v = toXY(q, ref); return {x:v.x*ux.x + v.y*ux.y, y:v.x*uy.x + v.y*uy.y}; };
+  const pts = tr.map(p => P({lat:p[1], lon:p[2]}));
+  const extra = [r.line.pin, r.line.boat, r.mark].filter(Boolean).map(P);
+  const all = pts.concat(extra), stripH = 46, pad = 30;
+  const x0 = Math.min(...all.map(p => p.x)), x1 = Math.max(...all.map(p => p.x)), y0 = Math.min(...all.map(p => p.y)), y1 = Math.max(...all.map(p => p.y));
+  const k = Math.min((w - 2*pad)/Math.max(40, x1 - x0), (h - stripH - 2*pad)/Math.max(40, y1 - y0));
+  const cx = (x0 + x1)/2, cy = (y0 + y1)/2;
+  const S2 = p => ({x:w/2 + (p.x - cx)*k, y:(h - stripH)/2 - (p.y - cy)*k});
+  // grid
+  const step = [10, 25, 50, 100, 250, 500, 1000, 2000, 5000].find(m => m*k >= Math.min(w, h)/7) || 5000;
+  ctx.strokeStyle = hc ? 'rgba(0,0,0,.16)' : 'rgba(160,190,215,.13)'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let v = Math.ceil((cx - w/2/k)/step)*step; v <= cx + w/2/k; v += step) { const X = w/2 + (v - cx)*k; ctx.moveTo(X, 0); ctx.lineTo(X, h - stripH); }
+  for (let v = Math.ceil((cy - h/2/k)/step)*step; v <= cy + h/2/k; v += step) { const Y = (h - stripH)/2 - (v - cy)*k; if (Y < h - stripH) { ctx.moveTo(0, Y); ctx.lineTo(w, Y); } }
+  ctx.stroke();
+  ctx.fillStyle = col.muted; ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText('grid ' + (step >= 1000 ? step/1000 + ' km' : step + ' m'), w - 8, h - stripH - 10); ctx.textAlign = 'center';
+  // line and mark
+  if (r.line.pin && r.line.boat) {
+    const A = S2(P(r.line.pin)), B = S2(P(r.line.boat));
+    ctx.strokeStyle = hc ? '#c00000' : '#ff5a52'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+    ctx.fillStyle = col.fg; ctx.font = '700 11px system-ui,sans-serif'; ctx.fillText('PIN', A.x, A.y + 14); ctx.fillText('BOAT', B.x, B.y + 14);
+  }
+  if (r.mark) {
+    const M = S2(P(r.mark));
+    ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(M.x, M.y, 8, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = col.fg; ctx.font = '800 11px system-ui,sans-serif'; ctx.fillText(shortName(r.mark.name || 'Mark 1').toUpperCase(), M.x, M.y - 16);
+  }
+  // track: full race faint, sailed-so-far in colour
+  const upTo = Math.floor(rv.i);
+  const colOf = p => p[4] !== 1 || p[3] == null ? (hc ? 'rgba(0,0,0,.45)' : 'rgba(220,235,245,.55)') : p[3] >= 0 ? '#3d9bff' : '#ff9a1f';
+  ctx.lineWidth = 3; ctx.lineCap = 'round';
+  for (let i = 1; i < pts.length; i++) {
+    const a = S2(pts[i-1]), b = S2(pts[i]);
+    ctx.globalAlpha = i <= upTo ? 1 : 0.18; ctx.strokeStyle = colOf(tr[i]);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // tacks
+  let tk = 0;
+  for (const t of r.tacks) {
+    if (t.lat == null) continue;
+    const done = t.t <= tr[upTo][0]; if (done) tk++;
+    const T2 = S2(P({lat:t.lat, lon:t.lon}));
+    ctx.fillStyle = done ? col.fg : col.muted; ctx.globalAlpha = done ? 1 : 0.35;
+    ctx.beginPath(); ctx.arc(T2.x, T2.y, 4, 0, Math.PI*2); ctx.fill();
+    if (done && t.lift != null) { ctx.font = '700 10px system-ui,sans-serif'; ctx.fillText(signed(t.lift, '°'), T2.x, T2.y - 11); }
+  }
+  ctx.globalAlpha = 1;
+  // boat at the scrub point
+  const B0 = S2(pts[upTo]), B1 = S2(pts[Math.max(0, upTo - 2)]);
+  let dx = B0.x - B1.x, dy = B0.y - B1.y, l = Math.hypot(dx, dy); if (l < 0.5) { dx = 0; dy = -1; l = 1; }
+  dx /= l; dy /= l;
+  ctx.fillStyle = hc ? '#000' : '#fff'; ctx.strokeStyle = hc ? '#fff' : '#000'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(B0.x + dx*12, B0.y + dy*12); ctx.lineTo(B0.x - dx*8 - dy*6, B0.y - dy*8 + dx*6); ctx.lineTo(B0.x - dx*8 + dy*6, B0.y - dy*8 - dx*6); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // wind arrow
+  ctx.strokeStyle = '#3ec6ff'; ctx.fillStyle = '#3ec6ff'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(22, 12); ctx.lineTo(22, 40); ctx.stroke(); arrowHead(ctx, 22, 46, 0, 1, 9);
+  ctx.font = '700 11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.fillText(wd != null ? 'WIND ' + deg(wd) : 'NORTH UP', 8, 60); ctx.textAlign = 'center';
+  // shift strip along the bottom: one bar per point, blue lift / orange header
+  const sy = h - stripH/2, t0 = tr[0][0], t1 = tr[tr.length - 1][0] || t0 + 1;
+  ctx.strokeStyle = col.muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke();
+  for (const p of tr) {
+    if (p[3] == null) continue;
+    const x = (p[0] - t0)/(t1 - t0)*(w - 16) + 8, v = Math.max(-15, Math.min(15, p[3]))/15*(stripH/2 - 4);
+    ctx.strokeStyle = p[3] >= 0 ? '#3d9bff' : '#ff9a1f'; ctx.beginPath(); ctx.moveTo(x, sy); ctx.lineTo(x, sy - v); ctx.stroke();
+  }
+  const cxp = (tr[upTo][0] - t0)/(t1 - t0)*(w - 16) + 8;
+  ctx.strokeStyle = col.fg; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cxp, h - stripH + 2); ctx.lineTo(cxp, h - 2); ctx.stroke();
+  // readouts
+  const p = tr[upTo], q = tr[Math.max(0, upTo - 3)];
+  const dd = toXY({lat:p[1], lon:p[2]}, {lat:q[1], lon:q[2]}), dt = p[0] - q[0];
+  setText($('rvT').firstChild, fmtClock(Math.max(0, p[0]*1000 - r.gun), true));
+  setText($('rvSog').firstChild, dt > 0 ? (Math.hypot(dd.x, dd.y)/dt*1.943844).toFixed(1) : '--');
+  setText($('rvLift').firstChild, p[3] == null ? '--' : (p[3] > 0 ? 'LIFT ' : p[3] < 0 ? 'HDR ' : '') + Math.abs(p[3]) + '°');
+  setText($('rvTacks').firstChild, String(tk));
+}
 
 /* ---------------- club start lines ---------------- */
 // A saved line: {id, name, type:'fixed'|'transit', a, b, offset, len, side:'left'|'right'}
