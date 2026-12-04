@@ -77,6 +77,7 @@ header.bar{display:flex;gap:5px;align-items:center;padding:6px 6px;position:stic
 .pill.warnpill{border-color:var(--warn);color:var(--warn)}
 .pill.getapp{background:var(--accent);border-color:var(--accent);color:#001018;font-weight:800}
 #getApp[hidden]{display:none}
+@media (max-width:430px){ #getApp{flex:0 0 44px;width:44px;padding:0;justify-content:center;font-size:20px} #getApp .ga-txt{display:none} }
 .steps{margin:6px 0 10px;padding-left:22px;font-size:16px;line-height:1.5}
 .steps b{color:var(--accent)}
 .spacer{flex:1}
@@ -170,6 +171,7 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 .tbar{display:flex;gap:6px;align-items:stretch;margin:4px 0 6px}
 .tclock{flex:1.5;background:var(--panel);border:2px solid var(--line);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;padding:2px}
 #timer{font-size:min(10vw,46px);line-height:1;white-space:nowrap}
+#timer.long{font-size:min(8vw,38px)}
 #timer.urgent{color:var(--warn)}
 #timerSub{font-size:10px;letter-spacing:.1em;color:var(--muted);white-space:nowrap;overflow:hidden;max-width:100%}
 .tbar button{flex:1;min-height:58px;font-size:16px;padding:4px;min-width:0}
@@ -225,7 +227,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   .sub{font-size:13px;min-height:16px}
   .tbar button{min-height:44px;font-size:14px}
   .tbar{margin:2px 0 4px}
-  #timer{font-size:min(8vw,32px)}
+  #timer{font-size:min(8vw,32px)} #timer.long{font-size:min(6.5vw,27px)}
   #qPing .ping{min-height:52px}
   #tackBanner{font-size:20px;padding:4px}
 }
@@ -235,7 +237,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   nav.tabs{gap:4px;padding-left:4px;padding-right:4px}
   nav.tabs button{font-size:14px;padding:4px 2px}
   .legsw button{font-size:13px;padding:4px 6px}
-  #timer{font-size:26px}
+  #timer{font-size:26px} #timer.long{font-size:21px}
   .tbar button{font-size:13px}
   .tbar .tools{flex-basis:42px}
 }
@@ -248,7 +250,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   <button class="pill" id="roleBtn" title="Where the phone is: tap to switch HELM / TRIM / BOW">HELM</button>
   <button class="pill" id="headBtn" title="Heading source: tap to switch AUTO / COMPASS / GPS TRACK">AUTO</button>
   <span class="spacer"></span>
-  <button class="pill getapp" id="getApp" hidden title="Install SailHack on this phone">⬇ GET APP</button>
+  <button class="pill getapp" id="getApp" hidden title="Install SailHack on this phone" aria-label="Get the app">⬇<span class="ga-txt"> GET APP</span></button>
   <button class="pill sq" id="sunBtn" title="Sunlight high-contrast mode" aria-label="Sunlight mode">☀︎</button>
   <span class="pill sq" id="lockPill" hidden title="Line locked">🔒</span>
 </header>
@@ -556,7 +558,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.9.3';
+const VERSION = '1.9.4';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -613,6 +615,7 @@ function fmtClock(ms, up){
   return Math.floor(s/60) + ':' + pad(s%60);
 }
 const fmtM = m => Math.abs(m) < 9.95 ? m.toFixed(1) : String(Math.round(m));
+const lineM = m => Math.abs(m) >= 999.5 ? (m/1000).toFixed(Math.abs(m) >= 9950 ? 0 : 1) + 'km' : fmtM(m) + 'm';
 const hhmmss = t => { const d = new Date(t); return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); };
 const UNITS = {kn:{f:1.943844, l:'kn'}, ms:{f:1, l:'m/s'}, kmh:{f:3.6, l:'km/h'}};
 const spd = ms => (ms*UNITS[S.units].f).toFixed(1);
@@ -1018,7 +1021,7 @@ function layText(lay){
   if (t === 'STBD') return one('Port', lay.alongPort);
   return one('Stbd', lay.alongStbd) + ' · ' + one('Port', lay.alongPort);
 }
-const fmtDist = m => m >= 1852 ? (m/1852).toFixed(2) + 'nm' : Math.round(m) + 'm';
+const fmtDist = m => m >= 1852 ? (m/1852).toFixed(m >= 18520 ? 0 : 1) + 'nm' : Math.round(m) + 'm';
 function signed(v, unit){ const r = Math.round(v); return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r) + unit; }
 /* ---------------- main loop ---------------- */
 function tick(){
@@ -1082,7 +1085,7 @@ function render(c, rem){
   // timer
   const up = T.running && rem <= 0;
   setText($('timer'), up ? '+' + fmtClock(-rem, true) : fmtClock(rem));
-  setCls($('timer'), !up && T.running && rem <= 60000 ? 'urgent' : '');
+  setCls($('timer'), (!up && T.running && rem <= 60000 ? 'urgent' : '') + ($('timer').textContent.length > 5 ? ' long' : ''));
   setText($('timerSub'), ocs ? 'OCS — OVER EARLY' : up ? 'RACING' : T.running ? (T.rolling ? 'ROLLING SEQUENCE' : 'START SEQUENCE') : (rem === T.preset*1000 ? 'READY' : 'PAUSED'));
   const sb = $('startBtn'); setText(sb, T.running ? 'PAUSE' : 'START'); sb.classList.toggle('running', T.running);
   const racingNow = RC.leg !== 'PRE';
@@ -1337,8 +1340,13 @@ function renderView(c, rem, up){
     ctx.fillStyle = set ? '#ffd400' : col.muted; ctx.strokeStyle = '#000'; ctx.lineWidth = set ? 1.5 : 0;
     arrowHead(ctx, ax + ex*10, ay + ey*10, ex, ey, 18); if (set) ctx.stroke();
     const from = bowW || O, dist = Math.hypot(target.x - from.x, target.y - from.y);
-    ctx.fillStyle = set ? (hc ? '#000' : '#ffd400') : col.muted; ctx.font = '800 12px system-ui,sans-serif';
-    ctx.fillText(set ? 'M1 ' + fmtDist(dist) : 'M1 not set', Math.max(44, Math.min(w - 44, ax - ex*24)), Math.max(14, Math.min(h - 14, ay - ey*26)));
+    const lbl = set ? 'M1 ' + fmtDist(dist) : 'M1 not set';
+    ctx.font = '800 12px system-ui,sans-serif';
+    const lw = ctx.measureText(lbl).width + 10, lx = Math.max(lw/2 + 4, Math.min(w - lw/2 - 4, ax - ex*(lw/2 + 18))), ly = Math.max(14, Math.min(h - 14, ay - ey*30));
+    ctx.fillStyle = hc ? 'rgba(255,255,255,.9)' : 'rgba(10,20,32,.85)';
+    ctx.beginPath(); ctx.roundRect(lx - lw/2, ly - 9, lw, 18, 9); ctx.fill();
+    ctx.fillStyle = set ? (hc ? '#000' : '#ffd400') : col.muted;
+    ctx.fillText(lbl, lx, ly + 1);
     view.hits.push({x:ax, y:ay, r:44, fn:() => { view.peekUntil = Date.now() + 6000; renderNow(); }});
   }
 
@@ -1356,7 +1364,7 @@ function renderView(c, rem, up){
 
   // north pointer (bottom right, above the grid label), plus a hint while the wind is unknown
   {
-    const nv = vec({x:0, y:1}), ax = w - 22, ay = h - 50;
+    const nv = vec({x:0, y:1}), ax = w - (racing && RC.leg === 'UP' && lay('strip') ? 66 : 22), ay = h - 50;
     ctx.fillStyle = col.muted; arrowHead(ctx, ax + nv.x*11, ay + nv.y*11, nv.x, nv.y, 10);
     ctx.font = '800 10px system-ui,sans-serif'; ctx.fillText('N', ax - nv.x*6, ay - nv.y*6);
   }
@@ -1472,9 +1480,9 @@ function preReadouts(c, rem, up){
   if (!g) { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), ''); setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), ''); setText(vs, L.pin || L.boat ? 'ping the other end' : 'ping both ends as you sail past them'); setCls(vs, ''); return; }
   if (c.d == null) { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), 'waiting for GPS'); setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), ''); setText(vs, 'waiting for GPS'); setCls(vs, ''); return; }
   const beyond = c.along < 0 ? '◀ outside pin' : c.along > g.len ? 'outside boat ▶' : (Math.abs(c.d)/S.boatLen).toFixed(1) + ' BL';
-  if (c.d > 0 && c.outside) { setText(vt, '+' + fmtM(c.d) + 'm'); setCls(vt, 'num warn'); }
-  else if (c.d > 0) { setText(vt, '+' + fmtM(c.d) + 'm'); setCls(vt, 'num ' + (up && !ocs ? 'good' : 'bad')); }
-  else { setText(vt, fmtM(-c.d) + 'm'); setCls(vt, 'num'); }
+  if (c.d > 0 && c.outside) { setText(vt, '+' + lineM(c.d)); setCls(vt, 'num warn'); }
+  else if (c.d > 0) { setText(vt, '+' + lineM(c.d)); setCls(vt, 'num ' + (up && !ocs ? 'good' : 'bad')); }
+  else { setText(vt, lineM(-c.d)); setCls(vt, 'num'); }
   setText($('vTimeSub'), beyond);
   // time to burn
   if (rem <= 0 || !T.running && rem === 0) { setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), up ? 'started' : ''); }
@@ -1757,7 +1765,8 @@ $('qPingPin').onclick = () => ping('pin');
 $('qPingBoat').onclick = () => ping('boat');
 function sizeRace(){
   const hd = document.querySelector('header.bar'), nv = document.querySelector('nav.tabs');
-  document.documentElement.style.setProperty('--raceH', Math.max(200, window.innerHeight - hd.offsetHeight - nv.offsetHeight - 4) + 'px');
+  const top = hd.getBoundingClientRect().bottom + window.scrollY;   // includes the safe-area inset above the header
+  document.documentElement.style.setProperty('--raceH', Math.max(200, window.innerHeight - top - nv.offsetHeight - 4) + 'px');
 }
 window.addEventListener('resize', () => { sizeRace(); renderNow(); });
 
@@ -1850,7 +1859,7 @@ function installSnoozed(){ const t = +localStorage.getItem('sl.installLater') ||
 function syncInstall(){
   const show = !isStandalone();
   $('installBtn').disabled = !show;
-  $('getApp').hidden = !show || installSnoozed() || RC.leg !== 'PRE';
+  $('getApp').hidden = !show || installSnoozed() || RC.leg !== 'PRE' || T.running;
 }
 function installSteps(){
   const ua = navigator.userAgent;
@@ -2212,7 +2221,7 @@ $('windSlider').value = W.dir ?? 0;
 $('verInfo').textContent = 'SailHack v' + VERSION + ' · settings and pings are saved on this phone only.';
 if (T.running && remMs() <= 0) {
   if (T.rolling) { while (T.endAt <= Date.now()) T.endAt += T.preset*1000; saveT(); }
-  else gunDone = true;
+  else { gunDone = true; if (RC.leg === 'PRE') startRace(); }   // the gun went while the app was closed
 }
 lastSecs = Math.ceil(remMs()/1000);
 startGps();
