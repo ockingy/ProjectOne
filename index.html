@@ -22,6 +22,7 @@ body.contrast{
   --good:#006b1b;--warn:#8a4b00;--bad:#d00000;--btn:#000;--btnfg:#fff;--line:#000;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%}
 body{
   background:var(--bg);color:var(--fg);
@@ -44,8 +45,33 @@ body.contrast button.on{background:#fff;color:#000;border:4px solid #000}
 small{display:block;font-size:11px;font-weight:600;opacity:.8;letter-spacing:.05em}
 label.cap,.cap{display:block;font-size:12px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
 
-header.bar{display:flex;gap:6px;align-items:center;padding:6px 8px;position:sticky;top:0;background:var(--bg);z-index:5}
-.pill{font-size:14px;min-height:36px;padding:4px 10px;border-radius:18px;border:2px solid var(--line);background:var(--panel);color:var(--fg);display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+header.bar{display:flex;gap:5px;align-items:center;padding:6px 6px;position:sticky;top:0;background:var(--bg);z-index:5;overflow:hidden;max-width:100vw}
+.pill{font-size:14px;min-height:44px;padding:4px 9px;border-radius:22px;border:2px solid var(--line);background:var(--panel);color:var(--fg);display:inline-flex;align-items:center;gap:4px;white-space:nowrap;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.pill.sq{flex:0 0 44px;width:44px;padding:0;justify-content:center;font-size:18px}
+#sunBtn.on{background:#fff;color:#000;border-color:#fff}
+#gpsPill.awake{box-shadow:0 0 0 2px var(--accent) inset}
+.q{min-height:32px;width:32px;padding:0;margin-left:8px;border-radius:16px;font-size:15px;vertical-align:middle;float:right;background:transparent;color:var(--muted)}
+.hint.help{display:none}
+.showhelp .hint.help{display:block}
+.wide-btn{width:100%;margin-top:6px}
+.linesum{width:100%;min-height:48px;font-size:16px;margin:4px 0;background:var(--panel);text-align:center}
+#setupStrip{text-align:center;font-size:15px;margin:4px 0;padding:8px;border-radius:12px;border:2px solid var(--line);background:var(--panel)}
+#setupStrip .ok{color:var(--good)}#setupStrip .no{color:var(--warn)}
+.boxh{margin:0 0 6px;font-size:14px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.legsw{display:flex;gap:6px}
+.legsw button{min-height:48px;font-size:15px;padding:4px 10px}
+.seg button{min-height:48px}
+.clpt{margin-top:8px}
+#clCanvas{display:block;width:100%;height:120px;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;display:flex;align-items:flex-end}
+#sheet[hidden]{display:none}
+.sheet-in{background:var(--panel);width:100%;max-height:80vh;overflow:auto;padding:12px 12px calc(12px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0;border-top:2px solid var(--line)}
+.sheet-in h2{margin:0 0 6px;font-size:15px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.sheet-in li{grid-template-columns:1fr auto}
+.sheet-in li button{min-height:48px}
+#importBar{position:fixed;left:8px;right:8px;top:60px;z-index:35;background:var(--panel);border:2px solid var(--accent);border-radius:14px;padding:8px;display:flex;gap:8px;align-items:center;font-size:15px}
+#importBar[hidden]{display:none}
+#importBar span{flex:1}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block}
 .dot.ok{background:var(--good)}.dot.meh{background:var(--warn)}
 .pill.warnpill{border-color:var(--warn);color:var(--warn)}
@@ -89,7 +115,7 @@ body.contrast .ping{background:#000;border-color:#000}
 .pinginfo{font-size:14px;color:var(--muted);min-height:18px}
 .pinginfo.set{color:var(--good)}
 .nudge{display:grid;grid-template-columns:1fr auto 1fr;gap:4px;align-items:center}
-.nudge button{min-height:46px;font-size:16px}
+.nudge button{min-height:48px;font-size:16px}
 .nudge span{font-size:14px;min-width:44px}
 #lineInfo{text-align:center;font-size:18px;margin:8px 0 4px}
 .lockrow{display:grid;grid-template-columns:1fr auto;gap:6px}
@@ -120,7 +146,7 @@ input[type=number],input[type=text],input[type=time],select{
 .hint{font-size:13px;color:var(--muted);font-weight:500;line-height:1.35}
 .marks{list-style:none;padding:0;margin:6px 0}
 .marks li{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:4px 0;border-top:1px solid var(--line);font-size:15px}
-.marks li button{min-height:40px;font-size:14px}
+.marks li button{min-height:48px;min-width:48px;font-size:15px}
 #qr{display:block;margin:8px auto;background:#fff;border-radius:8px;max-width:100%;image-rendering:pixelated}
 #shareUrl{word-break:break-all;text-align:center;font-size:14px;user-select:text;-webkit-user-select:text}
 
@@ -134,15 +160,13 @@ nav.tabs button{min-height:58px;font-size:17px}
 body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 @keyframes ocsblink{50%{opacity:.6}}
 #viewCanvas{display:block;width:100%;height:42vh;min-height:260px;border-radius:14px;border:2px solid var(--line);background:var(--panel);touch-action:none}
-.vtimer{display:flex;justify-content:space-between;align-items:baseline;margin:4px 2px}
+.vtimer{display:flex;justify-content:space-between;align-items:center;margin:4px 2px;gap:6px}
 .vtimer .t{font-size:min(14vw,64px);line-height:1}
 .vtimer .s{font-size:14px;color:var(--muted);letter-spacing:.12em;text-align:right}
 #vStatus{text-align:center;font-size:18px;margin:6px 0;min-height:24px}
 #tackBanner{position:fixed;left:8px;right:8px;top:calc(52px + env(safe-area-inset-top));z-index:25;background:#d00000;color:#fff;
   border:3px solid #fff;border-radius:14px;text-align:center;font-size:30px;padding:10px;animation:ocsblink 1s steps(1) infinite}
 #traceCanvas{display:block;width:100%;height:140px;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
-.legrow{display:flex;gap:6px;align-items:center;margin-bottom:6px}
-.legrow .pill{min-height:40px}
 table.tdt{width:100%;border-collapse:collapse;font-size:14px}
 table.tdt th{color:var(--muted);font-size:11px;letter-spacing:.08em;padding:2px}
 table.tdt td{padding:2px}
@@ -164,9 +188,14 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 /* ---- short screens (phone on its side): tighter controls ---- */
 @media (max-height: 500px){
   header.bar{padding:3px 8px}
-  .pill{min-height:30px;font-size:13px}
+  .pill{min-height:40px;font-size:13px}
+  .pill.sq{flex-basis:40px;width:40px}
   button{min-height:44px;font-size:16px}
-  .ctl button{min-height:50px;font-size:22px}
+  .ctl button{min-height:44px;font-size:22px}
+  .linesum{min-height:36px;font-size:14px;margin:2px 0}
+  #setupStrip{padding:4px;margin:2px 0}
+  .timer{font-size:min(30vw,170px,21vh)}
+  .timer-sub{display:none}
   .presets button{font-size:18px}
   .ping{min-height:56px;font-size:18px}
   nav.tabs{padding-top:4px}
@@ -178,65 +207,34 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   #viewCanvas{height:calc(100vh - 160px);min-height:160px}
   #tackBanner{top:44px;font-size:22px;padding:6px}
 }
+@media (max-width: 360px){
+  .pill{font-size:12px;padding:4px 6px}
+  header.bar{gap:4px}
+  nav.tabs{gap:4px;padding-left:4px;padding-right:4px}
+  nav.tabs button{font-size:14px;padding:4px 2px}
+  .legsw button{font-size:13px;padding:4px 6px}
+}
 #flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:30;transition:opacity .4s}
 </style>
 </head>
 <body>
 <header class="bar">
-  <span class="pill" id="gpsPill"><span class="dot" id="gpsDot"></span><span id="gpsTxt">GPS…</span></span>
-  <button class="pill" id="roleBtn" title="Tap to switch between BOW and HELM">HELM</button>
+  <span class="pill" id="gpsPill" title="GPS accuracy"><span class="dot" id="gpsDot"></span><span id="gpsTxt">GPS…</span></span>
+  <button class="pill" id="roleBtn" title="Where the phone is: tap to switch HELM / TRIM / BOW">HELM</button>
   <button class="pill" id="headBtn" title="Heading source: tap to switch AUTO / COMPASS / GPS TRACK">AUTO</button>
   <span class="spacer"></span>
-  <span class="pill" id="wakePill" hidden>☀ AWAKE</span>
-  <span class="pill" id="lockPill" hidden>🔒</span>
+  <button class="pill sq" id="sunBtn" title="Sunlight high-contrast mode" aria-label="Sunlight mode">☀︎</button>
+  <span class="pill sq" id="lockPill" hidden title="Line locked">🔒</span>
 </header>
 
 <main>
-<!-- ============ SCREEN 1: START LINE ============ -->
+<!-- ============ SCREEN 1: START ============ -->
 <section class="screen active" id="scr-line">
  <div class="col-a">
-  <div class="timer" id="timer">5:00</div>
-  <div class="timer-sub" id="timerSub">READY</div>
-
-  <div class="row presets">
-    <button data-preset="600">10</button>
-    <button data-preset="300">5</button>
-    <button data-preset="240">4</button>
-    <button data-preset="180">3</button>
-    <button data-preset="60">1</button>
-  </div>
-  <div class="row ctl">
-    <button id="startBtn">START</button>
-    <button id="resetBtn" data-lockable>RESET</button>
-  </div>
-  <div class="row ctl4">
-    <button id="minusBtn">−1m</button>
-    <button id="syncBtn">SYNC</button>
-    <button id="plusBtn">+1m</button>
-    <button id="rollBtn" title="Rolling start: auto-restart at the preset when the timer reaches 0:00">ROLL</button>
-  </div>
-
-  </div>
- <div class="col-b">
-  <div class="tiles">
-    <div class="tile wide" id="distTile">
-      <span class="cap" id="distCap">Distance to line</span>
-      <div class="num" id="dist">--</div>
-      <div class="sub" id="distSub">ping both ends</div>
-    </div>
-    <div class="tile">
-      <span class="cap">Time to burn</span>
-      <div class="num" id="burn">--</div>
-      <div class="sub" id="burnSub"></div>
-    </div>
-    <div class="tile" id="sogTile" title="Tap to change units">
-      <span class="cap">SOG</span>
-      <div class="num" id="sog">--</div>
-      <div class="sub" id="sogUnit">kn</div>
-    </div>
-  </div>
-
-  <div class="line-box">
+  <div id="setupStrip" hidden></div>
+  <button id="lineSum" class="linesum" hidden></button>
+  <div class="line-box" id="lineBox">
+    <h2 class="boxh">Start line<button class="q" aria-label="Help">?</button></h2>
     <div class="ends">
       <div class="end">
         <button class="ping pin" id="pingPin" data-lockable>PING PIN<small>PORT END</small></button>
@@ -257,6 +255,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
         </div>
       </div>
     </div>
+    <button id="loadClubBtn" class="wide-btn" data-lockable>LOAD CLUB LINE ▾</button>
     <div id="lineInfo">Line: --</div>
     <div class="hint" id="tideLine" style="text-align:center;font-size:15px;font-weight:700"></div>
     <div class="lockrow">
@@ -267,21 +266,62 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
       <input type="range" id="unlock" min="0" max="100" value="0" aria-label="Slide to unlock">
       <span>SLIDE TO UNLOCK ▶</span>
     </div>
-    <p class="hint">Nudge: + moves that end outward along the line (longer line), − moves it inward. Use it if you pinged a few metres off the mark or committee boat.</p>
+    <p class="hint help">Ping each end as you pass it, or load a saved club line. Nudge: + moves that end outward along the line (longer line), − moves it inward, for when you pinged a few metres off the mark or committee boat. ⇄ swaps the ends if the course side is wrong. Once both ends are set the line locks against spray; slide to unlock.</p>
+  </div>
+
+  <div class="timer" id="timer">5:00</div>
+  <div class="timer-sub" id="timerSub">READY</div>
+  <div class="row presets">
+    <button data-preset="600">10</button>
+    <button data-preset="300">5</button>
+    <button data-preset="240">4</button>
+    <button data-preset="180">3</button>
+    <button data-preset="60">1</button>
+  </div>
+  <div class="row ctl">
+    <button id="startBtn">START</button>
+    <button id="resetBtn" data-lockable>RESET</button>
+  </div>
+  <div class="row ctl4">
+    <button id="minusBtn">−1m</button>
+    <button id="syncBtn">SYNC</button>
+    <button id="plusBtn">+1m</button>
+    <button id="rollBtn" title="Rolling start: auto-restart at the preset when the timer reaches 0:00">ROLL</button>
+  </div>
+ </div>
+ <div class="col-b">
+  <div class="tiles">
+    <div class="tile wide" id="distTile">
+      <span class="cap" id="distCap">Distance to line</span>
+      <div class="num" id="dist">--</div>
+      <div class="sub" id="distSub">ping both ends</div>
+    </div>
+    <div class="tile">
+      <span class="cap">Time to burn</span>
+      <div class="num" id="burn">--</div>
+      <div class="sub" id="burnSub"></div>
+    </div>
+    <div class="tile" id="sogTile" title="Tap to change units">
+      <span class="cap">SOG</span>
+      <div class="num" id="sog">--</div>
+      <div class="sub" id="sogUnit">kn</div>
+    </div>
   </div>
  </div>
 </section>
 
-<!-- ============ SCREEN 1b: LINE VIEW ============ -->
+<!-- ============ SCREEN 2: RACE ============ -->
 <section class="screen" id="scr-view">
  <div class="col-a">
-  <div class="vtimer"><span class="t" id="vTimer">5:00</span><span class="s" id="vTimerSub">READY</span></div>
+  <div class="vtimer"><span class="t" id="vTimer">5:00</span>
+    <span class="legsw"><button id="legUp">UPWIND</button><button id="legDown">DOWNWIND</button></span></div>
+  <div class="s" id="vTimerSub" hidden>READY</div>
   <canvas id="viewCanvas"></canvas>
  </div>
  <div class="col-b">
   <div id="vStatus">ping both ends</div>
   <div class="tiles">
-    <div class="tile wide">
+    <div class="tile wide" id="vTile1">
       <span class="cap" id="vCap1">Time to line on this heading</span>
       <div class="num" id="vTime">--</div>
       <div class="sub" id="vTimeSub"></div>
@@ -297,52 +337,10 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
       <div class="sub" id="vDistSub"></div>
     </div>
   </div>
- </div>
-</section>
+  <button id="nextMarkBtn" class="wide-btn" hidden>NEXT MARK ▸</button>
 
-<!-- ============ SCREEN 2: WIND & TACTICS ============ -->
-<section class="screen" id="scr-wind">
-  <div class="card">
-    <h2>Wind direction</h2>
-    <div class="big-read" id="windRead">--°</div>
-    <input type="range" class="wind" id="windSlider" min="0" max="359" step="1" value="0" aria-label="Wind direction">
-    <div class="grid3">
-      <button id="windMinus">−5°</button>
-      <button id="pingWind">PING WIND</button>
-      <button id="windPlus">+5°</button>
-    </div>
-    <p class="hint">Point the bow head-to-wind with the top of the phone facing the bow, then tap PING WIND (uses the phone compass, or GPS course if no compass).</p>
-  </div>
-
-  <div class="card">
-    <h2>Line bias</h2>
-    <div class="big-read" id="biasRead">--</div>
-    <div class="mid-read" id="biasSub"></div>
-    <p class="hint" id="biasHint"></p>
-  </div>
-
-  <div class="card">
-    <h2>Tide</h2>
-    <div class="big-read"><span id="tideArrow" style="display:inline-block;transition:transform .2s">↑</span> <span id="tideRead">OFF</span></div>
-    <div class="mid-read" id="tideSub" style="font-size:16px"></div>
-    <div class="grid3" style="margin-top:6px">
-      <button data-tide="set" data-d="-10">−10°</button><button id="tideNone">NONE</button><button data-tide="set" data-d="10">+10°</button>
-      <button data-tide="rate" data-d="-0.1">−0.1kn</button><button id="tideMode">MANUAL</button><button data-tide="rate" data-d="0.1">+0.1kn</button>
-    </div>
-    <p class="hint">Direction is where the tide flows <b>to</b> (°True). Adjust as you go: changes apply straight away to shift tracking, laylines and the start-line drift. In TABLE mode the buttons nudge the table value for local effects.</p>
-    <details>
-      <summary class="cap" style="padding:6px 0">Tide table (tidal diamond)</summary>
-      <div class="field"><span>High water (today)</span><input type="time" id="tdHw"></div>
-      <div class="field"><span>Range</span><select id="tdRange"><option value="spring">Springs</option><option value="mid">Mid</option><option value="neap">Neaps</option></select></div>
-      <table class="tdt" id="tdTable"></table>
-      <p class="hint">Copy the tidal diamond for your venue from the chart or tide atlas: direction (°T) and rate at springs and neaps for each hour. Saved on this phone. Tap MANUAL to switch to TABLE.</p>
-    </details>
-  </div>
-
-  <div class="card">
-    <h2>Shifts (lift / header)</h2>
-    <div class="legrow"><span class="pill" id="legPill">PRE-START</span><span class="spacer"></span>
-      <button class="pill" id="legUp">UPWIND</button><button class="pill" id="legDown">DOWNWIND</button></div>
+  <div class="card" id="shiftCard">
+    <h2>Shifts (lift / header)<button class="q" aria-label="Help">?</button></h2>
     <div class="big-read" id="shiftRead">--</div>
     <div class="mid-read" id="shiftSub">set tack references</div>
     <canvas id="traceCanvas"></canvas>
@@ -353,11 +351,34 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     </div>
     <button id="windFromTacks" style="width:100%;margin-top:6px">SET WIND FROM TACKS</button>
     <button id="raceReset" style="width:100%;margin-top:6px">RESET RACE TRACKING</button>
-    <p class="hint">Before the start, sail close-hauled on each tack and tap its button: this sets the line bias and seeds the wind. From the gun the app learns the wind by itself from steady close-hauled sailing on upwind legs only (nothing is logged pre-start or downwind). Lift is green (+), header red (−). A header bigger than the threshold in SETUP, held for 15 s, calls “Header. Tack.” Legs switch automatically after rounding a mark; use UPWIND / DOWNWIND if it gets it wrong.</p>
+    <p class="hint help">Before the start, sail close-hauled on each tack and tap its button: this sets the line bias and seeds the wind. To track shifts without a start (practice), set the wind and tap UPWIND at the top. From the gun the app learns the wind by itself from steady close-hauled sailing on upwind legs only. Lift is green (+), header red (−). A header bigger than the threshold in SETUP, held for 15 s, calls “Header. Tack.” Legs switch automatically after rounding a mark; use UPWIND / DOWNWIND if it gets it wrong.</p>
+  </div>
+ </div>
+</section>
+
+<!-- ============ SCREEN 3: COURSE ============ -->
+<section class="screen" id="scr-wind">
+  <div class="card">
+    <h2>Wind direction<button class="q" aria-label="Help">?</button></h2>
+    <div class="big-read" id="windRead">--°</div>
+    <input type="range" class="wind" id="windSlider" min="0" max="359" step="1" value="0" aria-label="Wind direction">
+    <div class="grid3">
+      <button id="windMinus">−5°</button>
+      <button id="pingWind">PING WIND</button>
+      <button id="windPlus">+5°</button>
+    </div>
+    <p class="hint help">Point the bow head-to-wind and tap PING WIND (uses the phone compass, or GPS course if no compass). Or set it from your tack headings on the RACE tab.</p>
   </div>
 
   <div class="card">
-    <h2>Windward mark</h2>
+    <h2>Line bias</h2>
+    <div class="big-read" id="biasRead">--</div>
+    <div class="mid-read" id="biasSub"></div>
+    <p class="hint" id="biasHint"></p>
+  </div>
+
+  <div class="card">
+    <h2>Mark 1<button class="q" aria-label="Help">?</button></h2>
     <div class="grid3">
       <div><span class="cap">Bearing</span><div class="mid-read" id="mkBrg">--</div></div>
       <div><span class="cap">Distance</span><div class="mid-read" id="mkDist">--</div></div>
@@ -365,32 +386,33 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     </div>
     <div class="mid-read" id="mkName" style="font-size:15px;color:var(--muted)">no mark</div>
     <div class="mid-read" id="mkLay" style="font-size:17px"></div>
-    <button id="pingMark" style="width:100%;margin-top:6px">PING MARK</button>
-    <span class="cap" style="margin-top:12px">Mark 1 from committee boat</span>
+    <span class="cap" style="margin-top:10px">From committee boat</span>
     <div class="grid3" style="margin-top:4px">
       <input type="text" id="cbBrg" placeholder="Brg °M" inputmode="decimal">
       <input type="text" id="cbDist" placeholder="Dist" inputmode="decimal">
-      <select id="cbUnit"><option value="nm">nm</option><option value="m">m</option></select>
+      <select id="cbUnit"><option value="nm">nm (nautical)</option><option value="m">m</option><option value="km">km</option><option value="mi">mi (land)</option></select>
     </div>
     <button id="cbSet" style="width:100%;margin-top:6px">SET MARK 1 FROM COMMITTEE BOAT</button>
-    <p class="hint">Copy the bearing (magnetic) and distance from the committee boat board. Uses your BOAT end ping and the magnetic variation in SETUP. Dashed laylines from the mark follow the learned wind and tacking angle.</p>
-    <details style="margin-top:8px">
-      <summary class="cap" style="padding:6px 0">Saved club marks</summary>
-      <ul class="marks" id="markList"></ul>
-      <input type="text" id="mkInName" placeholder="Mark name">
-      <div class="grid2" style="margin-top:6px">
-        <input type="text" id="mkInLat" placeholder="Lat e.g. 50.7712" inputmode="decimal">
-        <input type="text" id="mkInLon" placeholder="Lon e.g. -1.2960" inputmode="decimal">
-      </div>
-      <button id="mkSave" style="width:100%;margin-top:6px">SAVE &amp; USE MARK</button>
-    </details>
+    <button id="pingMark" style="width:100%;margin-top:6px">PING MARK HERE</button>
+    <p class="hint help">Copy the bearing (magnetic) and distance from the committee boat board. Uses your BOAT end and the magnetic variation in SETUP. Dashed laylines from the mark follow the learned wind and tacking angle. Saved club marks are in SETUP.</p>
+  </div>
+
+  <div class="card">
+    <h2>Tide<button class="q" aria-label="Help">?</button></h2>
+    <div class="big-read"><span id="tideArrow" style="display:inline-block;transition:transform .2s">↑</span> <span id="tideRead">OFF</span></div>
+    <div class="mid-read" id="tideSub" style="font-size:16px"></div>
+    <div class="grid3" style="margin-top:6px">
+      <button data-tide="set" data-d="-10">−10°</button><button id="tideNone">NONE</button><button data-tide="set" data-d="10">+10°</button>
+      <button data-tide="rate" data-d="-0.1">−0.1kn</button><button id="tideMode">MANUAL</button><button data-tide="rate" data-d="0.1">+0.1kn</button>
+    </div>
+    <p class="hint help">Direction is where the tide flows <b>to</b> (°True). Adjust as you go: changes apply straight away to shift tracking, laylines and the start-line drift. TABLE uses the tidal diamond you entered in SETUP; the buttons then nudge it for local effects.</p>
   </div>
 </section>
 
-<!-- ============ SCREEN 3: SETUP ============ -->
+<!-- ============ SCREEN 4: SETUP ============ -->
 <section class="screen" id="scr-setup">
   <div class="card">
-    <h2>Boat</h2>
+    <h2>Boat<button class="q" aria-label="Help">?</button></h2>
     <div class="field"><span>Boat length (m)</span><input type="number" id="optLen" min="1" max="40" step="0.1" inputmode="decimal"></div>
     <div class="field"><span>Helm position: distance to bow (m)</span><input type="number" id="optOffHelm" min="0" max="30" step="0.1" inputmode="decimal"></div>
     <div class="field"><span>Trimmer position: distance to bow (m)</span><input type="number" id="optOffTrim" min="0" max="30" step="0.1" inputmode="decimal"></div>
@@ -411,13 +433,64 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <div class="field"><span>Header tack call (°)</span><input type="number" id="optHdr" min="2" max="20" step="1" inputmode="numeric"></div>
     <div class="field"><span>Speed units</span>
       <select id="optUnits"><option value="kn">knots</option><option value="ms">m/s</option><option value="kmh">km/h</option></select></div>
-    <p class="hint">Tap the role button at the top (HELM / TRIM / BOW) to say where the phone is. That position’s distance is added ahead of the phone along your course, so distance to the line is always measured from the bow.</p>
+    <p class="hint help">Tap the role button at the top (HELM / TRIM / BOW) to say where the phone is. That position’s distance is added ahead of the phone along your course, so distance to the line is always measured from the bow.</p>
+  </div>
+
+  <div class="card" id="clubCard">
+    <h2>Club start lines<button class="q" aria-label="Help">?</button></h2>
+    <ul class="marks" id="clubList"></ul>
+    <div id="clEdit">
+      <div class="grid2 seg"><button id="clFixed">FIXED</button><button id="clTransit">TRANSIT</button></div>
+      <input type="text" id="clName" placeholder="Line name" style="margin-top:6px">
+      <div class="clpt">
+        <span class="cap" id="clALabel">End A</span>
+        <div class="grid2"><input type="text" id="clALat" placeholder="Lat 50 48.120N"><input type="text" id="clALon" placeholder="Lon 1 17.450W"></div>
+        <button id="clAPing" class="wide-btn">PING END A HERE</button>
+      </div>
+      <div class="clpt">
+        <span class="cap" id="clBLabel">End B</span>
+        <div class="grid2"><input type="text" id="clBLat" placeholder="Lat"><input type="text" id="clBLon" placeholder="Lon"></div>
+        <button id="clBPing" class="wide-btn">PING END B HERE</button>
+      </div>
+      <div id="clTransitOpts" hidden>
+        <div class="field"><span>Line starts beyond front mark (m)</span><input type="number" id="clOffset" min="0" max="2000" step="10" inputmode="numeric"></div>
+        <div class="field"><span>Line length (m)</span><input type="number" id="clLen" min="50" max="2000" step="10" inputmode="numeric"></div>
+        <input type="range" id="clLenSlider" min="50" max="2000" step="10" class="wind" aria-label="Line length">
+      </div>
+      <canvas id="clCanvas"></canvas>
+      <div class="mid-read" id="clSide" style="font-size:16px"></div>
+      <div class="hint" id="clWarn" style="text-align:center"></div>
+      <div class="grid2" style="margin-top:6px"><button id="clSwap">⇄ SWAP SIDE</button><button id="clSave">SAVE</button></div>
+      <div class="grid2" style="margin-top:6px"><button id="clFromLine">SAVE TODAY’S LINE</button><button id="clNew">CLEAR FORM</button></div>
+      <button id="clShare" class="wide-btn" style="margin-top:6px">SHARE CLUB LINES WITH CREW</button>
+    </div>
+    <p class="hint help">FIXED: a line between two points, such as a clubhouse flagpole and an outer distance mark. TRANSIT: a line through two transit marks (rear, then front), continuing beyond the front mark for the length you set (50–2000 m). Set each point by pinging while you stand on or beside it, or type its position (decimal degrees, or degrees and minutes like 50 48.120N). SAVE TODAY’S LINE keeps the line you pinged on the water. The arrow shows the course side; SWAP SIDE flips it. On a transit line, being beyond either end shows OUTSIDE END, not OCS. Long transit lines magnify small position errors, so ping carefully.</p>
+  </div>
+
+  <div class="card">
+    <h2>Saved club marks</h2>
+    <ul class="marks" id="markList"></ul>
+    <input type="text" id="mkInName" placeholder="Mark name">
+    <div class="grid2" style="margin-top:6px">
+      <input type="text" id="mkInLat" placeholder="Lat 50 46.27N">
+      <input type="text" id="mkInLon" placeholder="Lon 1 17.76W">
+    </div>
+    <button id="mkSave" style="width:100%;margin-top:6px">SAVE &amp; USE MARK</button>
+  </div>
+
+  <div class="card">
+    <h2>Tide table (tidal diamond)<button class="q" aria-label="Help">?</button></h2>
+    <div class="field"><span>High water (today)</span><input type="time" id="tdHw"></div>
+    <div class="field"><span>Range</span><select id="tdRange"><option value="spring">Springs</option><option value="mid">Mid</option><option value="neap">Neaps</option></select></div>
+    <table class="tdt" id="tdTable"></table>
+    <p class="hint help">Copy the tidal diamond for your venue from the chart or tide atlas: direction (°T) and rate at springs and neaps for each hour. Saved on this phone. Tap MANUAL on the COURSE tab’s tide card to switch to TABLE.</p>
   </div>
 
   <div class="card">
     <h2>On the water</h2>
     <label class="sw">Keep screen awake<input type="checkbox" id="optWake"></label>
-    <label class="sw">Sunlight high-contrast<input type="checkbox" id="optContrast"></label>
+    <label class="sw">Sunlight high-contrast (also ☀︎ at the top)<input type="checkbox" id="optContrast"></label>
+    <label class="sw">Switch to RACE at the gun<input type="checkbox" id="optAutoRace"></label>
     <label class="sw">Voice callouts<input type="checkbox" id="optVoice"></label>
     <label class="sw">Vibration<input type="checkbox" id="optVibe"></label>
     <label class="sw">Auto-lock line once both ends are pinged<input type="checkbox" id="optAutoLock"></label>
@@ -441,10 +514,19 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 </section>
 </main>
 
+<div id="sheet" hidden>
+  <div class="sheet-in">
+    <h2>Club start lines <span class="hint">nearest first</span></h2>
+    <ul class="marks" id="sheetList"></ul>
+    <button id="sheetClose" class="wide-btn">CLOSE</button>
+  </div>
+</div>
+<div id="importBar" hidden><span id="importTxt"></span><button id="importYes">IMPORT</button><button id="importNo">✕</button></div>
+
 <nav class="tabs">
   <button data-tab="line" class="on">START</button>
-  <button data-tab="view">VIEW</button>
-  <button data-tab="wind">WIND</button>
+  <button data-tab="view">RACE</button>
+  <button data-tab="wind">COURSE</button>
   <button data-tab="setup">SETUP</button>
 </nav>
 <div id="toast"></div>
@@ -454,7 +536,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -462,7 +544,7 @@ const $$ = sel => Array.from(document.querySelectorAll(sel));
 function load(k, d){ try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || '{}')); } catch(e){ return Object.assign({}, d); } }
 function save(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 const K = {s:'sl.settings', l:'sl.line', w:'sl.wind', t:'sl.timer'};
-const S = load(K.s, {boatLen:7, offHelm:6, offTrim:4, offBow:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true, variation:0, headerThresh:5, mount:'top', head:'AUTO'});
+const S = load(K.s, {boatLen:7, offHelm:6, offTrim:4, offBow:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true, variation:0, headerThresh:5, mount:'top', head:'AUTO', autoRace:true, cbUnit:'nm'});
 const L = load(K.l, {boat:null, pin:null, nudgeBoat:0, nudgePin:0, locked:false});
 const W = load(K.w, {dir:null, portBase:null, stbdBase:null, mark:null, marks:[]});
 const T = load(K.t, {preset:300, running:false, endAt:0, remaining:300000, rolling:false});
@@ -486,6 +568,22 @@ const norm360 = a => ((a % 360) + 360) % 360;
 const norm180 = a => { a = norm360(a); return a > 180 ? a - 360 : a; };
 const toXY = (p, ref) => ({x:(p.lon-ref.lon)*D2R*R*Math.cos(ref.lat*D2R), y:(p.lat-ref.lat)*D2R*R});
 const brgOf = (dx, dy) => norm360(Math.atan2(dx, dy)/D2R);
+const fromXY = (p, ref) => ({lat:ref.lat + p.y/R/D2R, lon:ref.lon + p.x/(R*Math.cos(ref.lat*D2R))/D2R});
+/* "50.8012", "-1.29", "50 48.120N", "50°48.120'N", "1 17.45 W", "50 48 07N" -> decimal degrees, or NaN */
+function parseCoord(str, isLat){
+  if (str == null) return NaN;
+  const t = String(str).trim().toUpperCase().replace(/,/g, '.');
+  if (!t) return NaN;
+  const nums = t.match(/\d+(?:\.\d+)?/g); if (!nums) return NaN;
+  let v = +nums[0] + (nums[1] ? +nums[1]/60 : 0) + (nums[2] ? +nums[2]/3600 : 0);
+  if (/[SW]/.test(t) || /^-/.test(t)) v = -v;
+  if (isLat ? /[EW]/.test(t) : /[NS]/.test(t)) return NaN;
+  return Math.abs(v) <= (isLat ? 90 : 180) ? v : NaN;
+}
+function fmtCoord(v, isLat){
+  const h = isLat ? (v >= 0 ? 'N' : 'S') : (v >= 0 ? 'E' : 'W'), a = Math.abs(v), d = Math.floor(a), m = (a - d)*60;
+  return d + ' ' + m.toFixed(3).padStart(6, '0') + h;
+}
 const pad = n => String(n).padStart(2,'0');
 const deg = a => pad3(Math.round(norm360(a)) % 360) + '°';
 function pad3(n){ return String(n).padStart(3,'0'); }
@@ -536,7 +634,7 @@ async function wakeOn(){
 }
 function wakeOff(){ if (wakeLock) { wakeLock.release().catch(()=>{}); wakeLock = null; } updWake(); }
 function updWake(){
-  $('wakePill').hidden = !wakeLock;
+  $('gpsPill').classList.toggle('awake', !!wakeLock); $('gpsPill').title = 'GPS accuracy' + (wakeLock ? ' · screen kept awake' : '');
   $('wakeHint').textContent = !('wakeLock' in navigator)
     ? 'Screen wake lock is not supported in this browser: set your phone’s screen timeout to the maximum.'
     : (wakeLock ? 'Screen is being kept awake.' : (S.wake ? 'Wake lock will start on your next tap.' : 'Wake lock off.'));
@@ -698,6 +796,8 @@ function compute(){
   }
   out.d = (bx - g.P.x)*g.n.x + (by - g.P.y)*g.n.y;         // >0 = over the line (course side)
   out.along = (bx - g.P.x)*g.u.x + (by - g.P.y)*g.u.y;     // 0 at pin, len at boat
+  // transit club line: beyond either end is OUTSIDE END, not OCS
+  out.outside = !!(L.club && L.club.type === 'transit') && (out.along < -3 || out.along > g.len + 3);
   const v = (Date.now() - velT) < 6000 ? vel : {x:0, y:0};
   out.closing = v.x*g.n.x + v.y*g.n.y;                      // m/s towards the line from behind
   out.ttl = (out.d < 0 && out.closing > 0.15) ? -out.d/out.closing : null;
@@ -751,7 +851,8 @@ function callout(s){
 function gun(c){
   flash();
   if (RC.leg === 'PRE') startRace();
-  if (c.d != null && c.d > 0) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
+  if (S.autoRace && activeTab === 'line') setTimeout(() => setTab('view'), 1200);
+  if (c.d != null && c.d > 0 && !c.outside) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
   else { say('Go!'); buzz(800); }
 }
 
@@ -926,7 +1027,7 @@ function tick(){
 
   const pre = T.running && rem > 0;
   if (c.d != null && T.running) {
-    if (pre && c.d > 0 && !ocs) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
+    if (pre && c.d > 0 && !ocs && !c.outside) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
     else if (c.d < -1 && ocs) ocs = false;
   } else if (!T.running) ocs = false;
 
@@ -945,7 +1046,7 @@ function tick(){
 function renderNow(){ render(compute(), remMs()); }
 
 /* ---------------- rendering ---------------- */
-let activeTab = 'line';
+let activeTab = 'line', lineEdit = false;
 function render(c, rem){
   document.body.classList.toggle('ocs', ocs);
   document.body.classList.toggle('locked', !!L.locked);
@@ -958,10 +1059,11 @@ function render(c, rem){
   // GPS pill
   const dot = $('gpsDot');
   if (fixFresh()) {
-    setText($('gpsTxt'), '±' + Math.round(fix.acc) + 'm');
+    setText($('gpsTxt'), Math.round(fix.acc) + 'm');
     setCls(dot, 'dot ' + (fix.acc <= 10 ? 'ok' : fix.acc <= 25 ? 'meh' : ''));
   } else { setText($('gpsTxt'), gpsErr || 'GPS…'); setCls(dot, 'dot'); }
-  setText($('roleBtn'), S.role + ' +' + roleOffset().toFixed(1) + 'm');
+  setText($('roleBtn'), S.role + ' ' + (+roleOffset().toFixed(1)) + 'm');
+  $('sunBtn').classList.toggle('on', !!S.contrast);
   heading(); setText($('headBtn'), headLabel());
   setCls($('headBtn'), 'pill' + (S.head === 'COMPASS' && headSrc !== 'compass' ? ' warnpill' : ''));
 
@@ -980,7 +1082,11 @@ function render(c, rem){
   else if (c.d == null) { setText(dEl, '--'); setText(dSub, 'waiting for GPS'); setCls(dEl, 'num'); }
   else {
     const beyond = c.along < 0 ? ' · ◀ outside pin' : c.along > c.g.len ? ' · outside boat ▶' : '';
-    if (c.d > 0) {
+    if (c.d > 0 && c.outside) {
+      setText(dCap, 'OUTSIDE END');
+      setText(dEl, '+' + fmtM(c.d) + 'm');
+      setCls(dEl, 'num warn');
+    } else if (c.d > 0) {
       setText(dCap, up && !ocs ? 'Past the line' : 'OVER THE LINE');
       setText(dEl, '+' + fmtM(c.d) + 'm');
       setCls(dEl, 'num ' + (up && !ocs ? 'good' : 'bad'));
@@ -1015,10 +1121,23 @@ function render(c, rem){
   const nf = v => v === 0 ? '±0m' : (v > 0 ? '+' : '−') + Math.abs(v) + 'm';
   setText($('nudgePin'), nf(L.nudgePin)); setText($('nudgeBoat'), nf(L.nudgeBoat));
   setText($('tideLine'), tideDriftText(c.g));
-  setText($('lineInfo'), c.g ? 'Line ' + Math.round(c.g.len) + 'm · ' + (c.g.len/S.boatLen).toFixed(1) + ' BL · ' + deg(c.g.brg) : 'Line: --');
+  setText($('lineInfo'), c.g ? (L.club ? L.club.name + ' · ' : '') + 'Line ' + Math.round(c.g.len) + 'm · ' + (c.g.len/S.boatLen).toFixed(1) + ' BL · ' + deg(c.g.brg) : 'Line: --');
+  // START layout: line controls first until the line is set and locked, then a one-line summary
+  const lineSet = !!(L.pin && L.boat), showBox = !lineSet || !L.locked || lineEdit;
+  $('lineBox').hidden = !showBox;
+  const ls = $('lineSum'); ls.hidden = !lineSet;
+  if (lineSet) setText(ls, (L.club ? L.club.name + ' · ' : 'Line ') + (c.g ? Math.round(c.g.len) + ' m · ' + deg(c.g.brg) : '') + (L.locked ? ' · 🔒' : ' · unlocked') + (L.locked ? (lineEdit ? '  ▴' : '  ▾ edit') : ''));
+  const strip = $('setupStrip'), needStrip = !T.running && (!lineSet || W.dir == null || !W.mark);
+  strip.hidden = !needStrip;
+  if (needStrip) {
+    const it = (ok, t) => '<span class="' + (ok ? 'ok' : 'no') + '">' + t + ' ' + (ok ? '✓' : '✕') + '</span>';
+    const html = it(lineSet, 'Line') + ' · ' + it(W.dir != null, 'Wind') + ' · ' + it(!!W.mark, 'Mark 1');
+    if (strip.innerHTML !== html) strip.innerHTML = html;
+  }
 
   if (activeTab === 'wind') renderWind(c);
-  if (activeTab === 'view') renderView(c, rem, up);
+  if (activeTab === 'view') { renderView(c, rem, up); renderShifts(); }
+  if (activeTab === 'setup') { renderMarks(); renderClubList(); }
 }
 
 /* ---------------- line view (plan view, line across the screen, course side up) ---------------- */
@@ -1068,17 +1187,27 @@ function renderView(c, rem, up){
   ctx.beginPath(); ctx.moveTo(12, h - 12); ctx.lineTo(12 + step*k, h - 12); ctx.stroke();
   ctx.textAlign = 'left'; ctx.fillText(step + ' m', 12, h - 24); ctx.textAlign = 'center';
 
-  // start line: red until the gun, green after
-  const P = S2(g.P), B = S2(g.B);
-  ctx.strokeStyle = up ? col.good : col.bad; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  // start line: red until the gun, green after. Once racing it fades to a thin line with no labels.
+  const P = S2(g.P), B = S2(g.B), racing = RC.leg !== 'PRE', transit = L.club && L.club.type === 'transit';
+  ctx.globalAlpha = racing ? 0.4 : 1;
+  ctx.strokeStyle = racing ? col.muted : up ? col.good : col.bad; ctx.lineWidth = racing ? 2 : 6; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.lineTo(B.x, B.y); ctx.stroke();
-  // pin buoy and committee boat
-  ctx.fillStyle = '#ff8c1a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(P.x, P.y, 10, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#e8e8e8';
-  ctx.beginPath(); ctx.moveTo(B.x - 8, B.y - 16); ctx.lineTo(B.x + 8, B.y - 16); ctx.lineTo(B.x + 8, B.y + 10); ctx.lineTo(B.x, B.y + 18); ctx.lineTo(B.x - 8, B.y + 10); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = col.fg; ctx.font = '800 13px system-ui,sans-serif';
-  ctx.fillText('PIN', P.x, P.y + 24); ctx.fillText('BOAT', B.x, B.y + 30);
+  if (transit) {   // end ticks instead of marks
+    ctx.lineWidth = racing ? 2 : 3;
+    for (const E of [P, B]) { ctx.beginPath(); ctx.moveTo(E.x, E.y - 12); ctx.lineTo(E.x, E.y + 12); ctx.stroke(); }
+  } else {
+    // pin buoy and committee boat
+    const r = racing ? 0.6 : 1;
+    ctx.fillStyle = '#ff8c1a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(P.x, P.y, 10*r, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e8e8e8';
+    ctx.beginPath(); ctx.moveTo(B.x - 8*r, B.y - 16*r); ctx.lineTo(B.x + 8*r, B.y - 16*r); ctx.lineTo(B.x + 8*r, B.y + 10*r); ctx.lineTo(B.x, B.y + 18*r); ctx.lineTo(B.x - 8*r, B.y + 10*r); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  if (!racing) {
+    ctx.fillStyle = col.fg; ctx.font = '800 13px system-ui,sans-serif';
+    ctx.fillText(transit ? 'END' : 'PIN', P.x, P.y + 24); ctx.fillText(transit ? 'END' : 'BOAT', B.x, B.y + 30);
+  }
 
   // tide arrow (bottom right)
   const tn = tideNow();
@@ -1109,7 +1238,7 @@ function renderView(c, rem, up){
 
   // mark 1 and dashed laylines (green = starboard layline, red = port layline)
   if (mk) {
-    const M = S2(mk), LD = layDirs();
+    const M = S2(mk), LD = RC.leg === 'DOWN' ? null : layDirs();
     if (LD) {
       const len = Math.max(400, (c.bow ? Math.hypot(c.bow.x - mk.x, c.bow.y - mk.y) : 0)*1.6);
       for (const [ev, colr] of [[LD.es, '#2ee86a'], [LD.ep, '#ff5a52']]) {
@@ -1120,7 +1249,7 @@ function renderView(c, rem, up){
     }
     ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(M.x, M.y, 9, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = col.fg; ctx.font = '800 12px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.fillText('MARK 1', M.x + 14, M.y + 1); ctx.textAlign = 'center';
+    ctx.fillStyle = col.fg; ctx.font = '800 12px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.fillText(RC.leg === 'DOWN' ? 'MARK' : 'MARK 1', M.x + 14, M.y + 1); ctx.textAlign = 'center';
   }
 
   if (!c.bow) return clear('waiting for GPS');
@@ -1145,8 +1274,8 @@ function renderView(c, rem, up){
   // boat shape: bow at the computed bow position, pointing along the heading
   const dirW = c.dir || g.n, f = vec(dirW), fl = Math.hypot(f.x, f.y) || 1;
   const fwd = {x:f.x/fl, y:f.y/fl}, stb = {x:-fwd.y, y:fwd.x};
-  const L = Math.max(S.boatLen*k, 36), bm = L*0.34;
-  const pt = (a, b) => ({x:bow.x + fwd.x*a*L + stb.x*b*bm, y:bow.y + fwd.y*a*L + stb.y*b*bm});
+  const BL = Math.max(S.boatLen*k, 36), bm = BL*0.34;
+  const pt = (a, b) => ({x:bow.x + fwd.x*a*BL + stb.x*b*bm, y:bow.y + fwd.y*a*BL + stb.y*b*bm});
   const tip = pt(0, 0), sS = pt(-1, 0.42), sP = pt(-1, -0.42);
   const cS1 = pt(-0.25, 0.55), cS2 = pt(-0.7, 0.52), cP1 = pt(-0.25, -0.55), cP2 = pt(-0.7, -0.52);
   ctx.beginPath(); ctx.moveTo(tip.x, tip.y);
@@ -1157,12 +1286,18 @@ function renderView(c, rem, up){
   ctx.fillStyle = ocs ? col.bad : col.fg; ctx.fill();
   ctx.strokeStyle = ocs ? '#fff' : col.panel; ctx.lineWidth = 2; ctx.stroke();
   // mast dot
-  const m = pt(-0.4, 0); ctx.fillStyle = col.panel; ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(2.5, L*0.05), 0, Math.PI*2); ctx.fill();
+  const m = pt(-0.4, 0); ctx.fillStyle = col.panel; ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(2.5, BL*0.05), 0, Math.PI*2); ctx.fill();
 
   // readouts
   if (RC.leg !== 'PRE') return raceReadouts();
   setText($('vCap1'), 'Time to line on this heading'); setText($('vCap2'), 'Burn'); setText($('vCap3'), 'Dist on heading'); setText($('vBurnSub'), 'vs countdown');
   const p = c.proj;
+  if (c.d > 0 && c.outside) {
+    setText(vt, 'OUTSIDE'); setCls(vt, 'num warn'); setText($('vTimeSub'), 'beyond the end of the line');
+    setText(vb, '--'); setCls(vb, 'num'); setText(vd, '+' + fmtM(c.d) + 'm'); setText($('vDistSub'), 'course side, outside end');
+    setText(vs, 'OUTSIDE END · ' + (c.along < 0 ? '◀ ' + Math.round(-c.along) + 'm beyond' : Math.round(c.along - g.len) + 'm beyond ▶')); setCls(vs, 'warn');
+    return;
+  }
   if (c.d > 0) {
     setText(vt, 'OVER'); setCls(vt, 'num ' + (up && !ocs ? 'good' : 'bad'));
     setText($('vTimeSub'), up && !ocs ? 'racing' : 'dip back below the line');
@@ -1184,51 +1319,64 @@ function renderView(c, rem, up){
   } else { setText(vb, '--'); setCls(vb, 'num'); }
 }
 
-function raceReadouts(){
-  const vt = $('vTime'), vb = $('vBurn'), vd = $('vDist'), vs = $('vStatus'), lay = layInfo();
-  setText($('vCap1'), 'Mark 1'); setText($('vCap2'), 'Shift'); setText($('vCap3'), 'Layline');
-  if (lay) {
-    setText(vt, fmtDist(lay.dist)); setCls(vt, 'num');
-    const vmg = sog() > 0.2 ? (vel.x*Math.sin(lay.brg*D2R) + vel.y*Math.cos(lay.brg*D2R)) : null;
-    setText($('vTimeSub'), 'brg ' + deg(lay.brg) + (vmg != null ? ' · VMG ' + spd(vmg) + ' ' + UNITS[S.units].l : ''));
-  } else { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), W.mark ? 'waiting for GPS / wind' : 'set mark 1 on the WIND tab'); }
-  if (cur && RC.leg === 'UP') { const v = Math.round(cur.lift); setText(vb, signed(v, '°')); setCls(vb, 'num ' + (v > 0 ? 'good' : v < 0 ? 'bad' : '')); setText($('vBurnSub'), v > 0 ? 'lift' : v < 0 ? 'header' : 'mean'); }
-  else { setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), RC.leg === 'DOWN' ? 'downwind' : 'not close-hauled'); }
-  if (lay && lay.below && cur) {
-    const stb = cur.tack === 'PORT', a = stb ? lay.alongStbd : lay.alongPort;
-    setText(vd, a <= 0 ? 'PAST' : fmtDist(a)); setText($('vDistSub'), (stb ? 'stbd' : 'port') + ' layline');
-  } else { setText(vd, '--'); setText($('vDistSub'), ''); }
-  setText(vs, (RC.leg === 'UP' ? 'UPWIND' : 'DOWNWIND') + (lay ? ' · ' + layText(lay) : '')); setCls(vs, '');
+function markInfo(){
+  const m = W.mark; if (!m || !fixFresh()) return null;
+  const d = toXY(m, fix), dist = Math.hypot(d.x, d.y), brg = brgOf(d.x, d.y);
+  const vmg = sog() > 0.2 ? (vel.x*d.x + vel.y*d.y)/(dist || 1) : null;
+  return {dist, brg, vmg, name:m.name};
 }
-
-function renderWind(c){
-  tideUI();
-  setText($('windRead'), W.dir == null ? '--°' : deg(W.dir));
-  // bias
-  const br = $('biasRead'), bs = $('biasSub'), bh = $('biasHint');
-  if (!c.g || W.dir == null) {
-    setText(br, '--'); setCls(br, 'big-read'); setText(bs, '');
-    setText(bh, !c.g ? 'Ping both ends of the line first.' : 'Set the wind direction.');
-  } else {
-    const bias = norm180(W.dir - (c.g.brg - 90));     // + = boat end upwind
-    const gain = c.g.len*Math.sin(Math.abs(bias)*D2R);
-    if (Math.abs(bias) < 1) { setText(br, 'SQUARE'); setCls(br, 'big-read'); }
-    else { setText(br, (bias > 0 ? 'BOAT' : 'PIN') + ' FAVORED'); setCls(br, 'big-read ' + (bias > 0 ? 'good' : 'warn')); }
-    setText(bs, Math.abs(bias).toFixed(0) + '° · ' + Math.round(gain) + 'm (' + (gain/S.boatLen).toFixed(1) + ' BL)');
-    setText(bh, Math.abs(bias) > 60 ? 'Bias over 60°: check the wind direction, or whether the ends were pinged the wrong way round (⇄ on the start screen).' : 'Line bearing pin→boat ' + deg(c.g.brg) + '; square line would be ' + deg(W.dir + 90) + '.');
+function raceReadouts(){
+  const vt = $('vTime'), vb = $('vBurn'), vd = $('vDist'), vs = $('vStatus'), mi = markInfo(), U = UNITS[S.units].l;
+  if (RC.leg === 'DOWN') {
+    setText($('vCap1'), mi ? 'Mark · ' + shortName(mi.name) : 'Mark'); setText($('vCap2'), 'Time to mark'); setText($('vCap3'), 'SOG');
+    if (mi) {
+      setText(vt, fmtDist(mi.dist)); setCls(vt, 'num');
+      setText($('vTimeSub'), 'brg ' + deg(mi.brg) + (mi.vmg != null ? ' · VMG ' + spd(mi.vmg) + ' ' + U : ''));
+      const t = mi.vmg != null && mi.vmg > 0.3 ? mi.dist/mi.vmg : null;
+      setText(vb, t == null ? '--' : fmtClock(t*1000)); setCls(vb, 'num'); setText($('vBurnSub'), t == null ? 'not closing' : 'at current VMG');
+    } else {
+      setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), W.mark ? 'waiting for GPS' : 'ping or pick a mark');
+      setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), '');
+    }
+    setText(vd, fixFresh() ? spd(sog()) : '--'); setText($('vDistSub'), U);
+    setText(vs, 'DOWNWIND' + (W.marks.length > 1 ? ' · NEXT MARK picks another mark' : '')); setCls(vs, '');
+    return;
   }
-  // shifts
-  setText($('legPill'), 'LEG: ' + {PRE:'PRE-START', UP:'UPWIND', DOWN:'DOWNWIND'}[RC.leg]);
+  // upwind: shift is the big number, then mark 1 and the layline you are sailing towards
+  const lay = layInfo();
+  setText($('vCap1'), 'Shift'); setText($('vCap2'), 'Mark 1'); setText($('vCap3'), 'Layline');
+  if (cur) {
+    const v = Math.round(cur.lift);
+    setText(vt, signed(v, '° ') + (v > 0 ? 'LIFT' : v < 0 ? 'HEADER' : '')); setCls(vt, 'num ' + (v > 0 ? 'good' : v < 0 ? 'bad' : ''));
+    setText($('vTimeSub'), cur.tack + ' tack · mean wind ' + (RC.meanWind == null ? '--' : deg(RC.meanWind)));
+  } else { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), windRef() == null ? 'set the wind (COURSE tab or tack buttons)' : 'not close-hauled yet'); }
+  if (mi) {
+    setText(vb, fmtDist(mi.dist)); setCls(vb, 'num');
+    setText($('vBurnSub'), deg(mi.brg) + (mi.vmg != null ? ' · VMG ' + spd(mi.vmg) : ''));
+  } else { setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), W.mark ? 'waiting for GPS' : 'set on COURSE tab'); }
+  let lt = null;
+  if (lay && lay.below) {
+    if (cur) lt = cur.tack === 'PORT' ? {n:'stbd', a:lay.alongStbd} : {n:'port', a:lay.alongPort};
+    else lt = lay.alongStbd <= lay.alongPort ? {n:'stbd', a:lay.alongStbd} : {n:'port', a:lay.alongPort};
+  }
+  setText(vd, lt ? (lt.a <= 0 ? 'PAST' : fmtDist(lt.a)) : '--'); setText($('vDistSub'), lt ? lt.n + ' layline' : lay && !lay.below ? 'above the mark' : '');
+  setText(vs, 'UPWIND' + (lt ? ' · ' + (lt.n === 'stbd' ? 'Stbd' : 'Port') + ' layline ' + (lt.a <= 0 ? 'PAST by ' + Math.round(-lt.a) + 'm' : 'in ' + Math.round(lt.a) + 'm') : '')); setCls(vs, '');
+}
+const shortName = n => n.length > 18 ? n.slice(0, 17) + '…' : n;
+
+function renderShifts(){
+  $('shiftCard').hidden = RC.leg === 'DOWN';
+  $('nextMarkBtn').hidden = RC.leg === 'PRE' || W.marks.length < 2;
   $('legUp').classList.toggle('on', RC.leg === 'UP'); $('legDown').classList.toggle('on', RC.leg === 'DOWN');
   drawTrace();
-  setText($('traceInfo'), RC.leg === 'PRE' ? 'Wind trace starts at the gun.' :
+  setText($('traceInfo'), RC.leg === 'PRE' ? 'Wind trace starts at the gun, or when you tap UPWIND.' :
     RC.samples.length + ' upwind samples · mean wind ' + (RC.meanWind == null ? '--' : deg(RC.meanWind)) + ' · tack angle ' + Math.round(tackAng()) + '°' + (RC.tackAngle ? '' : ' (from setup)'));
   if (RC.leg !== 'PRE') {
     setText($('portRef'), W.portBase == null ? 'not set' : deg(W.portBase));
     setText($('stbdRef'), W.stbdBase == null ? 'not set' : deg(W.stbdBase));
     const sr = $('shiftRead'), ss = $('shiftSub');
     if (RC.leg === 'DOWN') { setText(sr, '--'); setCls(sr, 'big-read'); setText(ss, 'downwind: shifts not tracked'); }
-    else if (windRef() == null) { setText(sr, '--'); setCls(sr, 'big-read'); setText(ss, 'set the wind direction above'); }
+    else if (windRef() == null) { setText(sr, '--'); setCls(sr, 'big-read'); setText(ss, 'set the wind: COURSE tab, or the tack buttons'); }
     else if (!cur) { setText(sr, '--'); setCls(sr, 'big-read'); setText(ss, steady ? 'not close-hauled · ' + deg(steady.cog) : 'waiting for steady close-hauled sailing'); }
     else {
       const v = Math.round(cur.lift);
@@ -1257,10 +1405,27 @@ function renderWind(c){
     }
   }
   }
+}
+function renderWind(c){
+  tideUI();
+  setText($('windRead'), W.dir == null ? '--°' : deg(W.dir));
+  // bias
+  const br = $('biasRead'), bs = $('biasSub'), bh = $('biasHint');
+  if (!c.g || W.dir == null) {
+    setText(br, '--'); setCls(br, 'big-read'); setText(bs, '');
+    setText(bh, !c.g ? 'Ping both ends of the line first.' : 'Set the wind direction.');
+  } else {
+    const bias = norm180(W.dir - (c.g.brg - 90));     // + = boat end upwind
+    const gain = c.g.len*Math.sin(Math.abs(bias)*D2R);
+    if (Math.abs(bias) < 1) { setText(br, 'SQUARE'); setCls(br, 'big-read'); }
+    else { setText(br, (bias > 0 ? 'BOAT' : 'PIN') + ' FAVORED'); setCls(br, 'big-read ' + (bias > 0 ? 'good' : 'warn')); }
+    setText(bs, Math.abs(bias).toFixed(0) + '° · ' + Math.round(gain) + 'm (' + (gain/S.boatLen).toFixed(1) + ' BL)');
+    setText(bh, Math.abs(bias) > 60 ? 'Bias over 60°: check the wind direction, or whether the ends were pinged the wrong way round (⇄ on the start screen).' : 'Line bearing pin→boat ' + deg(c.g.brg) + '; square line would be ' + deg(W.dir + 90) + '.');
+  }
   setText($('mkLay'), layText(layInfo()));
   // mark
   const m = W.mark;
-  setText($('mkName'), m ? m.name : 'no mark');
+  setText($('mkName'), m ? m.name + (m.note ? ' · ' + m.note : '') : 'no mark');
   if (!m || !fixFresh()) { ['mkBrg','mkDist','mkVmg'].forEach(id => setText($(id), '--')); }
   else {
     const d = toXY(m, fix), dist = Math.hypot(d.x, d.y), b = brgOf(d.x, d.y);
@@ -1269,7 +1434,6 @@ function renderWind(c){
     const vmg = (vel.x*d.x + vel.y*d.y)/(dist || 1);
     setText($('mkVmg'), sog() > 0.2 ? spd(vmg) + UNITS[S.units].l : '--');
   }
-  renderMarks();
 }
 let marksKey = '';
 function renderMarks(){
@@ -1291,17 +1455,19 @@ function ping(end){
   if (L.locked) return;
   if (!fixFresh()) { toast('No GPS fix yet'); buzz([100,50,100]); return; }
   L[end] = {lat:fix.lat, lon:fix.lon, acc:fix.acc, t:Date.now()};
+  delete L.club;
   L['nudge' + (end === 'boat' ? 'Boat' : 'Pin')] = 0;
   saveL(); buzz(60);
   toast((end === 'boat' ? 'Boat' : 'Pin') + ' end set ✓');
-  if (L.boat && L.pin && S.autoLock) { L.locked = true; saveL(); setTimeout(() => toast('Line set ✓ · locked against spray'), 900); }
+  if (L.boat && L.pin && S.autoLock) { L.locked = true; lineEdit = false; saveL(); setTimeout(() => toast('Line set ✓ · locked against spray'), 900); }
   renderNow();
 }
 function setTab(t){
   activeTab = t;
   $$('.screen').forEach(s => s.classList.toggle('active', s.id === 'scr-' + t));
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  if (t === 'setup') { fillSetup(); drawShare(); }
+  if (t === 'setup') { fillSetup(); drawShare(); setTimeout(fillCE, 0); }
+  closeSheet();
   window.scrollTo(0, 0); renderNow();
 }
 function setWind(d){ W.dir = Math.round(norm360(d)) % 360; $('windSlider').value = W.dir; saveW(); renderNow(); }
@@ -1342,7 +1508,7 @@ $('swapBtn').onclick = () => {
   [L.boat, L.pin] = [L.pin, L.boat]; [L.nudgeBoat, L.nudgePin] = [L.nudgePin, L.nudgeBoat];
   saveL(); toast('Ends swapped'); renderNow();
 };
-$('lockBtn').onclick = () => { L.locked = true; saveL(); buzz(60); toast('Line locked'); renderNow(); };
+$('lockBtn').onclick = () => { L.locked = true; lineEdit = false; saveL(); buzz(60); toast('Line locked'); renderNow(); };
 const unl = $('unlock');
 unl.addEventListener('input', () => {
   if (+unl.value >= 95) { L.locked = false; saveL(); unl.value = 0; buzz(60); toast('Unlocked'); renderNow(); }
@@ -1425,21 +1591,34 @@ buildTideTable();
 
 $('legUp').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('UP'); };
 $('legDown').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('DOWN'); };
+// help: each card's ? shows or hides its help text
+$$('.q').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); b.closest('.card, .line-box').classList.toggle('showhelp'); }));
+$('sunBtn').onclick = () => { S.contrast = !S.contrast; saveS(); applyTheme(); buzz(30); toast(S.contrast ? 'Sunlight mode on' : 'Sunlight mode off'); fillSetupIf(); renderNow(); };
+function fillSetupIf(){ if (activeTab === 'setup') fillSetup(); }
+$('lineSum').onclick = () => { if (L.locked) { lineEdit = !lineEdit; renderNow(); } };
+$('setupStrip').onclick = () => { if (L.pin && L.boat) setTab('wind'); };
+$('cbUnit').value = S.cbUnit || 'nm';
+$('cbUnit').addEventListener('change', e => { S.cbUnit = e.target.value; saveS(); });
+$('nextMarkBtn').onclick = () => {
+  if (W.marks.length < 2) return;
+  const i = W.marks.findIndex(m => W.mark && m.lat === W.mark.lat && m.lon === W.mark.lon);
+  W.mark = {...W.marks[(i + 1) % W.marks.length]}; saveW(); buzz(30); toast('Mark: ' + W.mark.name); renderNow();
+};
 $('raceReset').onclick = () => { RC.samples = []; RC.tackAngle = null; RC.meanWind = null; setLeg('PRE', true); toast('Race tracking reset'); };
 $('cbSet').onclick = () => {
   if (!L.boat) return toast('Ping the committee boat end first');
   const b = parseFloat($('cbBrg').value.replace(',', '.')), d0 = parseFloat($('cbDist').value.replace(',', '.')), unit = $('cbUnit').value;
   if (!(b >= 0 && b <= 360) || !(d0 > 0)) return toast('Enter bearing (°) and distance');
-  const d = unit === 'nm' ? d0*1852 : d0, t = norm360(b + (+S.variation || 0));
+  const d = d0*({nm:1852, m:1, km:1000, mi:1609.344}[unit] || 1), t = norm360(b + (+S.variation || 0));
   const lat = L.boat.lat + d*Math.cos(t*D2R)/R/D2R, lon = L.boat.lon + d*Math.sin(t*D2R)/(R*Math.cos(L.boat.lat*D2R))/D2R;
-  W.mark = {lat, lon, name:'Mark 1 (' + Math.round(b) + '°M ' + d0 + unit + ' from committee)'};
+  W.mark = {lat, lon, name:'Mark 1', note:pad3(Math.round(b) % 360) + '°M ' + d0 + ' ' + unit + ' from committee'};
   W.marks.push({...W.mark}); saveW(); buzz(60); toast('Mark 1 set'); renderNow();
 };
 $('mkSave').onclick = () => {
-  const lat = parseFloat($('mkInLat').value.replace(',', '.')), lon = parseFloat($('mkInLon').value.replace(',', '.'));
-  if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return toast('Enter decimal lat / lon');
+  const lat = parseCoord($('mkInLat').value, true), lon = parseCoord($('mkInLon').value, false);
+  if (isNaN(lat) || isNaN(lon)) return toast('Enter lat / lon, e.g. 50 46.27N and 1 17.76W');
   const name = $('mkInName').value.trim() || ('Mark ' + (W.marks.length + 1));
-  W.mark = {lat, lon, name}; W.marks.push({...W.mark}); saveW();
+  W.mark = {lat, lon, name}; W.marks.push({...W.mark}); saveW(); marksKey = '';
   $('mkInName').value = $('mkInLat').value = $('mkInLon').value = '';
   toast('Mark saved: ' + name); renderNow();
 };
@@ -1449,6 +1628,7 @@ function fillSetup(){
   $('optLen').value = S.boatLen; $('optOffHelm').value = S.offHelm; $('optOffTrim').value = S.offTrim; $('optOffBow').value = S.offBow; $('optUnits').value = S.units;
   $('optWake').checked = S.wake; $('optContrast').checked = S.contrast; $('optVoice').checked = S.voice;
   $('optVibe').checked = S.vibe; $('optAutoLock').checked = S.autoLock;
+  $('optAutoRace').checked = S.autoRace !== false;
   $('optVar').value = S.variation; $('optHdr').value = S.headerThresh; $('optMount').value = S.mount; $('optHead').value = S.head;
   updWake();
 }
@@ -1459,6 +1639,7 @@ $('optUnits').addEventListener('change', e => { S.units = e.target.value; saveS(
 $('optWake').addEventListener('change', e => { S.wake = e.target.checked; saveS(); S.wake ? wakeOn() : wakeOff(); });
 $('optContrast').addEventListener('change', e => { S.contrast = e.target.checked; saveS(); applyTheme(); });
 $('optVoice').addEventListener('change', e => { S.voice = e.target.checked; saveS(); });
+$('optAutoRace').addEventListener('change', e => { S.autoRace = e.target.checked; saveS(); });
 $('optVibe').addEventListener('change', e => { S.vibe = e.target.checked; saveS(); });
 $('optAutoLock').addEventListener('change', e => { S.autoLock = e.target.checked; saveS(); });
 $('optMount').addEventListener('change', e => { S.mount = e.target.value; saveS(); compass = null; toast('Compass mounting saved'); });
@@ -1470,7 +1651,7 @@ $('optHdr').addEventListener('change', e => { const v = parseFloat(e.target.valu
 $('testVoice').onclick = () => { primeAudio(); say('Five metres. Ten. Go!'); buzz([100,50,100]); };
 $('clearLine').onclick = () => {
   if (L.locked) return toast('Unlock the line first (start screen)');
-  Object.assign(L, {boat:null, pin:null, nudgeBoat:0, nudgePin:0}); saveL(); toast('Line cleared'); renderNow();
+  Object.assign(L, {boat:null, pin:null, nudgeBoat:0, nudgePin:0}); delete L.club; saveL(); toast('Line cleared'); renderNow();
 };
 $('clearWind').onclick = () => { Object.assign(W, {dir:null, portBase:null, stbdBase:null, mark:null, marks:[]}); saveW(); toast('Wind & marks cleared'); renderNow(); };
 function applyTheme(){
@@ -1499,6 +1680,204 @@ $('installBtn').onclick = async () => { if (!deferredPrompt) return; deferredPro
 
 // first interaction: unlock speech + wake lock (browsers need a gesture)
 document.addEventListener('pointerdown', () => { primeAudio(); wakeOn(); }, {capture:true});
+
+/* ---------------- club start lines ---------------- */
+// A saved line: {id, name, type:'fixed'|'transit', a, b, offset, len, side:'left'|'right'}
+// fixed: the line runs a -> b. transit: a = rear mark, b = front mark; the line starts `offset` m beyond b
+// and runs `len` m further along a -> b. side = which side of the line's direction is the course side.
+const CL = load('sl.club', {lines:[]});
+const saveCL = () => save('sl.club', CL);
+let CE = null;   // line being edited
+function newCE(){ return {id:null, type:'fixed', name:'', a:null, b:null, offset:0, len:500, side:'left'}; }
+CE = newCE();
+function clEnds(l){
+  if (!l.a || !l.b) return null;
+  if (l.type !== 'transit') return {e1:l.a, e2:l.b};
+  const B = toXY(l.b, l.a), d = Math.hypot(B.x, B.y); if (d < 1) return null;
+  const u = {x:B.x/d, y:B.y/d}, o = +l.offset || 0, n = Math.max(50, Math.min(2000, +l.len || 500));
+  return {e1:fromXY({x:B.x + u.x*o, y:B.y + u.y*o}, l.a), e2:fromXY({x:B.x + u.x*(o + n), y:B.y + u.y*(o + n)}, l.a), base:d};
+}
+function clGeom(l){
+  const e = clEnds(l); if (!e) return null;
+  const v = toXY(e.e2, e.e1), len = Math.hypot(v.x, v.y); if (len < 1) return null;
+  const u = {x:v.x/len, y:v.y/len}, left = {x:-u.y, y:u.x}, n = l.side === 'right' ? {x:-left.x, y:-left.y} : left;
+  return {...e, len, brg:brgOf(u.x, u.y), courseBrg:brgOf(n.x, n.y)};
+}
+function clErr(l){   // rough worst-case sideways error at the far end of a transit line, from the two transit positions
+  if (l.type !== 'transit') return 0;
+  const e = clEnds(l); if (!e) return 0;
+  const aA = l.a.acc || 3, aB = l.b.acc || 3, far = (+l.offset || 0) + (+l.len || 0);
+  return (aA*far + aB*(far + e.base))/e.base;
+}
+const COMPASS16 = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const pt16 = b => COMPASS16[Math.round(norm360(b)/22.5) % 16];
+function loadClub(l){
+  if (L.locked) return toast('Unlock the line first (START tab)');
+  const g = clGeom(l); if (!g) return toast('That line is missing a point');
+  const [pin, boat] = l.side === 'right' ? [g.e2, g.e1] : [g.e1, g.e2];   // course side is always left of pin -> boat
+  const t = Date.now(), acc = l.type === 'transit' ? Math.round(clErr(l)) : Math.max(l.a.acc || 3, l.b.acc || 3);
+  Object.assign(L, {pin:{lat:pin.lat, lon:pin.lon, acc, t}, boat:{lat:boat.lat, lon:boat.lon, acc, t}, nudgePin:0, nudgeBoat:0, locked:true,
+    club:{id:l.id, name:l.name, type:l.type}});
+  lineEdit = false; saveL(); buzz(60); toast('Loaded ' + l.name + ' · locked'); closeSheet(); renderNow();
+}
+function clDistTo(l){
+  const e = clEnds(l); if (!e || !fixFresh()) return null;
+  const m = {lat:(e.e1.lat + e.e2.lat)/2, lon:(e.e1.lon + e.e2.lon)/2}, d = toXY(m, fix); return Math.hypot(d.x, d.y);
+}
+function clDesc(l){
+  const g = clGeom(l); if (!g) return l.type;
+  return (l.type === 'transit' ? 'transit, ' : 'fixed, ') + Math.round(g.len) + ' m · course side ' + pt16(g.courseBrg);
+}
+// list in SETUP
+let clubKey = '';
+function renderClubList(){
+  const key = JSON.stringify(CL.lines) + (L.club ? L.club.id : '');
+  if (key === clubKey) return; clubKey = key;
+  const ul = $('clubList'); ul.innerHTML = '';
+  if (!CL.lines.length) { ul.innerHTML = '<li class="hint">No club lines yet. Make one below.</li>'; return; }
+  CL.lines.forEach((l, i) => {
+    const li = document.createElement('li'); li.style.gridTemplateColumns = '1fr auto auto auto';
+    const s = document.createElement('span'); s.innerHTML = '<b></b><br><span class="hint"></span>';
+    s.querySelector('b').textContent = l.name; s.querySelector('.hint').textContent = clDesc(l);
+    const use = document.createElement('button'); use.textContent = 'LOAD'; use.onclick = () => loadClub(l);
+    const ed = document.createElement('button'); ed.textContent = 'EDIT'; ed.onclick = () => { CE = JSON.parse(JSON.stringify(l)); fillCE(); $('clName').scrollIntoView({block:'center'}); };
+    const del = document.createElement('button'); del.textContent = '✕'; del.onclick = () => { CL.lines.splice(i, 1); saveCL(); toast('Deleted ' + l.name); renderNow(); };
+    li.append(s, use, ed, del); ul.append(li);
+  });
+}
+// load sheet on START
+function openSheet(){
+  const ul = $('sheetList'); ul.innerHTML = '';
+  if (!CL.lines.length) ul.innerHTML = '<li class="hint">No club lines saved yet. Add them in SETUP → Club start lines.</li>';
+  CL.lines.map(l => ({l, d:clDistTo(l)})).sort((x, y) => (x.d ?? 1e12) - (y.d ?? 1e12)).forEach(({l, d}) => {
+    const li = document.createElement('li');
+    const s = document.createElement('span'); s.innerHTML = '<b></b><br><span class="hint"></span>';
+    s.querySelector('b').textContent = l.name; s.querySelector('.hint').textContent = clDesc(l) + (d != null ? ' · ' + fmtDist(d) + ' away' : '');
+    const b = document.createElement('button'); b.textContent = 'LOAD'; b.onclick = () => loadClub(l);
+    li.append(s, b); ul.append(li);
+  });
+  $('sheet').hidden = false;
+}
+function closeSheet(){ $('sheet').hidden = true; }
+$('loadClubBtn').onclick = () => { if (!L.locked) openSheet(); };
+$('sheetClose').onclick = closeSheet;
+$('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+// editor
+function fillCE(){
+  $('clFixed').classList.toggle('on', CE.type === 'fixed'); $('clTransit').classList.toggle('on', CE.type === 'transit');
+  $('clTransitOpts').hidden = CE.type !== 'transit';
+  const tr = CE.type === 'transit';
+  setText($('clALabel'), tr ? 'Rear transit mark' : 'End A'); setText($('clBLabel'), tr ? 'Front transit mark' : 'End B');
+  setText($('clAPing'), tr ? 'PING REAR MARK HERE' : 'PING END A HERE'); setText($('clBPing'), tr ? 'PING FRONT MARK HERE' : 'PING END B HERE');
+  $('clName').value = CE.name;
+  for (const [k, id] of [['a', 'clA'], ['b', 'clB']]) {
+    const p = CE[k];
+    if (document.activeElement !== $(id + 'Lat')) $(id + 'Lat').value = p ? fmtCoord(p.lat, true) : '';
+    if (document.activeElement !== $(id + 'Lon')) $(id + 'Lon').value = p ? fmtCoord(p.lon, false) : '';
+  }
+  $('clOffset').value = CE.offset; $('clLen').value = CE.len; $('clLenSlider').value = CE.len;
+  setText($('clSave'), CE.id ? 'SAVE CHANGES' : 'SAVE');
+  drawCE();
+}
+function drawCE(){
+  const cv = $('clCanvas'), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  const g = clGeom(CE);
+  setText($('clSide'), g ? 'Course side: ' + pt16(g.courseBrg) + ' (' + deg(g.courseBrg) + ') · line ' + Math.round(g.len) + ' m, bearing ' + deg(g.brg) : 'Set both points');
+  const err = g ? clErr(CE) : 0, wEl = $('clWarn');
+  setText(wEl, err > 10 ? '⚠ The far end could be about ' + Math.round(err) + ' m out sideways. Ping the transit marks carefully or type chart positions.' : '');
+  setCls(wEl, 'hint' + (err > 10 ? ' warn' : ''));
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w*dpr)) { cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  if (!g) return;
+  // draw in line frame: line horizontal, course side up
+  const ref = CE.a, P1 = toXY(g.e1, ref), P2 = toXY(g.e2, ref), A = {x:0, y:0}, B = toXY(CE.b, ref);
+  const v = {x:P2.x - P1.x, y:P2.y - P1.y}, L0 = Math.hypot(v.x, v.y), u = {x:v.x/L0, y:v.y/L0};
+  let n = {x:-u.y, y:u.x}; if (CE.side === 'right') n = {x:-n.x, y:-n.y};
+  const pts = [P1, P2, A, B], fx = p => p.x*u.x + p.y*u.y, fy = p => p.x*n.x + p.y*n.y;
+  const xs = pts.map(fx), minX = Math.min(...xs), maxX = Math.max(...xs), k = (w - 40)/((maxX - minX) || 1);
+  const S2 = p => ({x:20 + (fx(p) - minX)*k, y:h*0.62 - (fy(p) - fy(P1))*k});
+  const col = cssVar('--fg'), mut = cssVar('--muted'), good = cssVar('--good');
+  if (CE.type === 'transit') {
+    const a = S2(A), b = S2(B), s1 = S2(P1);
+    ctx.strokeStyle = mut; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(s1.x, s1.y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = mut; for (const p of [a, b]) { ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI*2); ctx.fill(); }
+    ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('rear', a.x, a.y + 14); ctx.fillText('front', b.x, b.y + 14);
+  }
+  const p1 = S2(P1), p2 = S2(P2);
+  ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+  ctx.lineWidth = 2; for (const p of [p1, p2]) { ctx.beginPath(); ctx.moveTo(p.x, p.y - 8); ctx.lineTo(p.x, p.y + 8); ctx.stroke(); }
+  const mx = (p1.x + p2.x)/2, my = p1.y;
+  ctx.strokeStyle = good; ctx.fillStyle = good; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(mx, my - 8); ctx.lineTo(mx, my - 40); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(mx, my - 48); ctx.lineTo(mx - 7, my - 36); ctx.lineTo(mx + 7, my - 36); ctx.closePath(); ctx.fill();
+  ctx.font = '800 12px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.fillText('COURSE SIDE ' + pt16(g.courseBrg), mx + 10, my - 30);
+  if (CE.type === 'transit') { ctx.fillStyle = mut; ctx.textAlign = 'right'; ctx.font = '700 10px system-ui,sans-serif'; ctx.fillText(Math.round(g.len) + ' m', p2.x, p2.y + 18); }
+}
+function ptFromInputs(id){
+  const la = parseCoord($(id + 'Lat').value, true), lo = parseCoord($(id + 'Lon').value, false);
+  return isNaN(la) || isNaN(lo) ? null : {lat:la, lon:lo, acc:2};
+}
+$('clFixed').onclick = () => { CE.type = 'fixed'; fillCE(); };
+$('clTransit').onclick = () => { CE.type = 'transit'; fillCE(); };
+$('clName').addEventListener('input', e => { CE.name = e.target.value; });
+for (const [k, id] of [['a', 'clA'], ['b', 'clB']]) {
+  for (const f of ['Lat', 'Lon']) $(id + f).addEventListener('change', () => {
+    const p = ptFromInputs(id); if (p) { CE[k] = p; drawCE(); } else if ($(id + 'Lat').value && $(id + 'Lon').value) toast('Could not read that position');
+  });
+  $(id + 'Ping').onclick = () => {
+    if (!fixFresh()) return toast('No GPS fix yet');
+    CE[k] = {lat:fix.lat, lon:fix.lon, acc:Math.round(fix.acc)}; buzz(60); toast('Point set ±' + Math.round(fix.acc) + 'm'); fillCE();
+  };
+}
+$('clOffset').addEventListener('change', e => { const v = parseFloat(e.target.value); if (v >= 0 && v <= 2000) CE.offset = v; fillCE(); });
+const setLen = v => { v = Math.round(+v); if (v >= 50 && v <= 2000) CE.len = v; fillCE(); };
+$('clLen').addEventListener('change', e => setLen(e.target.value));
+$('clLenSlider').addEventListener('input', e => setLen(e.target.value));
+$('clSwap').onclick = () => { CE.side = CE.side === 'right' ? 'left' : 'right'; buzz(30); fillCE(); };
+$('clNew').onclick = () => { CE = newCE(); fillCE(); };
+$('clFromLine').onclick = () => {
+  const g = lineGeom(); if (!g) return toast('Ping or load a line on START first');
+  CE = newCE(); CE.a = {...fromXY(g.P, g.ref), acc:Math.round(L.pin.acc)}; CE.b = {...fromXY(g.B, g.ref), acc:Math.round(L.boat.acc)};
+  CE.side = 'left'; CE.name = L.club ? L.club.name + ' (copy)' : ''; fillCE(); toast('Name it, then tap SAVE'); $('clName').focus();
+};
+$('clSave').onclick = () => {
+  CE.name = $('clName').value.trim();
+  if (!CE.name) return toast('Give the line a name');
+  if (!clGeom(CE)) return toast('Set both points');
+  if (CE.id) { const i = CL.lines.findIndex(l => l.id === CE.id); if (i >= 0) CL.lines[i] = JSON.parse(JSON.stringify(CE)); }
+  else { CE.id = 'l' + Date.now().toString(36); CL.lines.push(JSON.parse(JSON.stringify(CE))); }
+  saveCL(); buzz(60); toast('Saved ' + CE.name); CE = newCE(); fillCE(); renderNow();
+};
+// share club lines through a link: #cl=<base64 json>
+const r6 = v => Math.round(v*1e6)/1e6;
+function clPack(){ return CL.lines.map(l => ({n:l.name, t:l.type === 'transit' ? 1 : 0, a:[r6(l.a.lat), r6(l.a.lon), l.a.acc || 3], b:[r6(l.b.lat), r6(l.b.lon), l.b.acc || 3], o:+l.offset || 0, l:+l.len || 500, s:l.side === 'right' ? 1 : 0})); }
+function clUnpack(arr){ return arr.map((x, i) => ({id:'l' + Date.now().toString(36) + i, name:String(x.n).slice(0, 40), type:x.t ? 'transit' : 'fixed',
+  a:{lat:+x.a[0], lon:+x.a[1], acc:+x.a[2] || 3}, b:{lat:+x.b[0], lon:+x.b[1], acc:+x.b[2] || 3}, offset:+x.o || 0, len:Math.max(50, Math.min(2000, +x.l || 500)), side:x.s ? 'right' : 'left'}))
+  .filter(l => [l.a.lat, l.a.lon, l.b.lat, l.b.lon].every(v => isFinite(v))); }
+const b64e = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64d = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+$('clShare').onclick = async () => {
+  if (!CL.lines.length) return toast('No club lines to share yet');
+  const url = appUrl() + '#cl=' + b64e(JSON.stringify(clPack()));
+  if (navigator.share) { try { await navigator.share({title:'SailHack club lines', text:'Club start lines for SailHack', url}); } catch(e){} }
+  else copy(url);
+};
+let pendingImport = null;
+function checkImport(){
+  const m = location.hash.match(/^#cl=([A-Za-z0-9_-]+)/); if (!m) return;
+  try { pendingImport = clUnpack(JSON.parse(b64d(m[1]))); } catch(e){ pendingImport = null; }
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!pendingImport || !pendingImport.length) return;
+  setText($('importTxt'), 'Import ' + pendingImport.length + ' club line' + (pendingImport.length > 1 ? 's' : '') + ': ' + pendingImport.map(l => l.name).join(', ') + '?');
+  $('importBar').hidden = false;
+}
+$('importYes').onclick = () => {
+  for (const l of pendingImport || []) { const i = CL.lines.findIndex(x => x.name === l.name); if (i >= 0) CL.lines[i] = l; else CL.lines.push(l); }
+  saveCL(); toast('Club lines imported'); $('importBar').hidden = true; pendingImport = null; renderNow();
+};
+$('importNo').onclick = () => { $('importBar').hidden = true; pendingImport = null; };
+fillCE();
 
 /* ---------------- QR code (byte mode, EC level M, versions 1-10) ---------------- */
 const QR = (() => {
@@ -1638,6 +2017,7 @@ lastSecs = Math.ceil(remMs()/1000);
 startGps();
 wakeOn();
 setInterval(tick, 100);
+checkImport();
 renderNow();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
