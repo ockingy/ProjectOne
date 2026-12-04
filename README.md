@@ -22,7 +22,7 @@ python -m http.server 8000
 GPS, wake lock and the service worker need `https://` or `localhost`, so open it on the phone running the server.
 
 ## Deploy (GitHub Pages)
-Settings → Pages → Deploy from a branch → `main` / root. The app uses relative paths so it works at `https://<user>.github.io/ProjectOne/`.
+Settings → Pages → Deploy from a branch → `main` / root. The `CNAME` file serves the app at https://sailhack.com (the old `https://ockingy.github.io/ProjectOne/` link forwards there). The app uses relative paths, so it works at either address.
 
 When you change any file, bump `CACHE` in `sw.js` (e.g. `sailhack-v1.6.1`) so phones pick up the new version on their next online load.
 
