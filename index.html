@@ -109,7 +109,7 @@ body.contrast .card{border-width:4px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 input[type=range].wind{width:100%;height:44px}
-input[type=number],input[type=text],select{
+input[type=number],input[type=text],input[type=time],select{
   font:inherit;font-size:20px;width:100%;padding:10px;border-radius:10px;border:2px solid var(--line);
   background:var(--bg);color:var(--fg);user-select:text;-webkit-user-select:text
 }
@@ -142,6 +142,10 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 #traceCanvas{display:block;width:100%;height:140px;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 .legrow{display:flex;gap:6px;align-items:center;margin-bottom:6px}
 .legrow .pill{min-height:40px}
+table.tdt{width:100%;border-collapse:collapse;font-size:14px}
+table.tdt th{color:var(--muted);font-size:11px;letter-spacing:.08em;padding:2px}
+table.tdt td{padding:2px}
+table.tdt input{font-size:15px;padding:6px;text-align:center}
 #flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:30;transition:opacity .4s}
 </style>
 </head>
@@ -218,6 +222,7 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
       </div>
     </div>
     <div id="lineInfo">Line: --</div>
+    <div class="hint" id="tideLine" style="text-align:center;font-size:15px;font-weight:700"></div>
     <div class="lockrow">
       <button id="lockBtn">🔒 LOCK LINE</button>
       <button id="swapBtn" data-lockable title="Swap pin and boat ends">⇄</button>
@@ -276,6 +281,24 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
   </div>
 
   <div class="card">
+    <h2>Tide</h2>
+    <div class="big-read"><span id="tideArrow" style="display:inline-block;transition:transform .2s">↑</span> <span id="tideRead">OFF</span></div>
+    <div class="mid-read" id="tideSub" style="font-size:16px"></div>
+    <div class="grid3" style="margin-top:6px">
+      <button data-tide="set" data-d="-10">−10°</button><button id="tideNone">NONE</button><button data-tide="set" data-d="10">+10°</button>
+      <button data-tide="rate" data-d="-0.1">−0.1kn</button><button id="tideMode">MANUAL</button><button data-tide="rate" data-d="0.1">+0.1kn</button>
+    </div>
+    <p class="hint">Direction is where the tide flows <b>to</b> (°True). Adjust as you go: changes apply straight away to shift tracking, laylines and the start-line drift. In TABLE mode the buttons nudge the table value for local effects.</p>
+    <details>
+      <summary class="cap" style="padding:6px 0">Tide table (tidal diamond)</summary>
+      <div class="field"><span>High water (today)</span><input type="time" id="tdHw"></div>
+      <div class="field"><span>Range</span><select id="tdRange"><option value="spring">Springs</option><option value="mid">Mid</option><option value="neap">Neaps</option></select></div>
+      <table class="tdt" id="tdTable"></table>
+      <p class="hint">Copy the tidal diamond for your venue from the chart or tide atlas: direction (°T) and rate at springs and neaps for each hour. Saved on this phone. Tap MANUAL to switch to TABLE.</p>
+    </details>
+  </div>
+
+  <div class="card">
     <h2>Shifts (lift / header)</h2>
     <div class="legrow"><span class="pill" id="legPill">PRE-START</span><span class="spacer"></span>
       <button class="pill" id="legUp">UPWIND</button><button class="pill" id="legDown">DOWNWIND</button></div>
@@ -329,6 +352,13 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
     <h2>Boat</h2>
     <div class="field"><span>Boat length (m)</span><input type="number" id="optLen" min="1" max="40" step="0.1" inputmode="decimal"></div>
     <div class="field"><span>Helm-to-bow offset (m)</span><input type="number" id="optOff" min="0" max="30" step="0.1" inputmode="decimal"></div>
+    <div class="field" style="grid-template-columns:1fr 1.3fr"><span>Phone mounting</span>
+      <select id="optMount">
+        <option value="top">Top of phone to bow</option>
+        <option value="left">On its side, top to port</option>
+        <option value="right">On its side, top to starboard</option>
+        <option value="gps">No compass: GPS course (last 5 s)</option>
+      </select></div>
     <div class="field"><span>Magnetic variation (° E +, W −)</span><input type="number" id="optVar" min="-30" max="30" step="0.5" inputmode="decimal"></div>
     <div class="field"><span>Header tack call (°)</span><input type="number" id="optHdr" min="2" max="20" step="1" inputmode="numeric"></div>
     <div class="field"><span>Speed units</span>
@@ -376,7 +406,7 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 
 <script>
 'use strict';
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -384,10 +414,13 @@ const $$ = sel => Array.from(document.querySelectorAll(sel));
 function load(k, d){ try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || '{}')); } catch(e){ return Object.assign({}, d); } }
 function save(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 const K = {s:'sl.settings', l:'sl.line', w:'sl.wind', t:'sl.timer'};
-const S = load(K.s, {boatLen:6, offset:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true, variation:0, headerThresh:5});
+const S = load(K.s, {boatLen:6, offset:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true, variation:0, headerThresh:5, mount:'top'});
 const L = load(K.l, {boat:null, pin:null, nudgeBoat:0, nudgePin:0, locked:false});
 const W = load(K.w, {dir:null, portBase:null, stbdBase:null, mark:null, marks:[]});
 const T = load(K.t, {preset:300, running:false, endAt:0, remaining:300000, rolling:false});
+const TD = load('sl.tide', {on:false, mode:'manual', set:0, rate:0, hw:'', range:'spring', rows:[], adjSet:0, adjRate:0});
+while (TD.rows.length < 13) TD.rows.push({dir:'', sp:'', np:''});
+const saveTD = () => save('sl.tide', TD);
 const saveS=()=>save(K.s,S), saveL=()=>save(K.l,L), saveW=()=>save(K.w,W), saveT=()=>save(K.t,T);
 
 /* ---------------- maths ---------------- */
@@ -454,7 +487,7 @@ function updWake(){
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeOn(); });
 
 /* ---------------- GPS ---------------- */
-let fix = null, gpsErr = null;
+let fix = null, gpsErr = null, cogBuf = [];
 let vel = {x:0, y:0}, velT = 0, lastCog = null;
 function onPos(p){
   const c = p.coords, t = p.timestamp || Date.now();
@@ -474,6 +507,9 @@ function onPos(p){
     velT = t;
   }
   fix = f; gpsErr = null;
+  const s0 = Math.hypot(vel.x, vel.y);
+  if (s0 > 0.3) cogBuf.push({t:Date.now(), c:brgOf(vel.x, vel.y)});
+  cogBuf = cogBuf.filter(x => Date.now() - x.t < 6000);
 }
 function onPosErr(e){ gpsErr = e.code === 1 ? 'GPS denied' : 'No GPS'; }
 function startGps(){
@@ -491,12 +527,13 @@ function onOri(e){
   if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
   else if (e.absolute && e.alpha != null) h = 360 - e.alpha;
   if (h != null) {
-    const ang = (screen.orientation && screen.orientation.angle) || 0;
-    compass = norm360(h + ang); compassT = Date.now();
+    // h = direction the top of the phone points; convert to the boat's heading for the chosen mounting
+    compass = norm360(h + ({top:0, left:90, right:-90}[S.mount] || 0)); compassT = Date.now();
   }
 }
 async function enableCompass(){
   if (compassOn) return true;
+  if (S.mount === 'gps') return false;
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       const r = await DeviceOrientationEvent.requestPermission();
@@ -509,7 +546,48 @@ async function enableCompass(){
 }
 const compassFresh = () => compass != null && (Date.now() - compassT) < 2000;
 /* Best heading for the boat: GPS course when moving, else compass. */
-function heading(){ const c = cog(); if (c != null && sog() > 0.5) return c; if (compassFresh()) return compass; return c; }
+function gpsHead(){ const now = Date.now(), b = cogBuf.filter(x => now - x.t <= 5000); return b.length ? circMean(b.map(x => x.c)) : null; }
+function heading(){
+  if (S.mount === 'gps') { const g = gpsHead(); return g != null ? g : cog(); }
+  const c = cog(); if (c != null && sog() > 0.5) return c; if (compassFresh()) return compass; return c;
+}
+
+/* ---------------- tide ---------------- */
+function hwTime(){
+  if (!TD.hw) return null;
+  const [hh, mm] = TD.hw.split(':').map(Number); if (isNaN(hh)) return null;
+  const d = new Date(); d.setHours(hh, mm || 0, 0, 0);
+  let best = null;
+  for (const off of [-1, 0, 1]) { const t = d.getTime() + off*86400000; if (best == null || Math.abs(Date.now() - t) < Math.abs(Date.now() - best)) best = t; }
+  return best;
+}
+function tideRow(i, f){
+  const r = TD.rows[i]; if (!r) return null;
+  const dir = parseFloat(r.dir), sp = parseFloat(r.sp), np = parseFloat(r.np);
+  if (isNaN(dir) || isNaN(sp)) return null;
+  const n = isNaN(np) ? sp*0.5 : np, rate = n + f*(sp - n);
+  return {x:rate*Math.sin(dir*D2R), y:rate*Math.cos(dir*D2R)};
+}
+function tideBase(){
+  if (TD.mode !== 'table') return {set:TD.set, rate:TD.rate};
+  const hw = hwTime(); if (hw == null) return null;
+  const hrs = (Date.now() - hw)/3600000, h = Math.max(-6, Math.min(6, hrs));
+  const f = {spring:1, mid:0.5, neap:0}[TD.range] ?? 1;
+  const i0 = Math.min(12, Math.floor(h) + 6), i1 = Math.min(12, i0 + 1), fr = h - Math.floor(h);
+  const a = tideRow(i0, f), b = tideRow(i1, f) || a; if (!a) return null;
+  const v = {x:a.x + (b.x - a.x)*fr, y:a.y + (b.y - a.y)*fr};
+  return {set:brgOf(v.x, v.y), rate:Math.hypot(v.x, v.y), hrs};
+}
+/* Tide now: set = direction it flows TO (°T), rate in knots. null = no tide applied. */
+function tideNow(){
+  if (!TD.on) return null;
+  const b = tideBase(); if (!b) return null;
+  if (TD.mode === 'table') return {set:norm360(b.set + TD.adjSet), rate:Math.max(0, b.rate + TD.adjRate), hrs:b.hrs};
+  return b;
+}
+function tideVec(){ const t = tideNow(); if (!t || !t.rate) return {x:0, y:0}; const r = t.rate*0.514444; return {x:r*Math.sin(t.set*D2R), y:r*Math.cos(t.set*D2R)}; }
+function waterVel(){ const v = (Date.now() - velT) < 6000 ? vel : {x:0, y:0}, t = tideVec(); return {x:v.x - t.x, y:v.y - t.y}; }
+function waterCourse(){ const w = waterVel(); return Math.hypot(w.x, w.y) > 0.3 ? brgOf(w.x, w.y) : null; }
 
 /* ---------------- line geometry ---------------- */
 function lineGeom(){
@@ -594,6 +672,17 @@ function gun(c){
   else { say('Go!'); buzz(800); }
 }
 
+function tideDriftText(g){
+  const t = tideNow(); if (!t || !t.rate) return '';
+  const tv = tideVec(), kn = v => (Math.abs(v)*1.943844).toFixed(1) + ' kn';
+  let txt = 'Tide ' + deg(t.set) + ' ' + t.rate.toFixed(1) + ' kn';
+  if (g) {
+    const n = tv.x*g.n.x + tv.y*g.n.y, a = tv.x*g.u.x + tv.y*g.u.y;
+    txt += ': sets you ' + (n >= 0 ? 'TOWARDS the line ' : 'AWAY from the line ') + kn(n) + ' · towards ' + (a >= 0 ? 'boat end ' : 'pin end ') + kn(a);
+  }
+  return txt;
+}
+
 /* ---------------- race tracking: legs, upwind shifts, laylines ---------------- */
 const RK = 'sl.race';
 const RC = load(RK, {leg:'PRE', samples:[], meanWind:null, tackAngle:null});
@@ -622,7 +711,7 @@ function raceUpdate(){
   const now = Date.now();
   if (now - lastRace < 1000) return;
   lastRace = now;
-  const c = cog(), s = sog();
+  const wv = waterVel(), s = Math.hypot(wv.x, wv.y), c = s > 0.3 ? brgOf(wv.x, wv.y) : null;   // through the water
   if (c != null && fixFresh()) hist.push({t:now, cog:c, sog:s});
   hist = hist.filter(h => now - h.t < 15000);
   // steady = 12 s of COG within ±5° of its mean, faster than 2 kn
@@ -640,6 +729,7 @@ function raceUpdate(){
     if (Math.abs(Math.abs(off) - A/2) <= 25) {
       const tack = off < 0 ? 'STBD' : 'PORT', imp = impliedWind({cog:steady.cog, tack}, A), shift = norm180(imp - w);
       cur = {tack, cog:steady.cog, implied:imp, shift, lift:tack === 'STBD' ? shift : -shift};
+      RC.vb = RC.vb ? RC.vb*0.95 + s*0.05 : s;            // boat speed through the water, close-hauled
     }
   }
   if (RC.leg === 'PRE') return;
@@ -685,16 +775,22 @@ function raceUpdate(){
   }
 }
 /* Laylines from the mark. d* = perpendicular metres still to go before reaching that layline (negative = overstood). */
+/* Layline directions from the mark = reverse of the ground track on each tack (close-hauled through the water + tide). */
+function layDirs(){
+  const w = windRef(); if (w == null) return null;
+  const A = tackAng(), vb = RC.vb || 2.5, t = tideVec();
+  const gt = hdg => { const g = {x:vb*Math.sin(hdg*D2R) + t.x, y:vb*Math.cos(hdg*D2R) + t.y}, l = Math.hypot(g.x, g.y) || 1; return {x:g.x/l, y:g.y/l}; };
+  const gs = gt(w - A/2), gp = gt(w + A/2);                 // ground tracks on starboard / port
+  return {w, A, gs, gp, sd:brgOf(-gs.x, -gs.y), pd:brgOf(-gp.x, -gp.y), es:{x:-gs.x, y:-gs.y}, ep:{x:-gp.x, y:-gp.y}};
+}
 function layInfo(){
-  const m = W.mark, w = windRef();
-  if (!m || w == null || !fixFresh()) return null;
-  const A = tackAng(), p = toXY(fix, m);
-  const sd = norm360(w - A/2 + 180), pd = norm360(w + A/2 + 180);
-  const es = {x:Math.sin(sd*D2R), y:Math.cos(sd*D2R)}, ep = {x:Math.sin(pd*D2R), y:Math.cos(pd*D2R)};
+  const m = W.mark, L0 = layDirs();
+  if (!m || !L0 || !fixFresh()) return null;
+  const {w, A, es, ep, gs, gp} = L0, p = toXY(fix, m);
   const dStbd = p.x*es.y - p.y*es.x, dPort = -(p.x*ep.y - p.y*ep.x);
   const below = p.x*Math.sin(w*D2R) + p.y*Math.cos(w*D2R) < 0;
-  const sinA = Math.abs(Math.sin(A*D2R)) || 1;
-  return {A, w, sd, pd, es, ep, dStbd, dPort, alongStbd:dStbd/sinA, alongPort:dPort/sinA, below, dist:Math.hypot(p.x, p.y), brg:brgOf(-p.x, -p.y)};
+  const sinS = Math.abs(gp.x*es.y - gp.y*es.x) || 1, sinP = Math.abs(gs.x*ep.y - gs.y*ep.x) || 1;   // port track meets stbd layline, and vice versa
+  return {A, w, sd:L0.sd, pd:L0.pd, es, ep, dStbd, dPort, alongStbd:dStbd/sinS, alongPort:dPort/sinP, below, dist:Math.hypot(p.x, p.y), brg:brgOf(-p.x, -p.y)};
 }
 function layText(lay){
   if (!lay) return '';
@@ -833,6 +929,7 @@ function render(c, rem){
   setText(bi, L.boat ? '✓ ' + hhmmss(L.boat.t) + ' ±' + Math.round(L.boat.acc) + 'm' : 'not set'); setCls(bi, 'pinginfo' + (L.boat ? ' set' : ''));
   const nf = v => v === 0 ? '±0m' : (v > 0 ? '+' : '−') + Math.abs(v) + 'm';
   setText($('nudgePin'), nf(L.nudgePin)); setText($('nudgeBoat'), nf(L.nudgeBoat));
+  setText($('tideLine'), tideDriftText(c.g));
   setText($('lineInfo'), c.g ? 'Line ' + Math.round(c.g.len) + 'm · ' + (c.g.len/S.boatLen).toFixed(1) + ' BL · ' + deg(c.g.brg) : 'Line: --');
 
   if (activeTab === 'wind') renderWind(c);
@@ -898,6 +995,16 @@ function renderView(c, rem, up){
   ctx.fillStyle = col.fg; ctx.font = '800 13px system-ui,sans-serif';
   ctx.fillText('PIN', P.x, P.y + 24); ctx.fillText('BOAT', B.x, B.y + 30);
 
+  // tide arrow (bottom right)
+  const tn = tideNow();
+  if (tn && tn.rate > 0) {
+    const td = vec({x:Math.sin(tn.set*D2R), y:Math.cos(tn.set*D2R)}), ax = w - 34, ay = h - 46;
+    ctx.strokeStyle = '#b48cff'; ctx.fillStyle = '#b48cff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(ax - td.x*16, ay - td.y*16); ctx.lineTo(ax + td.x*10, ay + td.y*10); ctx.stroke();
+    const tx = ax + td.x*16, ty = ay + td.y*16, px = -td.y, py = td.x;
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - td.x*10 + px*7, ty - td.y*10 + py*7); ctx.lineTo(tx - td.x*10 - px*7, ty - td.y*10 - py*7); ctx.closePath(); ctx.fill();
+    ctx.font = '700 11px system-ui,sans-serif'; ctx.fillText('TIDE ' + tn.rate.toFixed(1) + 'kn', ax - 6, ay + 28);
+  }
   // wind arrow (top right) and favoured end
   if (W.dir != null) {
     const wd = vec({x:Math.sin((W.dir + 180)*D2R), y:Math.cos((W.dir + 180)*D2R)});
@@ -917,11 +1024,11 @@ function renderView(c, rem, up){
 
   // mark 1 and dashed laylines (green = starboard layline, red = port layline)
   if (mk) {
-    const M = S2(mk), wr = windRef();
-    if (wr != null) {
-      const A = tackAng(), len = Math.max(400, (c.bow ? Math.hypot(c.bow.x - mk.x, c.bow.y - mk.y) : 0)*1.6);
-      for (const [b, colr] of [[norm360(wr - A/2 + 180), '#2ee86a'], [norm360(wr + A/2 + 180), '#ff5a52']]) {
-        const e = {x:mk.x + Math.sin(b*D2R)*len, y:mk.y + Math.cos(b*D2R)*len}, E = S2(e);
+    const M = S2(mk), LD = layDirs();
+    if (LD) {
+      const len = Math.max(400, (c.bow ? Math.hypot(c.bow.x - mk.x, c.bow.y - mk.y) : 0)*1.6);
+      for (const [ev, colr] of [[LD.es, '#2ee86a'], [LD.ep, '#ff5a52']]) {
+        const e = {x:mk.x + ev.x*len, y:mk.y + ev.y*len}, E = S2(e);
         ctx.strokeStyle = colr; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
         ctx.beginPath(); ctx.moveTo(M.x, M.y); ctx.lineTo(E.x, E.y); ctx.stroke(); ctx.setLineDash([]);
       }
@@ -1010,6 +1117,7 @@ function raceReadouts(){
 }
 
 function renderWind(c){
+  tideUI();
   setText($('windRead'), W.dir == null ? '--°' : deg(W.dir));
   // bias
   const br = $('biasRead'), bs = $('biasSub'), bh = $('biasHint');
@@ -1150,6 +1258,7 @@ $('windSlider').addEventListener('input', e => setWind(+e.target.value));
 $('windMinus').onclick = () => setWind((W.dir ?? 0) - 5);
 $('windPlus').onclick = () => setWind((W.dir ?? 0) + 5);
 $('pingWind').onclick = async () => {
+  if (S.mount === 'gps') return toast('GPS-only mode: set wind with the slider, or from your tacks');
   await enableCompass();
   const take = () => {
     if (compassFresh()) { setWind(compass); toast('Wind ' + deg(W.dir) + ' (compass)'); buzz(60); }
@@ -1161,7 +1270,7 @@ $('pingWind').onclick = async () => {
 async function setTack(which){
   await enableCompass();
   const take = () => {
-    const h = heading();
+    const h = (TD.on && sog() > 0.5 && waterCourse() != null) ? waterCourse() : heading();
     if (h == null) return toast('No heading yet: sail a few seconds or enable compass');
     W[which] = Math.round(h) % 360; saveW(); buzz(60);
     toast((which === 'portBase' ? 'Port' : 'Starboard') + ' ref ' + deg(h)); renderNow();
@@ -1180,6 +1289,44 @@ $('pingMark').onclick = () => {
   const name = 'Pinged ' + hhmmss(Date.now()).slice(0,5);
   W.mark = {lat:fix.lat, lon:fix.lon, name}; W.marks.push({...W.mark}); saveW(); buzz(60); toast('Mark set ✓'); renderNow();
 };
+function tideUI(){
+  const t = tideNow(), b = tideBase();
+  $('tideArrow').style.transform = 'rotate(' + (t ? t.set : 0) + 'deg)';
+  $('tideArrow').style.visibility = t && t.rate ? 'visible' : 'hidden';
+  setText($('tideRead'), !TD.on ? 'OFF' : !t ? '--' : deg(t.set) + ' ' + t.rate.toFixed(1) + 'kn');
+  setText($('tideMode'), TD.mode === 'table' ? 'TABLE' : 'MANUAL');
+  let sub = '';
+  if (TD.mode === 'table') {
+    if (!b) sub = 'table needs HW time and rows';
+    else sub = 'HW' + (b.hrs >= 0 ? '+' : '−') + Math.abs(b.hrs).toFixed(1) + 'h · table ' + deg(b.set) + ' ' + b.rate.toFixed(1) + 'kn' +
+      (TD.adjSet || TD.adjRate ? ' · adjusted ' + signed(TD.adjSet, '°') + ' ' + (TD.adjRate >= 0 ? '+' : '−') + Math.abs(TD.adjRate).toFixed(1) + 'kn' : '');
+  } else sub = TD.on ? 'manual' : 'not applied';
+  setText($('tideSub'), sub);
+}
+function buildTideTable(){
+  const tb = $('tdTable');
+  let html = '<tr><th>HW</th><th>Dir °T</th><th>Spring kn</th><th>Neap kn</th></tr>';
+  for (let i = 0; i < 13; i++) {
+    const h = i - 6, r = TD.rows[i];
+    html += '<tr><td>' + (h === 0 ? 'HW' : (h > 0 ? '+' : '−') + Math.abs(h)) + '</td>' +
+      ['dir', 'sp', 'np'].map(k => '<td><input type="text" inputmode="decimal" data-row="' + i + '" data-k="' + k + '" value="' + (r[k] ?? '') + '"></td>').join('') + '</tr>';
+  }
+  tb.innerHTML = html;
+  tb.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => { TD.rows[+inp.dataset.row][inp.dataset.k] = inp.value.trim().replace(',', '.'); saveTD(); tideUI(); }));
+  $('tdHw').value = TD.hw; $('tdRange').value = TD.range;
+}
+$$('[data-tide]').forEach(b => b.addEventListener('click', () => {
+  const d = +b.dataset.d, k = b.dataset.tide;
+  if (TD.mode === 'table') { if (k === 'set') TD.adjSet += d; else TD.adjRate = Math.round((TD.adjRate + d)*10)/10; }
+  else if (k === 'set') TD.set = norm360(TD.set + d); else TD.rate = Math.max(0, Math.round((TD.rate + d)*10)/10);
+  TD.on = true; saveTD(); buzz(30); tideUI(); renderNow();
+}));
+$('tideNone').onclick = () => { TD.on = false; TD.adjSet = 0; TD.adjRate = 0; saveTD(); toast('Tide off'); tideUI(); renderNow(); };
+$('tideMode').onclick = () => { TD.mode = TD.mode === 'table' ? 'manual' : 'table'; TD.adjSet = 0; TD.adjRate = 0; TD.on = true; saveTD(); toast(TD.mode === 'table' ? 'Tide from table' : 'Manual tide'); tideUI(); renderNow(); };
+$('tdHw').addEventListener('change', e => { TD.hw = e.target.value; saveTD(); tideUI(); });
+$('tdRange').addEventListener('change', e => { TD.range = e.target.value; saveTD(); tideUI(); });
+buildTideTable();
+
 $('legUp').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('UP'); };
 $('legDown').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('DOWN'); };
 $('raceReset').onclick = () => { RC.samples = []; RC.tackAngle = null; RC.meanWind = null; setLeg('PRE', true); toast('Race tracking reset'); };
@@ -1206,7 +1353,7 @@ function fillSetup(){
   $('optLen').value = S.boatLen; $('optOff').value = S.offset; $('optUnits').value = S.units;
   $('optWake').checked = S.wake; $('optContrast').checked = S.contrast; $('optVoice').checked = S.voice;
   $('optVibe').checked = S.vibe; $('optAutoLock').checked = S.autoLock;
-  $('optVar').value = S.variation; $('optHdr').value = S.headerThresh;
+  $('optVar').value = S.variation; $('optHdr').value = S.headerThresh; $('optMount').value = S.mount;
   updWake();
 }
 $('optLen').addEventListener('change', e => { const v = parseFloat(e.target.value); if (v > 0) { S.boatLen = v; saveS(); } fillSetup(); renderNow(); });
@@ -1217,6 +1364,7 @@ $('optContrast').addEventListener('change', e => { S.contrast = e.target.checked
 $('optVoice').addEventListener('change', e => { S.voice = e.target.checked; saveS(); });
 $('optVibe').addEventListener('change', e => { S.vibe = e.target.checked; saveS(); });
 $('optAutoLock').addEventListener('change', e => { S.autoLock = e.target.checked; saveS(); });
+$('optMount').addEventListener('change', e => { S.mount = e.target.value; saveS(); compass = null; toast(S.mount === 'gps' ? 'Heading from GPS course' : 'Compass mounting saved'); });
 $('optVar').addEventListener('change', e => { const v = parseFloat(e.target.value); if (Math.abs(v) <= 30) { S.variation = v; saveS(); } fillSetup(); });
 $('optHdr').addEventListener('change', e => { const v = parseFloat(e.target.value); if (v >= 2 && v <= 20) { S.headerThresh = v; saveS(); } fillSetup(); });
 $('testVoice').onclick = () => { primeAudio(); say('Five metres. Ten. Go!'); buzz([100,50,100]); };
