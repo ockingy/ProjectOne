@@ -543,7 +543,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.9.0';
+const VERSION = '1.9.1';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1103,8 +1103,9 @@ function arrowHead(ctx, x, y, dx, dy, s){ const px = -dy, py = dx; ctx.beginPath
 function placeholderXY(g, ref, bowW){
   const wd = windRef() ?? W.dir, base = g ? {x:(g.P.x + g.B.x)/2, y:(g.P.y + g.B.y)/2} : bowW;
   if (!base) return null;
-  const u = wd != null ? {x:Math.sin(wd*D2R), y:Math.cos(wd*D2R)} : g ? g.n : null;
-  return u ? {x:base.x + u.x*1000, y:base.y + u.y*1000} : null;
+  // no wind or line yet: park it due north so mark 1 is always on the map
+  const u = wd != null ? {x:Math.sin(wd*D2R), y:Math.cos(wd*D2R)} : g ? g.n : {x:0, y:1};
+  return {x:base.x + u.x*1000, y:base.y + u.y*1000};
 }
 function renderView(c, rem, up){
   const cv = $('viewCanvas'), dpr = window.devicePixelRatio || 1;
