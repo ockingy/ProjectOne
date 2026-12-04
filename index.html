@@ -71,6 +71,14 @@ header.bar{display:flex;gap:5px;align-items:center;padding:6px 6px;position:stic
 .sheet-in li button{min-height:48px}
 #importBar{position:fixed;left:8px;right:8px;top:60px;z-index:35;background:var(--panel);border:2px solid var(--accent);border-radius:14px;padding:8px;display:flex;gap:8px;align-items:center;font-size:15px}
 #importBar[hidden]{display:none}
+#dayBar{position:fixed;left:8px;right:8px;top:60px;z-index:35;background:var(--panel);border:2px solid var(--warn);border-radius:14px;padding:8px;display:flex;gap:8px;align-items:center;font-size:15px}
+#dayBar[hidden]{display:none}
+#dayBar span{flex:1}
+#finishBtn{background:var(--bad);border-color:var(--bad);color:#fff}
+#finAll.armed{background:var(--bad);border-color:var(--bad);color:#fff}
+.finsum{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 8px;text-align:center}
+.finsum div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 2px;font-size:18px;font-weight:800}
+.finsum small{color:var(--muted)}
 #importBar span{flex:1}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block}
 .dot.ok{background:var(--good)}.dot.meh{background:var(--warn)}
@@ -511,8 +519,20 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <div class="grid2"><button id="installLater">NOT NOW</button><button id="installClose" style="background:var(--accent);color:#001018;border-color:var(--accent)">OK</button></div>
   </div>
 </div>
+<div id="finishSheet" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2 id="finTitle">Race finished</h2>
+    <div class="finsum" id="finSum"></div>
+    <button id="finNext" class="wide-btn">NEXT RACE<small>same course · clears timer and track · keeps line, mark 1 and wind</small></button>
+    <button id="finCourse" class="wide-btn">NEW COURSE<small>clears line, marks, timer and track · keeps wind and tack angle</small></button>
+    <button id="finAll" class="wide-btn">RESET ALL<small>clears everything except club lines and settings</small></button>
+    <button id="finCancel" class="wide-btn">CANCEL</button>
+  </div>
+</div>
+<div id="dayBar" hidden><span id="dayTxt"></span><button id="dayYes">START FRESH</button><button id="dayNo">✕</button></div>
 <div id="tools" class="overlay" hidden>
   <div class="sheet-in">
+    <button id="finishBtn" class="wide-btn" style="margin:0 0 8px">🏁 FINISH RACE</button>
     <h2>Start timer</h2>
     <div class="row presets">
       <button data-preset="600">10</button>
@@ -539,7 +559,6 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     </div>
     <button id="windFromTacks" class="wide-btn">SET WIND FROM TACKS</button>
     <div class="hint" id="traceInfo" style="text-align:center;margin-top:6px"></div>
-    <button id="raceReset" class="wide-btn">RESET RACE TRACKING</button>
     <h2 style="margin-top:12px">Map layers</h2>
     <div class="layers"></div>
     <button id="toolsClose" class="wide-btn">CLOSE</button>
@@ -558,7 +577,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.9.4';
+const VERSION = '1.9.5';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -848,6 +867,7 @@ function timerChanged(){
   lastSecs = Math.ceil(r/1000);
   if (r > 0) distAnn = {};
   saveT(); renderNow();
+  if (typeof syncInstall === 'function') syncInstall();
 }
 function setRemaining(ms){
   ms = Math.max(0, ms);
@@ -872,7 +892,7 @@ function callout(s){
   else if (s % 60 === 0) { const m = s/60; say(m + (m === 1 ? ' minute' : ' minutes')); buzz([200, 100, 200]); }
 }
 function gun(c){
-  flash();
+  flash(); markUse();
   if (RC.leg === 'PRE') startRace();
   if (S.autoRace && activeTab !== 'view') setTimeout(() => setTab('view'), 1200);
   if (c.d != null && c.d > 0 && !c.outside) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
@@ -902,7 +922,7 @@ let layArmed = {PORT:true, STBD:true}, lastTackSmp = null;
 function circMean(arr){ let x = 0, y = 0; for (const a of arr) { x += Math.sin(a*D2R); y += Math.cos(a*D2R); } return norm360(Math.atan2(x, y)/D2R); }
 function windRef(){ return RC.leg !== 'PRE' && RC.meanWind != null ? RC.meanWind : W.dir; }
 function baseAngle(){ if (W.portBase != null && W.stbdBase != null) { const a = norm360(W.portBase - W.stbdBase); if (a >= 50 && a <= 140) return a; } return 90; }
-function tackAng(){ return RC.tackAngle || baseAngle(); }
+function tackAng(){ return RC.tackAngle || W.tackLearned || baseAngle(); }
 function impliedWind(smp, A){ return norm360(smp.tack === 'STBD' ? smp.cog + A/2 : smp.cog - A/2); }
 function setLeg(l, quiet){
   if (l === 'DOWN') RC.rounded = true;
@@ -1568,7 +1588,7 @@ function renderTools(){
   setText($('portRef'), W.portBase == null ? 'not set' : deg(W.portBase));
   setText($('stbdRef'), W.stbdBase == null ? 'not set' : deg(W.stbdBase));
   setText($('traceInfo'), RC.leg === 'PRE' ? 'Shift tracking starts at the gun, or when you tap UPWIND.' :
-    RC.samples.length + ' upwind samples · mean wind ' + (RC.meanWind == null ? '--' : deg(RC.meanWind)) + ' · tack angle ' + Math.round(tackAng()) + '°' + (RC.tackAngle ? '' : ' (from setup)'));
+    RC.samples.length + ' upwind samples · mean wind ' + (RC.meanWind == null ? '--' : deg(RC.meanWind)) + ' · tack angle ' + Math.round(tackAng()) + '°' + (RC.tackAngle ? '' : W.tackLearned ? ' (from last race)' : ' (from setup)'));
 }
 function renderWind(c){
   tideUI();
@@ -1758,7 +1778,10 @@ $('legPre').onclick = () => { if (RC.leg !== 'PRE') setLeg('PRE'); };
 $('legBtn').onclick = () => setLeg(RC.leg === 'DOWN' ? 'UP' : 'DOWN');
 const ZOOMS = ['COURSE', 'BOAT', 'LINE'];
 $('zoomBtn').onclick = () => { view.mode = ZOOMS[(ZOOMS.indexOf(view.mode) + 1) % ZOOMS.length]; view.modeT = Date.now(); buzz(30); renderNow(); };
-$('toolsBtn').onclick = () => { $('tools').hidden = false; renderTools(); };
+$('toolsBtn').onclick = () => {
+  setText($('finishBtn'), RC.leg !== 'PRE' || (T.running && remMs() <= 0) ? '🏁 FINISH RACE' : '↺ RESET: next race / new course / all');
+  $('tools').hidden = false; renderTools();
+};
 $('toolsClose').onclick = () => { $('tools').hidden = true; };
 $('tools').addEventListener('click', e => { if (e.target.id === 'tools') $('tools').hidden = true; });
 $('qPingPin').onclick = () => ping('pin');
@@ -1782,7 +1805,54 @@ $('nextMarkBtn').onclick = () => {
   const i = W.marks.findIndex(m => W.mark && m.lat === W.mark.lat && m.lon === W.mark.lon);
   W.mark = {...W.marks[(i + 1) % W.marks.length]}; saveW(); buzz(30); toast('Mark: ' + W.mark.name); renderNow();
 };
-$('raceReset').onclick = () => { RC.samples = []; RC.tackAngle = null; RC.meanWind = null; RC.track = []; RC.tacks = []; RC.rounded = false; lastImpl = null; setLeg('PRE', true); toast('Race tracking reset'); };
+/* ---------------- finish race / reset ---------------- */
+const markUse = () => { try { localStorage.setItem('sl.lastUse', Date.now()); } catch(e){} };
+function raceSummary(){
+  const rem = remMs(), up = T.running && rem <= 0;
+  let dist = 0;
+  for (let i = 1; i < RC.track.length; i++) { const a = RC.track[i-1], b = RC.track[i], d = toXY({lat:b[1], lon:b[2]}, {lat:a[1], lon:a[2]}); dist += Math.hypot(d.x, d.y); }
+  let big = 0; for (const t of RC.track) if (t[3] != null && Math.abs(t[3]) > Math.abs(big)) big = t[3];
+  return {time:up ? fmtClock(-rem, true) : '--', dist, tacks:RC.tacks.length, big};
+}
+function openFinish(){
+  const racing = RC.leg !== 'PRE' || (T.running && remMs() <= 0);
+  setText($('finTitle'), racing ? 'Race finished · what next?' : 'Reset · what next?');
+  const f = $('finSum');
+  if (racing) {
+    const r = raceSummary();
+    f.innerHTML = '<div>' + r.time + '<small>time</small></div><div>' + (r.dist ? fmtDist(r.dist) : '--') + '<small>sailed</small></div><div>' + r.tacks + '<small>tacks</small></div><div>' + (r.big ? signed(r.big, '°') : '--') + '<small>biggest shift</small></div>';
+    f.hidden = false;
+  } else f.hidden = true;
+  $('finAll').classList.remove('armed'); setText($('finAll').firstChild, 'RESET ALL');
+  $('tools').hidden = true; $('finishSheet').hidden = false;
+}
+function clearRace(){
+  if (RC.tackAngle) W.tackLearned = Math.round(RC.tackAngle);   // next race starts from today's real tack angle
+  T.running = false; T.remaining = T.preset*1000; ocs = false; gunDone = false;
+  RC.samples = []; RC.tackAngle = null; RC.meanWind = null; RC.track = []; RC.tacks = []; RC.rounded = false; lastImpl = null;
+  setLeg('PRE', true); saveW(); timerChanged(); markUse();
+}
+function clearCourse(){
+  Object.assign(L, {boat:null, pin:null, nudgeBoat:0, nudgePin:0, locked:false}); delete L.club; saveL();
+  W.mark = null; W.marks = []; saveW();
+  view.anchor = null; view.k = view.cx = view.cy = null;
+}
+function finishDone(msg){ $('finishSheet').hidden = true; $('dayBar').hidden = true; setTab('view'); toast(msg); buzz(60); renderNow(); }
+$('finishBtn').onclick = openFinish;
+$('timer').closest('.tclock').addEventListener('click', () => { if (RC.leg !== 'PRE' || (T.running && remMs() <= 0)) openFinish(); });
+$('finNext').onclick = () => { clearRace(); finishDone('Ready for the next race'); };
+$('finCourse').onclick = () => { clearRace(); clearCourse(); finishDone('New course: ping the line'); };
+$('finAll').onclick = () => {
+  const b = $('finAll');
+  if (!b.classList.contains('armed')) { b.classList.add('armed'); setText(b.firstChild, 'TAP AGAIN TO RESET ALL'); return; }
+  clearRace(); clearCourse();
+  Object.assign(W, {dir:null, portBase:null, stbdBase:null, tackLearned:null}); saveW(); $('windSlider').value = 0;
+  finishDone('Everything reset');
+};
+$('finCancel').onclick = () => { $('finishSheet').hidden = true; };
+$('finishSheet').addEventListener('click', e => { if (e.target.id === 'finishSheet') $('finishSheet').hidden = true; });
+$('dayYes').onclick = openFinish;
+$('dayNo').onclick = () => { $('dayBar').hidden = true; markUse(); };
 $('cbSet').onclick = () => {
   if (!L.boat) return toast('Ping the committee boat end first');
   const b = parseFloat($('cbBrg').value.replace(',', '.')), d0 = parseFloat($('cbDist').value.replace(',', '.')), unit = $('cbUnit').value;
@@ -2221,7 +2291,16 @@ $('windSlider').value = W.dir ?? 0;
 $('verInfo').textContent = 'SailHack v' + VERSION + ' · settings and pings are saved on this phone only.';
 if (T.running && remMs() <= 0) {
   if (T.rolling) { while (T.endAt <= Date.now()) T.endAt += T.preset*1000; saveT(); }
+  else if (remMs() < -6*3600000) { T.running = false; T.remaining = T.preset*1000; saveT(); if (RC.leg !== 'PRE') setLeg('PRE', true); }   // a race left running from an earlier day
   else { gunDone = true; if (RC.leg === 'PRE') startRace(); }   // the gun went while the app was closed
+}
+{
+  const lu = +localStorage.getItem('sl.lastUse') || 0, age = Date.now() - lu;
+  if (lu && age > 6*3600000 && RC.leg === 'PRE' && !T.running && (L.pin || L.boat || W.mark || W.dir != null)) {
+    const d = new Date(lu), same = d.toDateString() === new Date(Date.now() - 86400000).toDateString();
+    setText($('dayTxt'), 'Course from ' + (same ? 'yesterday' : d.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'})) + ' is still loaded.');
+    $('dayBar').hidden = false;
+  }
 }
 lastSecs = Math.ceil(remMs()/1000);
 startGps();
