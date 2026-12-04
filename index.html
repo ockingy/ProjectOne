@@ -1017,7 +1017,7 @@ function renderView(c, rem, up){
   let ex = g.len/2, ey = 15;
   if (c.bow) { ex = Math.max(ex, Math.abs(fx(c.bow)) + S.boatLen); ey = Math.max(ey, Math.abs(fy(c.bow)) + S.boatLen); }
   const mk = W.mark ? toXY(W.mark, g.ref) : null;
-  if (mk && RC.leg !== 'PRE') { ex = Math.max(ex, Math.abs(fx(mk)) + 20); ey = Math.max(ey, Math.abs(fy(mk)) + 20); }
+  if (mk && RC.leg !== 'PRE') { ex = Math.max(ex, Math.abs(fx(mk)) + 20); ey = Math.max(ey, (Math.abs(fy(mk)) + 20)*1.12); }
   const target = Math.min((w/2 - 28)/ex, (h/2 - 28)/ey);
   viewK = (viewK == null || target < viewK) ? target : viewK + (target - viewK)*0.15;
   const k = viewK, cx = w/2, cy = h/2;
@@ -1084,7 +1084,7 @@ function renderView(c, rem, up){
     }
     ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(M.x, M.y, 9, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = col.fg; ctx.font = '800 12px system-ui,sans-serif'; ctx.fillText('M1', M.x, M.y - 18);
+    ctx.fillStyle = col.fg; ctx.font = '800 12px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.fillText('MARK 1', M.x + 14, M.y + 1); ctx.textAlign = 'center';
   }
 
   if (!c.bow) return clear('waiting for GPS');
