@@ -571,6 +571,15 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <button id="finCancel" class="wide-btn">CANCEL</button>
   </div>
 </div>
+<div id="recallSheet" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2>General recall</h2>
+    <p class="hint" style="margin:0 0 6px">Back to pre-start: timer back to the preset, track cleared. Wind, tack angle and mark 1 stay.</p>
+    <button id="recKeep" class="wide-btn">RECALL · KEEP LINE<small>same pin and committee boat</small></button>
+    <button id="recRePing" class="wide-btn">RECALL · RE-PING LINE<small>clears the line ends so you can ping them again</small></button>
+    <button id="recCancel" class="wide-btn">CANCEL</button>
+  </div>
+</div>
 <div id="racesSheet" class="overlay" hidden>
   <div class="sheet-in">
     <h2>Saved races <span class="hint">on this phone</span></h2>
@@ -588,6 +597,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 <div id="tools" class="overlay" hidden>
   <div class="sheet-in">
     <div class="grid2" style="margin:0 0 8px"><button id="finishBtn">🏁 FINISH RACE</button><button id="racesBtn">📂 SAVED RACES</button></div>
+    <button id="recallBtn" class="wide-btn" style="margin:0 0 8px" hidden>↺ GENERAL RECALL</button>
     <h2>Start timer</h2>
     <div class="row presets">
       <button data-preset="600">10</button>
@@ -956,7 +966,7 @@ function gun(c, lateMs){
   // the phone was asleep or the app suspended at the gun: where the boat is now says nothing about the start
   if (lateMs) { toast('Started ' + fmtClock(lateMs, true) + ' ago while the screen was off'); return; }
   flash();
-  if (c.d != null && c.d > 0 && !c.outside && !ocsDismissed) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
+  if (c.d != null && c.d > 0 && !c.outside && !ocsDismissed) { ocs = true; buzz([300,100,300,100,300]); }   // over at the gun: red screen + vibration, no voice
   else { say('Go!'); buzz(800); }
 }
 
@@ -1123,7 +1133,7 @@ function tick(){
 
   const pre = T.running && rem > 0;
   if (c.d != null && T.running) {
-    if (pre && c.d > 0 && !ocs && !c.outside && !ocsDismissed) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
+    if (pre && c.d > 0 && !ocs && !c.outside && !ocsDismissed) ocs = true;   // over during the sequence: red screen and text only, silent
     else if (c.d < -1) { ocs = false; ocsDismissed = false; }
   } else if (!T.running) ocs = ocsDismissed = false;
 
@@ -1849,6 +1859,7 @@ const ZOOMS = ['COURSE', 'BOAT', 'LINE'];
 $('zoomBtn').onclick = () => { view.mode = ZOOMS[(ZOOMS.indexOf(view.mode) + 1) % ZOOMS.length]; view.modeT = Date.now(); buzz(30); renderNow(); };
 $('toolsBtn').onclick = () => {
   setText($('finishBtn'), RC.leg !== 'PRE' || (T.running && remMs() <= 0) ? '🏁 FINISH RACE' : '↺ RESET');
+  $('recallBtn').hidden = !(RC.leg !== 'PRE' || T.running);
   $('tools').hidden = false; renderTools();
 };
 $('toolsClose').onclick = () => { $('tools').hidden = true; };
@@ -1929,6 +1940,18 @@ $('finAll').onclick = async () => {
   finishDone('Everything reset' + m);
 };
 $('finCancel').onclick = () => { $('finishSheet').hidden = true; };
+// general recall: not a finished race, so nothing is saved; wind, tack angle and mark 1 are kept
+$('recallBtn').onclick = () => { $('tools').hidden = true; $('recallSheet').hidden = false; };
+$('recCancel').onclick = () => { $('recallSheet').hidden = true; };
+$('recallSheet').addEventListener('click', e => { if (e.target.id === 'recallSheet') $('recallSheet').hidden = true; });
+function recall(reping){
+  clearRace();
+  if (reping) { Object.assign(L, {boat:null, pin:null, nudgeBoat:0, nudgePin:0, locked:false}); delete L.club; saveL(); view.k = view.cx = view.cy = null; }
+  $('recallSheet').hidden = true; setTab('view');
+  toast('General recall · ' + (reping ? 'ping the line, then ' : '') + 'START at the next signal'); buzz(60); renderNow();
+}
+$('recKeep').onclick = () => recall(false);
+$('recRePing').onclick = () => recall(true);
 $('finishSheet').addEventListener('click', e => { if (e.target.id === 'finishSheet') $('finishSheet').hidden = true; });
 $('dayYes').onclick = openFinish;
 $('dayNo').onclick = () => { $('dayBar').hidden = true; markUse(); };
