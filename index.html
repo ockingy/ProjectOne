@@ -63,8 +63,8 @@ header.bar{display:flex;gap:5px;align-items:center;padding:6px 6px;position:stic
 .seg button{min-height:48px}
 .clpt{margin-top:8px}
 #clCanvas{display:block;width:100%;height:120px;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
-#sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;display:flex;align-items:flex-end}
-#sheet[hidden]{display:none}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;display:flex;align-items:flex-end}
+.sheet-in h2+.row,.sheet-in .grid3,.sheet-in .grid2{margin-top:4px}
 .sheet-in{background:var(--panel);width:100%;max-height:80vh;overflow:auto;padding:12px 12px calc(12px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0;border-top:2px solid var(--line)}
 .sheet-in h2{margin:0 0 6px;font-size:15px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .sheet-in li{grid-template-columns:1fr auto}
@@ -150,7 +150,7 @@ input[type=number],input[type=text],input[type=time],select{
 #qr{display:block;margin:8px auto;background:#fff;border-radius:8px;max-width:100%;image-rendering:pixelated}
 #shareUrl{word-break:break-all;text-align:center;font-size:14px;user-select:text;-webkit-user-select:text}
 
-nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;
   padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--bg);border-top:2px solid var(--line);z-index:10}
 nav.tabs button{min-height:58px;font-size:17px}
 #toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:12px 18px;border-radius:12px;
@@ -159,13 +159,31 @@ nav.tabs button{min-height:58px;font-size:17px}
 #ocsFlash{position:fixed;inset:0;pointer-events:none;background:#ff0000;opacity:0;z-index:29}
 body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 @keyframes ocsblink{50%{opacity:.6}}
-#viewCanvas{display:block;width:100%;height:42vh;min-height:260px;border-radius:14px;border:2px solid var(--line);background:var(--panel);touch-action:none}
+#viewCanvas{display:block;position:absolute;inset:0;width:100%;height:100%;border-radius:14px;border:2px solid var(--line);background:var(--panel);touch-action:none}
+#scr-view.active{display:flex;flex-direction:column;height:var(--raceH,70vh)}
+#scr-view .col-a{flex:1;display:flex;flex-direction:column;min-height:0}
+.mapwrap{flex:1;min-height:140px;position:relative}
+.tbar{display:flex;gap:6px;align-items:stretch;margin:4px 0 6px}
+.tclock{flex:1.5;background:var(--panel);border:2px solid var(--line);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;padding:2px}
+#timer{font-size:min(10vw,46px);line-height:1;white-space:nowrap}
+#timer.urgent{color:var(--warn)}
+#timerSub{font-size:10px;letter-spacing:.1em;color:var(--muted);white-space:nowrap;overflow:hidden;max-width:100%}
+.tbar button{flex:1;min-height:58px;font-size:16px;padding:4px;min-width:0}
+.tbar .tools{flex:0 0 50px;font-size:24px}
+#legBtn.on{background:var(--btn);color:var(--btnfg);border-color:var(--good)}
+.tiles3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 0}
+#scr-view .tile{padding:4px 4px 2px}
+#scr-view .tile .num{font-size:min(8.5vw,40px)}
+#scr-view .tile .sub{font-size:12px;min-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#qPing{margin:4px 0 0}
+#qPing .ping{min-height:72px}
+body.tab-view main{padding-bottom:0}
 .vtimer{display:flex;justify-content:space-between;align-items:center;margin:4px 2px;gap:6px}
 .vtimer .t{font-size:min(14vw,64px);line-height:1}
 .vtimer .s{font-size:14px;color:var(--muted);letter-spacing:.12em;text-align:right}
-#vStatus{text-align:center;font-size:18px;margin:6px 0;min-height:24px}
-#tackBanner{position:fixed;left:8px;right:8px;top:calc(52px + env(safe-area-inset-top));z-index:25;background:#d00000;color:#fff;
-  border:3px solid #fff;border-radius:14px;text-align:center;font-size:30px;padding:10px;animation:ocsblink 1s steps(1) infinite}
+#vStatus{text-align:center;font-size:15px;margin:4px 0 0;min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tackBanner{position:absolute;left:8px;right:8px;top:8px;z-index:25;background:#d00000;color:#fff;
+  border:3px solid #fff;border-radius:14px;text-align:center;font-size:22px;padding:6px;animation:ocsblink 1s steps(1) infinite}
 #traceCanvas{display:block;width:100%;height:140px;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 table.tdt{width:100%;border-collapse:collapse;font-size:14px}
 table.tdt th{color:var(--muted);font-size:11px;letter-spacing:.08em;padding:2px}
@@ -173,17 +191,14 @@ table.tdt td{padding:2px}
 table.tdt input{font-size:15px;padding:6px;text-align:center}
 /* ---- wide / landscape: two columns ---- */
 @media (orientation: landscape) and (min-width: 600px){
-  #scr-line.active,#scr-view.active{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
-  #scr-line .tiles{margin-top:0}
-  #scr-view .col-a{position:sticky;top:52px}
-  #viewCanvas{height:calc(100vh - 210px);min-height:200px}
+  #scr-view.active{display:grid;grid-template-columns:1.3fr 1fr;gap:10px;align-items:stretch}
+  #scr-view .col-b{overflow:auto}
+  #scr-view .tiles3{grid-template-columns:1fr}
   #scr-wind.active,#scr-setup.active{column-count:2;column-gap:12px}
   #scr-wind .card,#scr-setup .card{break-inside:avoid;-webkit-column-break-inside:avoid;margin-top:0;display:inline-block;width:100%}
   .tile.wide .num{font-size:min(12vw,120px,20vh)}
   .num{font-size:min(8vw,72px,15vh)}
-  #scr-view .tile .num{font-size:min(7vw,56px,14vh)}
-  #scr-view .tile.wide .num{font-size:min(9vw,84px,17vh)}
-  .vtimer .t{font-size:min(8vw,64px,12vh)}
+  #scr-view .tile .num{font-size:min(6vw,44px,11vh)}
 }
 /* ---- short screens (phone on its side): tighter controls ---- */
 @media (max-height: 500px){
@@ -204,8 +219,11 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   .timer-sub{margin-bottom:2px;font-size:12px}
   .tile{padding:4px 8px}
   .sub{font-size:13px;min-height:16px}
-  #viewCanvas{height:calc(100vh - 160px);min-height:160px}
-  #tackBanner{top:44px;font-size:22px;padding:6px}
+  .tbar button{min-height:44px;font-size:14px}
+  .tbar{margin:2px 0 4px}
+  #timer{font-size:min(8vw,32px)}
+  #qPing .ping{min-height:52px}
+  #tackBanner{font-size:20px;padding:4px}
 }
 @media (max-width: 360px){
   .pill{font-size:12px;padding:4px 6px}
@@ -213,6 +231,9 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   nav.tabs{gap:4px;padding-left:4px;padding-right:4px}
   nav.tabs button{font-size:14px;padding:4px 2px}
   .legsw button{font-size:13px;padding:4px 6px}
+  #timer{font-size:26px}
+  .tbar button{font-size:13px}
+  .tbar .tools{flex-basis:42px}
 }
 #flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:30;transition:opacity .4s}
 </style>
@@ -228,13 +249,50 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 </header>
 
 <main>
-<!-- ============ SCREEN 1: START ============ -->
-<section class="screen active" id="scr-line">
+<!-- ============ SCREEN 1: RACE (map) ============ -->
+<section class="screen active" id="scr-view">
  <div class="col-a">
-  <div id="setupStrip" hidden></div>
-  <button id="lineSum" class="linesum" hidden></button>
-  <div class="line-box" id="lineBox">
-    <h2 class="boxh">Start line<button class="q" aria-label="Help">?</button></h2>
+  <div class="tbar">
+    <div class="tclock"><span id="timer">5:00</span><small id="timerSub">READY</small></div>
+    <button id="startBtn">START</button>
+    <button id="syncBtn">SYNC</button>
+    <button id="legBtn" hidden>UPWIND ▾</button>
+    <button id="zoomBtn" hidden>⊕ COURSE</button>
+    <button id="toolsBtn" class="tools" aria-label="Timer and race tools">⋯</button>
+  </div>
+  <div class="mapwrap"><canvas id="viewCanvas"></canvas><div id="tackBanner" hidden></div></div>
+ </div>
+ <div class="col-b">
+  <div id="vStatus">ping both ends</div>
+  <div class="tiles3" id="vTiles">
+    <div class="tile" id="vTile1">
+      <span class="cap" id="vCap1">To line</span>
+      <div class="num" id="vTime">--</div>
+      <div class="sub" id="vTimeSub"></div>
+    </div>
+    <div class="tile">
+      <span class="cap" id="vCap2">Burn</span>
+      <div class="num" id="vBurn">--</div>
+      <div class="sub" id="vBurnSub"></div>
+    </div>
+    <div class="tile" id="vTile3">
+      <span class="cap" id="vCap3">SOG</span>
+      <div class="num" id="vDist">--</div>
+      <div class="sub" id="vDistSub"></div>
+    </div>
+  </div>
+  <div class="grid2" id="qPing" hidden>
+    <button class="ping pin" id="qPingPin">PING PIN<small>PORT END</small></button>
+    <button class="ping boat" id="qPingBoat">PING BOAT<small>STARBOARD END</small></button>
+  </div>
+  <button id="nextMarkBtn" class="wide-btn" hidden>NEXT MARK ▸</button>
+ </div>
+</section>
+
+<!-- ============ SCREEN 2: COURSE ============ -->
+<section class="screen" id="scr-wind">
+  <div class="card" id="lineBox">
+    <h2>Start line<button class="q" aria-label="Help">?</button></h2>
     <div class="ends">
       <div class="end">
         <button class="ping pin" id="pingPin" data-lockable>PING PIN<small>PORT END</small></button>
@@ -269,95 +327,6 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <p class="hint help">Ping each end as you pass it, or load a saved club line. Nudge: + moves that end outward along the line (longer line), − moves it inward, for when you pinged a few metres off the mark or committee boat. ⇄ swaps the ends if the course side is wrong. Once both ends are set the line locks against spray; slide to unlock.</p>
   </div>
 
-  <div class="timer" id="timer">5:00</div>
-  <div class="timer-sub" id="timerSub">READY</div>
-  <div class="row presets">
-    <button data-preset="600">10</button>
-    <button data-preset="300">5</button>
-    <button data-preset="240">4</button>
-    <button data-preset="180">3</button>
-    <button data-preset="60">1</button>
-  </div>
-  <div class="row ctl">
-    <button id="startBtn">START</button>
-    <button id="resetBtn" data-lockable>RESET</button>
-  </div>
-  <div class="row ctl4">
-    <button id="minusBtn">−1m</button>
-    <button id="syncBtn">SYNC</button>
-    <button id="plusBtn">+1m</button>
-    <button id="rollBtn" title="Rolling start: auto-restart at the preset when the timer reaches 0:00">ROLL</button>
-  </div>
- </div>
- <div class="col-b">
-  <div class="tiles">
-    <div class="tile wide" id="distTile">
-      <span class="cap" id="distCap">Distance to line</span>
-      <div class="num" id="dist">--</div>
-      <div class="sub" id="distSub">ping both ends</div>
-    </div>
-    <div class="tile">
-      <span class="cap">Time to burn</span>
-      <div class="num" id="burn">--</div>
-      <div class="sub" id="burnSub"></div>
-    </div>
-    <div class="tile" id="sogTile" title="Tap to change units">
-      <span class="cap">SOG</span>
-      <div class="num" id="sog">--</div>
-      <div class="sub" id="sogUnit">kn</div>
-    </div>
-  </div>
- </div>
-</section>
-
-<!-- ============ SCREEN 2: RACE ============ -->
-<section class="screen" id="scr-view">
- <div class="col-a">
-  <div class="vtimer"><span class="t" id="vTimer">5:00</span>
-    <span class="legsw"><button id="legUp">UPWIND</button><button id="legDown">DOWNWIND</button></span></div>
-  <div class="s" id="vTimerSub" hidden>READY</div>
-  <canvas id="viewCanvas"></canvas>
- </div>
- <div class="col-b">
-  <div id="vStatus">ping both ends</div>
-  <div class="tiles">
-    <div class="tile wide" id="vTile1">
-      <span class="cap" id="vCap1">Time to line on this heading</span>
-      <div class="num" id="vTime">--</div>
-      <div class="sub" id="vTimeSub"></div>
-    </div>
-    <div class="tile">
-      <span class="cap" id="vCap2">Burn</span>
-      <div class="num" id="vBurn">--</div>
-      <div class="sub" id="vBurnSub">vs countdown</div>
-    </div>
-    <div class="tile">
-      <span class="cap" id="vCap3">Dist on heading</span>
-      <div class="num" id="vDist">--</div>
-      <div class="sub" id="vDistSub"></div>
-    </div>
-  </div>
-  <button id="nextMarkBtn" class="wide-btn" hidden>NEXT MARK ▸</button>
-
-  <div class="card" id="shiftCard">
-    <h2>Shifts (lift / header)<button class="q" aria-label="Help">?</button></h2>
-    <div class="big-read" id="shiftRead">--</div>
-    <div class="mid-read" id="shiftSub">set tack references</div>
-    <canvas id="traceCanvas"></canvas>
-    <div class="hint" id="traceInfo" style="text-align:center"></div>
-    <div class="grid2" style="margin-top:6px">
-      <button id="setPort">PORT TACK<small id="portRef">not set</small></button>
-      <button id="setStbd">STBD TACK<small id="stbdRef">not set</small></button>
-    </div>
-    <button id="windFromTacks" style="width:100%;margin-top:6px">SET WIND FROM TACKS</button>
-    <button id="raceReset" style="width:100%;margin-top:6px">RESET RACE TRACKING</button>
-    <p class="hint help">Before the start, sail close-hauled on each tack and tap its button: this sets the line bias and seeds the wind. To track shifts without a start (practice), set the wind and tap UPWIND at the top. From the gun the app learns the wind by itself from steady close-hauled sailing on upwind legs only. Lift is green (+), header red (−). A header bigger than the threshold in SETUP, held for 15 s, calls “Header. Tack.” Legs switch automatically after rounding a mark; use UPWIND / DOWNWIND if it gets it wrong.</p>
-  </div>
- </div>
-</section>
-
-<!-- ============ SCREEN 3: COURSE ============ -->
-<section class="screen" id="scr-wind">
   <div class="card">
     <h2>Wind direction<button class="q" aria-label="Help">?</button></h2>
     <div class="big-read" id="windRead">--°</div>
@@ -409,7 +378,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   </div>
 </section>
 
-<!-- ============ SCREEN 4: SETUP ============ -->
+<!-- ============ SCREEN 3: SETTINGS ============ -->
 <section class="screen" id="scr-setup">
   <div class="card">
     <h2>Boat<button class="q" aria-label="Help">?</button></h2>
@@ -499,6 +468,12 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   </div>
 
   <div class="card">
+    <h2>Race map<button class="q" aria-label="Help">?</button></h2>
+    <div class="layers"></div>
+    <p class="hint help">The race map turns so the wind blows from the top once racing. The grid is fixed to the mean wind; the wind ladder follows the wind now, so it tilts away from the grid when the wind shifts. Track colours: blue = lifted, orange = headed, pale = not close-hauled. These switches are also under ⋯ on the RACE tab.</p>
+  </div>
+
+  <div class="card">
     <h2>Share with crew</h2>
     <canvas id="qr" width="264" height="264"></canvas>
     <div id="shareUrl"></div>
@@ -514,29 +489,61 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 </section>
 </main>
 
-<div id="sheet" hidden>
+<div id="sheet" class="overlay" hidden>
   <div class="sheet-in">
     <h2>Club start lines <span class="hint">nearest first</span></h2>
     <ul class="marks" id="sheetList"></ul>
     <button id="sheetClose" class="wide-btn">CLOSE</button>
   </div>
 </div>
+<div id="tools" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2>Start timer</h2>
+    <div class="row presets">
+      <button data-preset="600">10</button>
+      <button data-preset="300">5</button>
+      <button data-preset="240">4</button>
+      <button data-preset="180">3</button>
+      <button data-preset="60">1</button>
+    </div>
+    <div class="row ctl4">
+      <button id="minusBtn">−1m</button>
+      <button id="plusBtn">+1m</button>
+      <button id="rollBtn" title="Rolling start: auto-restart at the preset when the timer reaches 0:00">ROLL</button>
+      <button id="resetBtn" data-lockable>RESET</button>
+    </div>
+    <h2>Leg</h2>
+    <div class="grid3">
+      <button id="legPre">PRE-START</button><button id="legUp">UPWIND</button><button id="legDown">DOWNWIND</button>
+    </div>
+    <p class="hint">Practice without a start: set the wind on COURSE (or with the tack buttons below), then tap UPWIND.</p>
+    <h2>Wind from your tacks</h2>
+    <div class="grid2">
+      <button id="setPort">PORT TACK<small id="portRef">not set</small></button>
+      <button id="setStbd">STBD TACK<small id="stbdRef">not set</small></button>
+    </div>
+    <button id="windFromTacks" class="wide-btn">SET WIND FROM TACKS</button>
+    <div class="hint" id="traceInfo" style="text-align:center;margin-top:6px"></div>
+    <button id="raceReset" class="wide-btn">RESET RACE TRACKING</button>
+    <h2 style="margin-top:12px">Map layers</h2>
+    <div class="layers"></div>
+    <button id="toolsClose" class="wide-btn">CLOSE</button>
+  </div>
+</div>
 <div id="importBar" hidden><span id="importTxt"></span><button id="importYes">IMPORT</button><button id="importNo">✕</button></div>
 
 <nav class="tabs">
-  <button data-tab="line" class="on">START</button>
-  <button data-tab="view">RACE</button>
+  <button data-tab="view" class="on">RACE</button>
   <button data-tab="wind">COURSE</button>
-  <button data-tab="setup">SETUP</button>
+  <button data-tab="setup">SETTINGS</button>
 </nav>
 <div id="toast"></div>
 <div id="flash"></div>
 <div id="ocsFlash"></div>
-<div id="tackBanner" hidden></div>
 
 <script>
 'use strict';
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -544,7 +551,7 @@ const $$ = sel => Array.from(document.querySelectorAll(sel));
 function load(k, d){ try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || '{}')); } catch(e){ return Object.assign({}, d); } }
 function save(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 const K = {s:'sl.settings', l:'sl.line', w:'sl.wind', t:'sl.timer'};
-const S = load(K.s, {boatLen:7, offHelm:6, offTrim:4, offBow:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true, variation:0, headerThresh:5, mount:'top', head:'AUTO', autoRace:true, cbUnit:'nm'});
+const S = load(K.s, {boatLen:7, offHelm:6, offTrim:4, offBow:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true, variation:0, headerThresh:5, mount:'top', head:'AUTO', autoRace:true, cbUnit:'nm', layers:{grid:true, track:true, shiftCol:true, tacks:true, ladder:true, strip:true}});
 const L = load(K.l, {boat:null, pin:null, nudgeBoat:0, nudgePin:0, locked:false});
 const W = load(K.w, {dir:null, portBase:null, stbdBase:null, mark:null, marks:[]});
 const T = load(K.t, {preset:300, running:false, endAt:0, remaining:300000, rolling:false});
@@ -851,7 +858,7 @@ function callout(s){
 function gun(c){
   flash();
   if (RC.leg === 'PRE') startRace();
-  if (S.autoRace && activeTab === 'line') setTimeout(() => setTab('view'), 1200);
+  if (S.autoRace && activeTab !== 'view') setTimeout(() => setTab('view'), 1200);
   if (c.d != null && c.d > 0 && !c.outside) { ocs = true; say('Over early!'); buzz([300,100,300,100,300]); }
   else { say('Go!'); buzz(800); }
 }
@@ -869,7 +876,8 @@ function tideDriftText(g){
 
 /* ---------------- race tracking: legs, upwind shifts, laylines ---------------- */
 const RK = 'sl.race';
-const RC = load(RK, {leg:'PRE', samples:[], meanWind:null, tackAngle:null});
+const RC = load(RK, {leg:'PRE', samples:[], meanWind:null, tackAngle:null, track:[], tacks:[], rounded:false});
+let lastImpl = null;   // latest wind implied by steady close-hauled sailing {w, t}
 const saveR = () => save(RK, RC);
 let hist = [], steady = null, cur = null, lastRace = 0, lastSampleT = 0;
 let offWindSince = null, chSince = null, nearMark = false;
@@ -881,13 +889,14 @@ function baseAngle(){ if (W.portBase != null && W.stbdBase != null) { const a = 
 function tackAng(){ return RC.tackAngle || baseAngle(); }
 function impliedWind(smp, A){ return norm360(smp.tack === 'STBD' ? smp.cog + A/2 : smp.cog - A/2); }
 function setLeg(l, quiet){
-  RC.leg = l; offWindSince = chSince = null; nearMark = false; headerSince = null; headerCalled = false; layArmed = {PORT:true, STBD:true};
+  if (l === 'DOWN') RC.rounded = true;
+  RC.leg = l; RC.legT = Math.round(Date.now()/1000); offWindSince = chSince = null; nearMark = false; headerSince = null; headerCalled = false; layArmed = {PORT:true, STBD:true};
   saveR();
   if (!quiet) { toast(l === 'UP' ? 'Upwind leg' : l === 'DOWN' ? 'Downwind leg' : 'Pre-start'); if (l !== 'PRE') say(l === 'UP' ? 'Upwind leg' : 'Downwind leg'); }
   renderNow();
 }
 function startRace(){
-  RC.samples = []; RC.tackAngle = null;
+  RC.samples = []; RC.tackAngle = null; RC.track = []; RC.tacks = []; RC.rounded = false;
   RC.meanWind = W.dir != null ? W.dir : (W.portBase != null && W.stbdBase != null ? norm360(W.stbdBase + norm360(W.portBase - W.stbdBase)/2) : null);
   setLeg('UP', true);
 }
@@ -913,10 +922,18 @@ function raceUpdate(){
     if (Math.abs(Math.abs(off) - A/2) <= 25) {
       const tack = off < 0 ? 'STBD' : 'PORT', imp = impliedWind({cog:steady.cog, tack}, A), shift = norm180(imp - w);
       cur = {tack, cog:steady.cog, implied:imp, shift, lift:tack === 'STBD' ? shift : -shift};
+      lastImpl = {w:imp, t:now};
       RC.vb = RC.vb ? RC.vb*0.95 + s*0.05 : s;            // boat speed through the water, close-hauled
     }
   }
   if (RC.leg === 'PRE') return;
+  // track: one point every 2 s for the whole race [t s, lat, lon, lift or null, upwind 1/0]
+  const lt = RC.track.length ? RC.track[RC.track.length - 1][0] : 0;
+  if (fixFresh() && now/1000 - lt >= 2) {
+    RC.track.push([Math.round(now/1000), Math.round(fix.lat*1e6)/1e6, Math.round(fix.lon*1e6)/1e6, RC.leg === 'UP' && cur ? Math.round(cur.lift) : null, RC.leg === 'UP' ? 1 : 0]);
+    if (RC.track.length > 4000) RC.track.splice(0, RC.track.length - 4000);
+    if (RC.track.length % 10 === 0) saveR();
+  }
   // automatic leg changes
   if (W.mark && fixFresh()) { const d = toXY(W.mark, fix); if (Math.hypot(d.x, d.y) < 30) nearMark = true; }
   if (RC.leg === 'UP') {
@@ -935,6 +952,9 @@ function raceUpdate(){
     RC.samples = RC.samples.filter(x => now - x.t < 30*60000);
     // learn the tacking angle across each tack (steady heading just before vs just after: the wind barely changes in between)
     if (lastTackSmp && lastTackSmp.tack !== cur.tack && now - lastTackSmp.t < 90000) {
+      const tm = (lastTackSmp.t + now)/2000; let best = null;
+      for (const p of RC.track) if (!best || Math.abs(p[0] - tm) < Math.abs(best[0] - tm)) best = p;
+      if (best) { RC.tacks.push({t:Math.round(tm), lat:best[1], lon:best[2], cog:Math.round(cur.cog), lift:Math.round(cur.lift)}); if (RC.tacks.length > 200) RC.tacks.shift(); }
       const est = Math.abs(norm180(cur.cog - lastTackSmp.cog));
       if (est >= 55 && est <= 130) RC.tackAngle = RC.tackAngle ? RC.tackAngle*0.6 + est*0.4 : est;
     }
@@ -987,27 +1007,6 @@ function layText(lay){
 }
 const fmtDist = m => m >= 1852 ? (m/1852).toFixed(2) + 'nm' : Math.round(m) + 'm';
 function signed(v, unit){ const r = Math.round(v); return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r) + unit; }
-function drawTrace(){
-  const cv = $('traceCanvas'), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
-  if (!w || !h) return;
-  if (cv.width !== Math.round(w*dpr)) { cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
-  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-  const now = Date.now(), span = 20*60000, mid = h/2, sc = (h/2 - 8)/20, th = S.headerThresh;
-  ctx.strokeStyle = cssVar('--muted'); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
-  for (const y of [mid - th*sc, mid + th*sc]) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-  ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(w, mid); ctx.stroke();
-  ctx.fillStyle = cssVar('--muted'); ctx.font = '700 11px system-ui,sans-serif'; ctx.textBaseline = 'top';
-  ctx.fillText('VEER ▲', 4, 3); ctx.textBaseline = 'bottom'; ctx.fillText('BACK ▼  · last 20 min', 4, h - 2);
-  const mw = RC.meanWind; if (mw == null) return;
-  const A = tackAng();
-  for (const smp of RC.samples) {
-    if (now - smp.t > span) continue;
-    const v = Math.max(-20, Math.min(20, norm180(impliedWind(smp, A) - mw)));
-    ctx.fillStyle = smp.tack === 'PORT' ? '#ff5a52' : '#2ee86a';
-    ctx.fillRect(w - (now - smp.t)/span*w - 1.5, mid - v*sc - 1.5, 3, 3);
-  }
-}
-
 /* ---------------- main loop ---------------- */
 function tick(){
   raceUpdate();
@@ -1046,7 +1045,7 @@ function tick(){
 function renderNow(){ render(compute(), remMs()); }
 
 /* ---------------- rendering ---------------- */
-let activeTab = 'line', lineEdit = false;
+let activeTab = 'view', lineEdit = false;
 function render(c, rem){
   document.body.classList.toggle('ocs', ocs);
   document.body.classList.toggle('locked', !!L.locked);
@@ -1070,49 +1069,14 @@ function render(c, rem){
   // timer
   const up = T.running && rem <= 0;
   setText($('timer'), up ? '+' + fmtClock(-rem, true) : fmtClock(rem));
-  setCls($('timer'), 'timer' + (!up && T.running && rem <= 60000 ? ' urgent' : ''));
+  setCls($('timer'), !up && T.running && rem <= 60000 ? 'urgent' : '');
   setText($('timerSub'), ocs ? 'OCS — OVER EARLY' : up ? 'RACING' : T.running ? (T.rolling ? 'ROLLING SEQUENCE' : 'START SEQUENCE') : (rem === T.preset*1000 ? 'READY' : 'PAUSED'));
   const sb = $('startBtn'); setText(sb, T.running ? 'PAUSE' : 'START'); sb.classList.toggle('running', T.running);
+  const racingNow = RC.leg !== 'PRE';
+  sb.hidden = $('syncBtn').hidden = racingNow; $('legBtn').hidden = $('zoomBtn').hidden = !racingNow;
+  if (racingNow) { setText($('legBtn'), RC.leg === 'DOWN' ? 'DOWNWIND ▾' : 'UPWIND ▾'); setText($('zoomBtn'), '⊕ ' + view.mode); }
   $('rollBtn').classList.toggle('on', !!T.rolling);
   $$('[data-preset]').forEach(b => b.classList.toggle('on', +b.dataset.preset === T.preset));
-
-  // distance
-  const dEl = $('dist'), dSub = $('distSub'), dCap = $('distCap');
-  if (!c.g) { setText(dEl, '--'); setText(dSub, 'ping both ends'); setText(dCap, 'Distance to line'); setCls(dEl, 'num'); }
-  else if (c.d == null) { setText(dEl, '--'); setText(dSub, 'waiting for GPS'); setCls(dEl, 'num'); }
-  else {
-    const beyond = c.along < 0 ? ' · ◀ outside pin' : c.along > c.g.len ? ' · outside boat ▶' : '';
-    if (c.d > 0 && c.outside) {
-      setText(dCap, 'OUTSIDE END');
-      setText(dEl, '+' + fmtM(c.d) + 'm');
-      setCls(dEl, 'num warn');
-    } else if (c.d > 0) {
-      setText(dCap, up && !ocs ? 'Past the line' : 'OVER THE LINE');
-      setText(dEl, '+' + fmtM(c.d) + 'm');
-      setCls(dEl, 'num ' + (up && !ocs ? 'good' : 'bad'));
-    } else {
-      setText(dCap, 'Distance to line');
-      setText(dEl, fmtM(-c.d) + 'm');
-      setCls(dEl, 'num');
-    }
-    setText(dSub, (Math.abs(c.d)/S.boatLen).toFixed(1) + ' BL' + beyond);
-  }
-
-  // time to burn
-  const bEl = $('burn'), bSub = $('burnSub');
-  if (c.d == null || rem <= 0 || !T.running && rem === 0) { setText(bEl, '--'); setCls(bEl, 'num'); setText(bSub, c.d == null ? '' : up ? 'started' : ''); }
-  else if (c.d > 0) { setText(bEl, 'OVER'); setCls(bEl, 'num bad'); setText(bSub, 'dip back'); }
-  else if (c.ttl == null) { setText(bEl, '--'); setCls(bEl, 'num'); setText(bSub, 'not closing'); }
-  else {
-    const burn = rem/1000 - c.ttl;
-    setText(bEl, (burn >= 0 ? '+' : '−') + Math.abs(burn).toFixed(0) + 's');
-    setCls(bEl, 'num ' + (burn >= 0 ? 'good' : burn > -5 ? 'warn' : 'bad'));
-    setText(bSub, 'line in ' + Math.round(c.ttl) + 's');
-  }
-
-  // SOG
-  setText($('sog'), fixFresh() ? spd(sog()) : '--');
-  setText($('sogUnit'), UNITS[S.units].l + (cog() != null ? ' · ' + deg(cog()) : ''));
 
   // line info
   const pi = $('pinInfo'), bi = $('boatInfo');
@@ -1122,141 +1086,312 @@ function render(c, rem){
   setText($('nudgePin'), nf(L.nudgePin)); setText($('nudgeBoat'), nf(L.nudgeBoat));
   setText($('tideLine'), tideDriftText(c.g));
   setText($('lineInfo'), c.g ? (L.club ? L.club.name + ' · ' : '') + 'Line ' + Math.round(c.g.len) + 'm · ' + (c.g.len/S.boatLen).toFixed(1) + ' BL · ' + deg(c.g.brg) : 'Line: --');
-  // START layout: line controls first until the line is set and locked, then a one-line summary
-  const lineSet = !!(L.pin && L.boat), showBox = !lineSet || !L.locked || lineEdit;
-  $('lineBox').hidden = !showBox;
-  const ls = $('lineSum'); ls.hidden = !lineSet;
-  if (lineSet) setText(ls, (L.club ? L.club.name + ' · ' : 'Line ') + (c.g ? Math.round(c.g.len) + ' m · ' + deg(c.g.brg) : '') + (L.locked ? ' · 🔒' : ' · unlocked') + (L.locked ? (lineEdit ? '  ▴' : '  ▾ edit') : ''));
-  const strip = $('setupStrip'), needStrip = !T.running && (!lineSet || W.dir == null || !W.mark);
-  strip.hidden = !needStrip;
-  if (needStrip) {
-    const it = (ok, t) => '<span class="' + (ok ? 'ok' : 'no') + '">' + t + ' ' + (ok ? '✓' : '✕') + '</span>';
-    const html = it(lineSet, 'Line') + ' · ' + it(W.dir != null, 'Wind') + ' · ' + it(!!W.mark, 'Mark 1');
-    if (strip.innerHTML !== html) strip.innerHTML = html;
-  }
-
   if (activeTab === 'wind') renderWind(c);
-  if (activeTab === 'view') { renderView(c, rem, up); renderShifts(); }
+  if (activeTab === 'view') renderView(c, rem, up);
+  if (!$('tools').hidden) renderTools();
   if (activeTab === 'setup') { renderMarks(); renderClubList(); }
 }
 
-/* ---------------- line view (plan view, line across the screen, course side up) ---------------- */
-let viewK = null;
+/* ---------------- RACE map ----------------
+   Pre-start: line across the screen, course side up, framed on the line and the boat.
+   Racing: turned so the mean wind blows from the top, framed on the whole beat (or the next mark downwind). */
+const view = {k:null, cx:null, cy:null, mode:'COURSE', modeT:0, peekUntil:0, hits:[], anchor:null, markKey:null, markPos:null, anim:null};
+const lay = k => !S.layers || S.layers[k] !== false;
 function cssVar(n){ return getComputedStyle(document.body).getPropertyValue(n).trim(); }
+function implNow(){ return lastImpl && Date.now() - lastImpl.t < 90000 ? lastImpl.w : null; }
+function arrowHead(ctx, x, y, dx, dy, s){ const px = -dy, py = dx; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dx*s + px*s*0.6, y - dy*s + py*s*0.6); ctx.lineTo(x - dx*s - px*s*0.6, y - dy*s - py*s*0.6); ctx.closePath(); ctx.fill(); }
+function placeholderXY(g, ref, bowW){
+  const wd = windRef() ?? W.dir, base = g ? {x:(g.P.x + g.B.x)/2, y:(g.P.y + g.B.y)/2} : bowW;
+  if (!base) return null;
+  const u = wd != null ? {x:Math.sin(wd*D2R), y:Math.cos(wd*D2R)} : g ? g.n : null;
+  return u ? {x:base.x + u.x*1000, y:base.y + u.y*1000} : null;
+}
 function renderView(c, rem, up){
-  setText($('vTimer'), $('timer').textContent);
-  setText($('vTimerSub'), $('timerSub').textContent);
   const cv = $('viewCanvas'), dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth, h = cv.clientHeight;
   if (!w || !h) return;
   if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) { cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
-  const ctx = cv.getContext('2d');
+  const ctx = cv.getContext('2d'), now = Date.now();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const col = {fg:cssVar('--fg'), muted:cssVar('--muted'), good:cssVar('--good'), bad:cssVar('--bad'), warn:cssVar('--warn'), accent:cssVar('--accent'), panel:cssVar('--panel')};
   if (ocs) col.panel = S.contrast ? '#ffffff' : '#1a0505';   // keep the plot readable while the screen flashes red
+  const hc = !!S.contrast;
   ctx.fillStyle = col.panel; ctx.fillRect(0, 0, w, h);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const g = c.g;
-  const vt = $('vTime'), vb = $('vBurn'), vd = $('vDist'), vs = $('vStatus');
-  const clear = msg => { setText(vt, '--'); setCls(vt, 'num'); setText(vb, '--'); setCls(vb, 'num'); setText(vd, '--'); setText($('vTimeSub'), ''); setText($('vDistSub'), ''); setText(vs, msg); setCls(vs, ''); };
-  if (!g) {
-    ctx.fillStyle = col.muted; ctx.font = '700 18px system-ui,sans-serif';
-    ctx.fillText('Ping both ends of the line', w/2, h/2);
-    return clear('ping both ends on the START screen');
-  }
-  // line frame: X along the line (pin left, boat right), Y towards the course side (up on screen)
-  const mid = {x:(g.P.x + g.B.x)/2, y:(g.P.y + g.B.y)/2};
-  const fx = p => (p.x - mid.x)*g.u.x + (p.y - mid.y)*g.u.y;
-  const fy = p => (p.x - mid.x)*g.n.x + (p.y - mid.y)*g.n.y;
-  // auto-zoom to fit both ends and the boat
-  let ex = g.len/2, ey = 15;
-  if (c.bow) { ex = Math.max(ex, Math.abs(fx(c.bow)) + S.boatLen); ey = Math.max(ey, Math.abs(fy(c.bow)) + S.boatLen); }
-  const mk = W.mark ? toXY(W.mark, g.ref) : null;
-  if (mk && RC.leg !== 'PRE') { ex = Math.max(ex, Math.abs(fx(mk)) + 20); ey = Math.max(ey, (Math.abs(fy(mk)) + 20)*1.12); }
-  const target = Math.min((w/2 - 28)/ex, (h/2 - 28)/ey);
-  viewK = (viewK == null || target < viewK) ? target : viewK + (target - viewK)*0.15;
-  const k = viewK, cx = w/2, cy = h/2;
-  const S2 = p => ({x:cx + fx(p)*k, y:cy - fy(p)*k});
-  const vec = v => ({x:v.x*g.u.x + v.y*g.u.y, y:-(v.x*g.n.x + v.y*g.n.y)});   // world dir -> screen dir
+  view.hits = [];
+  const g = c.g, racing = RC.leg !== 'PRE';
+  const lineSet = !!g;
+  $('qPing').hidden = racing || !!(L.pin && L.boat);
+  $('vTiles').hidden = !$('qPing').hidden;
+  $('nextMarkBtn').hidden = !racing || W.marks.length < 2;
+  setText($('qPingPin').querySelector('small'), L.pin ? 'PORT END ✓' : 'PORT END');
+  setText($('qPingBoat').querySelector('small'), L.boat ? 'STARBOARD END ✓' : 'STARBOARD END');
 
-  // course side label + scale bar
-  ctx.fillStyle = col.muted; ctx.font = '700 12px system-ui,sans-serif';
-  ctx.fillText('COURSE SIDE ▲', w/2, 14);
-  const step = [5,10,20,50,100,200,500,1000].find(m => m*k >= 50) || 1000;
-  ctx.strokeStyle = col.muted; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(12, h - 12); ctx.lineTo(12 + step*k, h - 12); ctx.stroke();
-  ctx.textAlign = 'left'; ctx.fillText(step + ' m', 12, h - 24); ctx.textAlign = 'center';
-
-  // start line: red until the gun, green after. Once racing it fades to a thin line with no labels.
-  const P = S2(g.P), B = S2(g.B), racing = RC.leg !== 'PRE', transit = L.club && L.club.type === 'transit';
-  ctx.globalAlpha = racing ? 0.4 : 1;
-  ctx.strokeStyle = racing ? col.muted : up ? col.good : col.bad; ctx.lineWidth = racing ? 2 : 6; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.lineTo(B.x, B.y); ctx.stroke();
-  if (transit) {   // end ticks instead of marks
-    ctx.lineWidth = racing ? 2 : 3;
-    for (const E of [P, B]) { ctx.beginPath(); ctx.moveTo(E.x, E.y - 12); ctx.lineTo(E.x, E.y + 12); ctx.stroke(); }
-  } else {
-    // pin buoy and committee boat
-    const r = racing ? 0.6 : 1;
-    ctx.fillStyle = '#ff8c1a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(P.x, P.y, 10*r, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#e8e8e8';
-    ctx.beginPath(); ctx.moveTo(B.x - 8*r, B.y - 16*r); ctx.lineTo(B.x + 8*r, B.y - 16*r); ctx.lineTo(B.x + 8*r, B.y + 10*r); ctx.lineTo(B.x, B.y + 18*r); ctx.lineTo(B.x - 8*r, B.y + 10*r); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // world reference: the pin once the line is set, otherwise the first fix
+  if (!g && !view.anchor && fixFresh()) view.anchor = {lat:fix.lat, lon:fix.lon};
+  const ref = g ? g.ref : view.anchor;
+  if (!ref) {
+    ctx.fillStyle = col.muted; ctx.font = '700 16px system-ui,sans-serif';
+    ctx.fillText('Waiting for GPS…', w/2, h/2);
+    return preReadouts(c, rem, up);
   }
-  ctx.globalAlpha = 1;
+  // bow position (compute() only has it once the line is set)
+  let bowW = c.bow || null;
+  if (!bowW && fixFresh()) {
+    const p = toXY(fix, ref), hh = heading(), off = roleOffset();
+    bowW = hh == null ? p : {x:p.x + Math.sin(hh*D2R)*off, y:p.y + Math.cos(hh*D2R)*off};
+  }
+  const dirW = c.dir || (heading() != null ? {x:Math.sin(heading()*D2R), y:Math.cos(heading()*D2R)} : null);
+
+  // frame: uy = screen up, ux = screen right, O = fixed origin (grid is anchored to it)
+  const wr = windRef();
+  let uy = racing && wr != null ? {x:Math.sin(wr*D2R), y:Math.cos(wr*D2R)} : g ? g.n : {x:0, y:1};
+  const ux = {x:uy.y, y:-uy.x};
+  const O = g ? {x:(g.P.x + g.B.x)/2, y:(g.P.y + g.B.y)/2} : {x:0, y:0};
+  const fx = p => (p.x - O.x)*ux.x + (p.y - O.y)*ux.y, fy = p => (p.x - O.x)*uy.x + (p.y - O.y)*uy.y;
+
+  // mark 1, or a placeholder 1 km upwind of the line until it is entered
+  const mkReal = W.mark ? toXY(W.mark, ref) : null;
+  const ph = mkReal ? null : placeholderXY(g, ref, bowW);
+  const mkKey = W.mark ? W.mark.lat.toFixed(6) + ',' + W.mark.lon.toFixed(6) : null;
+  if (mkKey !== view.markKey) {
+    if (mkKey && view.markPos) view.anim = {from:view.markPos, t0:now};
+    view.markKey = mkKey;
+  }
+  let mk = mkReal;
+  if (mkReal && view.anim) {
+    const f = Math.min(1, (now - view.anim.t0)/1200), e = 1 - Math.pow(1 - f, 3);
+    mk = {x:view.anim.from.x + (mkReal.x - view.anim.from.x)*e, y:view.anim.from.y + (mkReal.y - view.anim.from.y)*e};
+    if (f >= 1) view.anim = null;
+  }
+  view.markPos = mk || ph;
+  const target = mk || ph;
+
+  // what to fit on screen
+  if (view.mode !== 'COURSE' && now - view.modeT > 30000) view.mode = 'COURSE';
+  const peek = now < view.peekUntil;
+  const pts = [];
+  const add = p => { if (p) pts.push({x:fx(p), y:fy(p)}); };
+  let pad = 0;
   if (!racing) {
-    ctx.fillStyle = col.fg; ctx.font = '800 13px system-ui,sans-serif';
-    ctx.fillText(transit ? 'END' : 'PIN', P.x, P.y + 24); ctx.fillText(transit ? 'END' : 'BOAT', B.x, B.y + 30);
+    if (g) { add(g.P); add(g.B); }
+    add(bowW);
+    if (peek) add(target);
+    if (!g) pad = 60;
+  } else if (view.mode === 'BOAT') { add(bowW); pad = 120; }
+  else if (view.mode === 'LINE' && g) { add(g.P); add(g.B); add(bowW); }
+  else {
+    add(bowW);
+    if (RC.leg === 'UP') { add(target); if (g && !RC.rounded) { add(g.P); add(g.B); } }
+    else add(mkReal);
+  }
+  if (!pts.length) pts.push({x:0, y:0});
+  let x0 = Math.min(...pts.map(p => p.x)) - pad, x1 = Math.max(...pts.map(p => p.x)) + pad;
+  let y0 = Math.min(...pts.map(p => p.y)) - pad, y1 = Math.max(...pts.map(p => p.y)) + pad;
+  const minSpan = 40; if (x1 - x0 < minSpan) { const m = (x0 + x1)/2; x0 = m - minSpan/2; x1 = m + minSpan/2; } if (y1 - y0 < minSpan) { const m = (y0 + y1)/2; y0 = m - minSpan/2; y1 = m + minSpan/2; }
+  const mL = 34, mR = racing && RC.leg === 'UP' && lay('strip') ? 44 : 30, mT = 58, mB = 34;
+  const kT = Math.min((w - mL - mR)/(x1 - x0), (h - mT - mB)/(y1 - y0), 6);
+  const cxT = (x0 + x1)/2 - (mR - mL)/2/kT, cyT = (y0 + y1)/2 + (mT - mB)/2/kT;
+  if (view.k == null || kT < view.k*0.98) view.k = kT; else view.k += (kT - view.k)*0.15;
+  view.cx = view.cx == null ? cxT : view.cx + (cxT - view.cx)*0.25;
+  view.cy = view.cy == null ? cyT : view.cy + (cyT - view.cy)*0.25;
+  const k = view.k, cx = view.cx, cy = view.cy;
+  const S2 = p => ({x:w/2 + (fx(p) - cx)*k, y:h/2 - (fy(p) - cy)*k});
+  const vec = v => ({x:v.x*ux.x + v.y*ux.y, y:-(v.x*uy.x + v.y*uy.y)});
+  const onScreen = (P, m) => P.x > m && P.x < w - m && P.y > m && P.y < h - m;
+
+  // background grid, fixed to the frame
+  let step = [10, 25, 50, 100, 250, 500, 1000, 2000, 5000].find(m => m*k >= Math.min(w, h)/7) || 5000;
+  if (lay('grid')) {
+    ctx.strokeStyle = hc ? 'rgba(0,0,0,.16)' : 'rgba(160,190,215,.13)'; ctx.lineWidth = 1;
+    const fxa = cx - w/2/k, fxb = cx + w/2/k, fya = cy - h/2/k, fyb = cy + h/2/k;
+    ctx.beginPath();
+    for (let v = Math.ceil(fxa/step)*step; v <= fxb; v += step) { const X = w/2 + (v - cx)*k; ctx.moveTo(X, 0); ctx.lineTo(X, h); }
+    for (let v = Math.ceil(fya/step)*step; v <= fyb; v += step) { const Y = h/2 - (v - cy)*k; ctx.moveTo(0, Y); ctx.lineTo(w, Y); }
+    ctx.stroke();
+    ctx.fillStyle = col.muted; ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText('grid ' + (step >= 1000 ? step/1000 + ' km' : step + ' m'), w - 8, h - 10); ctx.textAlign = 'center';
   }
 
-  // tide arrow (bottom right)
-  const tn = tideNow();
-  if (tn && tn.rate > 0) {
-    const td = vec({x:Math.sin(tn.set*D2R), y:Math.cos(tn.set*D2R)}), ax = w - 34, ay = h - 46;
-    ctx.strokeStyle = '#b48cff'; ctx.fillStyle = '#b48cff'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(ax - td.x*16, ay - td.y*16); ctx.lineTo(ax + td.x*10, ay + td.y*10); ctx.stroke();
-    const tx = ax + td.x*16, ty = ay + td.y*16, px = -td.y, py = td.x;
-    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - td.x*10 + px*7, ty - td.y*10 + py*7); ctx.lineTo(tx - td.x*10 - px*7, ty - td.y*10 - py*7); ctx.closePath(); ctx.fill();
-    ctx.font = '700 11px system-ui,sans-serif'; ctx.fillText('TIDE ' + tn.rate.toFixed(1) + 'kn', ax - 6, ay + 28);
+  // wind ladder: rungs square to the wind now, every 100 m (or the grid step), upwind only
+  const wNow = implNow() ?? wr;
+  if (racing && RC.leg === 'UP' && lay('ladder') && wNow != null) {
+    const sp = Math.max(100, step), wu = {x:Math.sin(wNow*D2R), y:Math.cos(wNow*D2R)}, rd = {x:wu.y, y:-wu.x};
+    const anc = target || O, diag = (w + h)/k;
+    ctx.strokeStyle = hc ? 'rgba(0,60,140,.35)' : 'rgba(120,165,210,.38)'; ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    const base = bowW ? Math.round(((bowW.x - anc.x)*wu.x + (bowW.y - anc.y)*wu.y)/sp) : 0;
+    for (let i = base - 40; i <= base + 40; i++) {
+      const c0 = {x:anc.x + wu.x*i*sp, y:anc.y + wu.y*i*sp};
+      const A = S2({x:c0.x - rd.x*diag, y:c0.y - rd.y*diag}), B = S2({x:c0.x + rd.x*diag, y:c0.y + rd.y*diag});
+      ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y);
+    }
+    ctx.stroke();
   }
-  // wind arrow (top right) and favoured end
-  if (W.dir != null) {
-    const wd = vec({x:Math.sin((W.dir + 180)*D2R), y:Math.cos((W.dir + 180)*D2R)});
-    const ax = w - 34, ay = 40;
-    ctx.strokeStyle = col.accent; ctx.fillStyle = col.accent; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(ax - wd.x*18, ay - wd.y*18); ctx.lineTo(ax + wd.x*14, ay + wd.y*14); ctx.stroke();
-    const tx = ax + wd.x*18, ty = ay + wd.y*18, px = -wd.y, py = wd.x;
-    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - wd.x*10 + px*7, ty - wd.y*10 + py*7); ctx.lineTo(tx - wd.x*10 - px*7, ty - wd.y*10 - py*7); ctx.closePath(); ctx.fill();
-    ctx.font = '700 11px system-ui,sans-serif'; ctx.fillText('WIND', ax, ay + 30);
-    const bias = norm180(W.dir - (g.brg - 90));
-    if (Math.abs(bias) >= 1) {
-      const e = bias > 0 ? B : P;
-      ctx.strokeStyle = col.accent; ctx.lineWidth = 3; ctx.setLineDash([4, 4]);
-      ctx.beginPath(); ctx.arc(e.x, e.y, 22, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+
+  // start line: red until the gun; once racing a thin faint line with no labels
+  const transit = L.club && L.club.type === 'transit';
+  if (g) {
+    const P = S2(g.P), B = S2(g.B);
+    ctx.globalAlpha = racing ? 0.4 : 1;
+    ctx.strokeStyle = racing ? col.muted : up ? col.good : col.bad; ctx.lineWidth = racing ? 2 : 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+    if (transit) {
+      ctx.lineWidth = racing ? 2 : 3;
+      for (const E of [P, B]) { const n = vec(g.n); ctx.beginPath(); ctx.moveTo(E.x - n.x*12, E.y - n.y*12); ctx.lineTo(E.x + n.x*12, E.y + n.y*12); ctx.stroke(); }
+    } else {
+      const r = racing ? 0.6 : 1;
+      ctx.fillStyle = '#ff8c1a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(P.x, P.y, 10*r, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e8e8e8';
+      ctx.beginPath(); ctx.moveTo(B.x - 8*r, B.y - 16*r); ctx.lineTo(B.x + 8*r, B.y - 16*r); ctx.lineTo(B.x + 8*r, B.y + 10*r); ctx.lineTo(B.x, B.y + 18*r); ctx.lineTo(B.x - 8*r, B.y + 10*r); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    if (!racing) {
+      ctx.fillStyle = col.fg; ctx.font = '800 13px system-ui,sans-serif';
+      ctx.fillText(transit ? 'END' : 'PIN', P.x, P.y + 24); ctx.fillText(transit ? 'END' : 'BOAT', B.x, B.y + 30);
+      if (W.dir != null) {   // favoured end
+        const bias = norm180(W.dir - (g.brg - 90));
+        if (Math.abs(bias) >= 1) {
+          const e = bias > 0 ? B : P;
+          ctx.strokeStyle = col.good; ctx.lineWidth = 3; ctx.setLineDash([4, 4]);
+          ctx.beginPath(); ctx.arc(e.x, e.y, 22, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+        }
+      }
     }
   }
 
+  // track since the gun: short pale dashes, blue when lifted and orange when headed
+  if (racing && lay('track') && RC.track.length > 1) {
+    const legStart = RC.legT || 0, plain = hc ? '#5a7a99' : 'rgba(205,228,255,.75)';
+    ctx.lineWidth = 3; ctx.setLineDash([5, 5]); ctx.lineCap = 'butt';
+    const style = p => {
+      let colr = plain, a = 1;
+      if (lay('shiftCol') && p[4] && p[3] != null) {
+        colr = p[3] >= 0 ? (hc ? '#0057d9' : '#3d9bff') : (hc ? '#c25e00' : '#ff9a1f');
+        a = Math.abs(p[3]) >= 6 ? 1 : Math.abs(p[3]) >= 3 ? 0.8 : 0.6;
+      }
+      if (p[0] < legStart) a *= 0.4;
+      return colr + '|' + a;
+    };
+    let prev = null, run = null, off = 0;
+    const flush = () => { if (run && run.pts.length > 1) { const [colr, a] = run.key.split('|');
+      ctx.globalAlpha = +a; ctx.strokeStyle = colr; ctx.lineDashOffset = -run.off; ctx.beginPath(); ctx.moveTo(run.pts[0].x, run.pts[0].y);
+      for (const q of run.pts.slice(1)) ctx.lineTo(q.x, q.y); ctx.stroke(); } };
+    for (const p of RC.track) {
+      const P = S2(toXY({lat:p[1], lon:p[2]}, ref)), key = style(p);
+      if (prev && p[0] - prev.t <= 20) {
+        if (!run || run.key !== key) { flush(); run = {key, off, pts:[{x:prev.x, y:prev.y}]}; }
+        run.pts.push({x:P.x, y:P.y}); off += Math.hypot(P.x - prev.x, P.y - prev.y);
+      } else { flush(); run = null; }
+      prev = {x:P.x, y:P.y, t:p[0]};
+    }
+    flush();
+    ctx.globalAlpha = 1; ctx.setLineDash([]); ctx.lineDashOffset = 0; ctx.lineCap = 'round';
+  }
+
   // mark 1 and dashed laylines (green = starboard layline, red = port layline)
-  if (mk) {
+  const drawMarkHere = mk && (racing || peek || onScreen(S2(mk), 10));
+  if (drawMarkHere) {
     const M = S2(mk), LD = RC.leg === 'DOWN' ? null : layDirs();
-    if (LD) {
-      const len = Math.max(400, (c.bow ? Math.hypot(c.bow.x - mk.x, c.bow.y - mk.y) : 0)*1.6);
-      for (const [ev, colr] of [[LD.es, '#2ee86a'], [LD.ep, '#ff5a52']]) {
-        const e = {x:mk.x + ev.x*len, y:mk.y + ev.y*len}, E = S2(e);
-        ctx.strokeStyle = colr; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
+    if (LD && !view.anim) {
+      const len = Math.max(400, (bowW ? Math.hypot(bowW.x - mk.x, bowW.y - mk.y) : 0)*1.6);
+      for (const [ev, colr] of [[LD.es, hc ? '#007a1f' : '#2ee86a'], [LD.ep, hc ? '#c00000' : '#ff5a52']]) {
+        const E = S2({x:mk.x + ev.x*len, y:mk.y + ev.y*len});
+        ctx.strokeStyle = colr; ctx.lineWidth = 2.5; ctx.setLineDash([12, 8]);
         ctx.beginPath(); ctx.moveTo(M.x, M.y); ctx.lineTo(E.x, E.y); ctx.stroke(); ctx.setLineDash([]);
       }
     }
     ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(M.x, M.y, 9, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = col.fg; ctx.font = '800 12px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.fillText(RC.leg === 'DOWN' ? 'MARK' : 'MARK 1', M.x + 14, M.y + 1); ctx.textAlign = 'center';
+    ctx.fillStyle = col.fg; ctx.font = '800 12px system-ui,sans-serif';
+    ctx.fillText(RC.leg === 'DOWN' ? shortName(W.mark.name).toUpperCase() : 'MARK 1', M.x, M.y - 18);
+  } else if (ph && (racing || peek)) {
+    const M = S2(ph);
+    ctx.strokeStyle = col.muted; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.arc(M.x, M.y, 13, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = col.muted; ctx.font = '800 12px system-ui,sans-serif'; ctx.fillText('MARK 1?', M.x, M.y - 24);
+    ctx.font = '600 10px system-ui,sans-serif'; ctx.fillText('tap to enter', M.x, M.y + 24);
+    view.hits.push({x:M.x, y:M.y, r:36, fn:goMarkCard});
+  }
+  // pre-start: mark 1 as an arrow on the edge of the screen; tap to peek at the whole course
+  if (!racing && !peek && target && !(mk && onScreen(S2(mk), 10))) {
+    const T0 = S2(target), dx = T0.x - w/2, dy = T0.y - h/2, l = Math.hypot(dx, dy) || 1, ex = dx/l, ey = dy/l;
+    const tx = Math.abs(ex) > 1e-3 ? (w/2 - 24)/Math.abs(ex) : Infinity, ty = Math.abs(ey) > 1e-3 ? (h/2 - 24)/Math.abs(ey) : Infinity, t = Math.min(tx, ty);
+    const ax = w/2 + ex*t, ay = h/2 + ey*t, set = !!mk;
+    ctx.fillStyle = set ? '#ffd400' : col.muted; ctx.strokeStyle = '#000'; ctx.lineWidth = set ? 1.5 : 0;
+    arrowHead(ctx, ax + ex*10, ay + ey*10, ex, ey, 18); if (set) ctx.stroke();
+    const from = bowW || O, dist = Math.hypot(target.x - from.x, target.y - from.y);
+    ctx.fillStyle = set ? (hc ? '#000' : '#ffd400') : col.muted; ctx.font = '800 12px system-ui,sans-serif';
+    ctx.fillText(set ? 'M1 ' + fmtDist(dist) : 'M1 not set', Math.max(44, Math.min(w - 44, ax - ex*24)), Math.max(14, Math.min(h - 14, ay - ey*26)));
+    view.hits.push({x:ax, y:ay, r:44, fn:() => { view.peekUntil = Date.now() + 6000; renderNow(); }});
   }
 
-  if (!c.bow) return clear('waiting for GPS');
+  // tack markers: new heading and the shift when you tacked
+  if (racing && lay('tacks')) {
+    ctx.font = '700 11px system-ui,sans-serif'; ctx.textAlign = 'left';
+    for (const tk of RC.tacks) {
+      const P = S2(toXY(tk, ref)); if (!onScreen(P, -20)) continue;
+      ctx.globalAlpha = tk.t < (RC.legT || 0) ? 0.4 : 1;
+      ctx.fillStyle = col.fg; ctx.beginPath(); ctx.arc(P.x, P.y, 4, 0, Math.PI*2); ctx.fill();
+      ctx.fillText(pad3(tk.cog % 360) + '° ' + signed(tk.lift, ''), P.x + 7, P.y);
+    }
+    ctx.globalAlpha = 1; ctx.textAlign = 'center';
+  }
 
-  // projected course to the line
-  const bow = S2(c.bow);
-  if (c.proj) {
+  // tide arrow (bottom left)
+  const tn = tideNow();
+  if (tn && tn.rate > 0) {
+    const td = vec({x:Math.sin(tn.set*D2R), y:Math.cos(tn.set*D2R)}), ax = 30, ay = h - 44;
+    ctx.strokeStyle = '#b48cff'; ctx.fillStyle = '#b48cff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(ax - td.x*14, ay - td.y*14); ctx.lineTo(ax + td.x*8, ay + td.y*8); ctx.stroke();
+    arrowHead(ctx, ax + td.x*16, ay + td.y*16, td.x, td.y, 9);
+    ctx.font = '700 10px system-ui,sans-serif'; ctx.fillText('TIDE ' + tn.rate.toFixed(1), ax + 6, ay + 26);
+  }
+
+  // wind arrows (top left): grey = mean wind, coloured = the wind now
+  const wMean = racing ? wr : W.dir;
+  if (wMean != null) {
+    const ax = 30, ay = 30;
+    const drawW = (wd, colr, lw) => { const d = vec({x:Math.sin((wd + 180)*D2R), y:Math.cos((wd + 180)*D2R)});
+      ctx.strokeStyle = colr; ctx.fillStyle = colr; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(ax - d.x*16, ay - d.y*16); ctx.lineTo(ax + d.x*10, ay + d.y*10); ctx.stroke(); arrowHead(ctx, ax + d.x*18, ay + d.y*18, d.x, d.y, 9); };
+    const wn = racing ? implNow() : null;
+    if (wn != null) {
+      drawW(wMean, col.muted, 3); drawW(wn, col.accent, 3);
+      const sh = Math.round(norm180(wn - wMean));
+      ctx.fillStyle = col.accent; ctx.font = '800 11px system-ui,sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText(sh === 0 ? 'ON MEAN' : (sh > 0 ? 'VEER ' : 'BACK ') + Math.abs(sh) + '°', 8, ay + 34); ctx.textAlign = 'center';
+    } else {
+      drawW(wMean, col.accent, 3);
+      ctx.fillStyle = col.accent; ctx.font = '800 11px system-ui,sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText(racing ? 'MEAN ' + deg(wMean) : 'WIND ' + deg(wMean), 8, ay + 34); ctx.textAlign = 'center';
+    }
+  }
+
+  // shift strip (right edge): last 20 min of wind, newest at the top, right = veer
+  if (racing && RC.leg === 'UP' && lay('strip') && RC.meanWind != null) {
+    const sx = w - 30, sw = 22, sy0 = 56, sy1 = h - 40, span = 20*60000, A = tackAng();
+    ctx.fillStyle = hc ? 'rgba(0,0,0,.05)' : 'rgba(0,0,0,.25)'; ctx.fillRect(sx, sy0, sw, sy1 - sy0);
+    ctx.strokeStyle = col.muted; ctx.lineWidth = 1; ctx.strokeRect(sx, sy0, sw, sy1 - sy0);
+    ctx.beginPath(); ctx.moveTo(sx + sw/2, sy0); ctx.lineTo(sx + sw/2, sy1); ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = col.accent; ctx.lineWidth = 2; ctx.beginPath(); let first = true;
+    for (const smp of RC.samples) {
+      if (now - smp.t > span) continue;
+      const v = Math.max(-15, Math.min(15, norm180(impliedWind(smp, A) - RC.meanWind)));
+      const X = sx + sw/2 + v/15*(sw/2 - 2), Y = sy0 + (now - smp.t)/span*(sy1 - sy0);
+      if (first) { ctx.moveTo(X, Y); first = false; } else ctx.lineTo(X, Y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = col.muted; ctx.font = '600 9px system-ui,sans-serif';
+    ctx.fillText('B   V', sx + sw/2, sy0 - 7); ctx.fillText('20m', sx + sw/2, sy1 + 9);
+  }
+
+  if (!bowW) return racing ? raceReadouts() : preReadouts(c, rem, up);
+
+  // projected course: to the line pre-start, a short line ahead when racing
+  const bow = S2(bowW);
+  if (!racing && c.proj) {
     const hit = S2(c.proj.hit), ok = c.proj.inside;
     ctx.globalAlpha = c.proj.time == null ? 0.35 : 1;
     ctx.strokeStyle = ok ? col.accent : col.warn; ctx.lineWidth = 3; ctx.setLineDash([10, 7]);
@@ -1264,17 +1399,17 @@ function renderView(c, rem, up){
     ctx.fillStyle = ok ? col.accent : col.warn;
     ctx.beginPath(); ctx.arc(hit.x, hit.y, 6, 0, Math.PI*2); ctx.fill();
     ctx.globalAlpha = 1;
-  } else if (c.dir) {
-    const d = vec(c.dir);
-    ctx.globalAlpha = 0.35; ctx.strokeStyle = col.muted; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
-    ctx.beginPath(); ctx.moveTo(bow.x, bow.y); ctx.lineTo(bow.x + d.x*60, bow.y + d.y*60); ctx.stroke(); ctx.setLineDash([]);
+  } else if (dirW) {
+    const d = vec(dirW);
+    ctx.globalAlpha = racing ? 0.9 : 0.35; ctx.strokeStyle = racing ? col.accent : col.muted; ctx.lineWidth = 2; ctx.setLineDash([7, 6]);
+    ctx.beginPath(); ctx.moveTo(bow.x, bow.y); ctx.lineTo(bow.x + d.x*70, bow.y + d.y*70); ctx.stroke(); ctx.setLineDash([]);
     ctx.globalAlpha = 1;
   }
 
   // boat shape: bow at the computed bow position, pointing along the heading
-  const dirW = c.dir || g.n, f = vec(dirW), fl = Math.hypot(f.x, f.y) || 1;
+  const f = vec(dirW || uy), fl = Math.hypot(f.x, f.y) || 1;
   const fwd = {x:f.x/fl, y:f.y/fl}, stb = {x:-fwd.y, y:fwd.x};
-  const BL = Math.max(S.boatLen*k, 36), bm = BL*0.34;
+  const BL = Math.max(S.boatLen*k, racing ? 26 : 36), bm = BL*0.34;
   const pt = (a, b) => ({x:bow.x + fwd.x*a*BL + stb.x*b*bm, y:bow.y + fwd.y*a*BL + stb.y*b*bm});
   const tip = pt(0, 0), sS = pt(-1, 0.42), sP = pt(-1, -0.42);
   const cS1 = pt(-0.25, 0.55), cS2 = pt(-0.7, 0.52), cP1 = pt(-0.25, -0.55), cP2 = pt(-0.7, -0.52);
@@ -1285,38 +1420,48 @@ function renderView(c, rem, up){
   ctx.closePath();
   ctx.fillStyle = ocs ? col.bad : col.fg; ctx.fill();
   ctx.strokeStyle = ocs ? '#fff' : col.panel; ctx.lineWidth = 2; ctx.stroke();
-  // mast dot
-  const m = pt(-0.4, 0); ctx.fillStyle = col.panel; ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(2.5, BL*0.05), 0, Math.PI*2); ctx.fill();
+  const mm = pt(-0.4, 0); ctx.fillStyle = col.panel; ctx.beginPath(); ctx.arc(mm.x, mm.y, Math.max(2.5, BL*0.05), 0, Math.PI*2); ctx.fill();
 
-  // readouts
-  if (RC.leg !== 'PRE') return raceReadouts();
-  setText($('vCap1'), 'Time to line on this heading'); setText($('vCap2'), 'Burn'); setText($('vCap3'), 'Dist on heading'); setText($('vBurnSub'), 'vs countdown');
-  const p = c.proj;
-  if (c.d > 0 && c.outside) {
-    setText(vt, 'OUTSIDE'); setCls(vt, 'num warn'); setText($('vTimeSub'), 'beyond the end of the line');
-    setText(vb, '--'); setCls(vb, 'num'); setText(vd, '+' + fmtM(c.d) + 'm'); setText($('vDistSub'), 'course side, outside end');
-    setText(vs, 'OUTSIDE END · ' + (c.along < 0 ? '◀ ' + Math.round(-c.along) + 'm beyond' : Math.round(c.along - g.len) + 'm beyond ▶')); setCls(vs, 'warn');
-    return;
-  }
-  if (c.d > 0) {
-    setText(vt, 'OVER'); setCls(vt, 'num ' + (up && !ocs ? 'good' : 'bad'));
-    setText($('vTimeSub'), up && !ocs ? 'racing' : 'dip back below the line');
-    setText(vb, '--'); setCls(vb, 'num'); setText(vd, '+' + fmtM(c.d) + 'm'); setText($('vDistSub'), 'past the line');
-    setText(vs, ocs ? 'OCS: OVER EARLY' : up ? 'RACING' : 'over the line');
-    return;
-  }
-  if (!p) return clear(c.h == null ? 'no heading yet: start moving' : 'not heading towards the line');
-  setText(vd, fmtM(p.dist) + 'm'); setText($('vDistSub'), (p.dist/S.boatLen).toFixed(1) + ' BL');
-  setText(vs, p.inside ? 'ON COURSE FOR THE LINE · ' + Math.round(p.along) + 'm from pin'
-                       : p.along < 0 ? '◀ MISSES PIN by ' + Math.round(-p.along) + 'm' : 'MISSES BOAT by ' + Math.round(p.along - g.len) + 'm ▶');
-  setCls(vs, p.inside ? '' : 'warn');
-  if (p.time == null) { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), 'too slow for a reliable course'); setText(vb, '--'); setCls(vb, 'num'); return; }
-  setText(vt, Math.round(p.time) + 's'); setCls(vt, 'num'); setText($('vTimeSub'), 'at ' + spd(sog()) + ' ' + UNITS[S.units].l);
-  if (T.running && rem > 0) {
-    const burn = rem/1000 - p.time;
+  if (racing) return raceReadouts();
+  preReadouts(c, rem, up);
+}
+function goMarkCard(){ setTab('wind'); setTimeout(() => $('cbBrg').closest('.card').scrollIntoView({block:'start'}), 50); }
+$('viewCanvas').addEventListener('pointerup', e => {
+  const r = e.target.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const hit = view.hits.find(t => Math.hypot(t.x - x, t.y - y) <= t.r);
+  if (hit) { buzz(30); hit.fn(); }
+});
+
+// pre-start tiles: distance to the line, time to burn, SOG; status line = where your course hits the line
+function preReadouts(c, rem, up){
+  const vt = $('vTime'), vb = $('vBurn'), vd = $('vDist'), vs = $('vStatus'), g = c.g;
+  setText($('vCap1'), 'To line'); setText($('vCap2'), 'Burn'); setText($('vCap3'), 'SOG');
+  setText(vd, fixFresh() ? spd(sog()) : '--'); setText($('vDistSub'), UNITS[S.units].l + (cog() != null ? ' · ' + deg(cog()) : ''));
+  if (!g) { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), ''); setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), ''); setText(vs, L.pin || L.boat ? 'ping the other end' : 'ping both ends as you sail past them'); setCls(vs, ''); return; }
+  if (c.d == null) { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), 'waiting for GPS'); setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), ''); setText(vs, 'waiting for GPS'); setCls(vs, ''); return; }
+  const beyond = c.along < 0 ? '◀ outside pin' : c.along > g.len ? 'outside boat ▶' : (Math.abs(c.d)/S.boatLen).toFixed(1) + ' BL';
+  if (c.d > 0 && c.outside) { setText(vt, '+' + fmtM(c.d) + 'm'); setCls(vt, 'num warn'); }
+  else if (c.d > 0) { setText(vt, '+' + fmtM(c.d) + 'm'); setCls(vt, 'num ' + (up && !ocs ? 'good' : 'bad')); }
+  else { setText(vt, fmtM(-c.d) + 'm'); setCls(vt, 'num'); }
+  setText($('vTimeSub'), beyond);
+  // time to burn
+  if (rem <= 0 || !T.running && rem === 0) { setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), up ? 'started' : ''); }
+  else if (c.d > 0) { setText(vb, c.outside ? '--' : 'OVER'); setCls(vb, 'num ' + (c.outside ? '' : 'bad')); setText($('vBurnSub'), c.outside ? '' : 'dip back'); }
+  else if (c.ttl == null) { setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), 'not closing'); }
+  else {
+    const burn = rem/1000 - c.ttl;
     setText(vb, (burn >= 0 ? '+' : '−') + Math.abs(burn).toFixed(0) + 's');
     setCls(vb, 'num ' + (burn >= 0 ? 'good' : burn > -5 ? 'warn' : 'bad'));
-  } else { setText(vb, '--'); setCls(vb, 'num'); }
+    setText($('vBurnSub'), burn >= 0 ? 'early' : 'late');
+  }
+  // status line
+  if (c.d > 0 && c.outside) { setText(vs, 'OUTSIDE END · ' + (c.along < 0 ? '◀ ' + Math.round(-c.along) + 'm beyond' : Math.round(c.along - g.len) + 'm beyond ▶')); setCls(vs, 'warn'); return; }
+  if (c.d > 0) { setText(vs, ocs ? 'OCS: OVER EARLY · DIP BACK' : up ? 'RACING' : 'over the line'); setCls(vs, ocs ? 'bad' : ''); return; }
+  const p = c.proj;
+  if (!p) { setText(vs, c.h == null ? 'no heading yet: start moving' : 'not heading towards the line'); setCls(vs, ''); return; }
+  setText(vs, (p.inside ? 'ON COURSE · ' + Math.round(p.along) + 'm from pin' : p.along < 0 ? '◀ MISSES PIN by ' + Math.round(-p.along) + 'm' : 'MISSES BOAT by ' + Math.round(p.along - g.len) + 'm ▶') +
+    (p.time != null ? ' · ' + Math.round(p.time) + 's on this heading' : ''));
+  setCls(vs, p.inside ? '' : 'warn');
 }
 
 function markInfo(){
@@ -1328,7 +1473,7 @@ function markInfo(){
 function raceReadouts(){
   const vt = $('vTime'), vb = $('vBurn'), vd = $('vDist'), vs = $('vStatus'), mi = markInfo(), U = UNITS[S.units].l;
   if (RC.leg === 'DOWN') {
-    setText($('vCap1'), mi ? 'Mark · ' + shortName(mi.name) : 'Mark'); setText($('vCap2'), 'Time to mark'); setText($('vCap3'), 'SOG');
+    setText($('vCap1'), mi ? shortName(mi.name) : 'Mark'); setText($('vCap2'), 'To mark'); setText($('vCap3'), 'SOG');
     if (mi) {
       setText(vt, fmtDist(mi.dist)); setCls(vt, 'num');
       setText($('vTimeSub'), 'brg ' + deg(mi.brg) + (mi.vmg != null ? ' · VMG ' + spd(mi.vmg) + ' ' + U : ''));
@@ -1347,9 +1492,9 @@ function raceReadouts(){
   setText($('vCap1'), 'Shift'); setText($('vCap2'), 'Mark 1'); setText($('vCap3'), 'Layline');
   if (cur) {
     const v = Math.round(cur.lift);
-    setText(vt, signed(v, '° ') + (v > 0 ? 'LIFT' : v < 0 ? 'HEADER' : '')); setCls(vt, 'num ' + (v > 0 ? 'good' : v < 0 ? 'bad' : ''));
-    setText($('vTimeSub'), cur.tack + ' tack · mean wind ' + (RC.meanWind == null ? '--' : deg(RC.meanWind)));
-  } else { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), windRef() == null ? 'set the wind (COURSE tab or tack buttons)' : 'not close-hauled yet'); }
+    setText(vt, signed(v, '°')); setCls(vt, 'num ' + (v > 0 ? 'good' : v < 0 ? 'bad' : ''));
+    setText($('vTimeSub'), (v > 0 ? 'LIFT · ' : v < 0 ? 'HEADER · ' : '') + cur.tack.toLowerCase() + ' tack');
+  } else { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), windRef() == null ? 'set the wind on COURSE' : 'not close-hauled yet'); }
   if (mi) {
     setText(vb, fmtDist(mi.dist)); setCls(vb, 'num');
     setText($('vBurnSub'), deg(mi.brg) + (mi.vmg != null ? ' · VMG ' + spd(mi.vmg) : ''));
@@ -1360,51 +1505,30 @@ function raceReadouts(){
     else lt = lay.alongStbd <= lay.alongPort ? {n:'stbd', a:lay.alongStbd} : {n:'port', a:lay.alongPort};
   }
   setText(vd, lt ? (lt.a <= 0 ? 'PAST' : fmtDist(lt.a)) : '--'); setText($('vDistSub'), lt ? lt.n + ' layline' : lay && !lay.below ? 'above the mark' : '');
-  setText(vs, 'UPWIND' + (lt ? ' · ' + (lt.n === 'stbd' ? 'Stbd' : 'Port') + ' layline ' + (lt.a <= 0 ? 'PAST by ' + Math.round(-lt.a) + 'm' : 'in ' + Math.round(lt.a) + 'm') : '')); setCls(vs, '');
+  const wn = implNow(), mw = windRef();
+  let fav = 'UPWIND';
+  if (wn != null && mw != null) { const sh = Math.round(norm180(wn - mw)); fav = Math.abs(sh) < 2 ? 'Tacks EVEN' : (sh > 0 ? 'STBD' : 'PORT') + ' tack favoured by ' + Math.abs(sh) + '°'; }
+  setText(vs, fav + (lt ? ' · ' + (lt.n === 'stbd' ? 'Stbd' : 'Port') + ' layline ' + (lt.a <= 0 ? 'PAST by ' + Math.round(-lt.a) + 'm' : 'in ' + Math.round(lt.a) + 'm') : '')); setCls(vs, '');
 }
 const shortName = n => n.length > 18 ? n.slice(0, 17) + '…' : n;
 
-function renderShifts(){
-  $('shiftCard').hidden = RC.leg === 'DOWN';
-  $('nextMarkBtn').hidden = RC.leg === 'PRE' || W.marks.length < 2;
-  $('legUp').classList.toggle('on', RC.leg === 'UP'); $('legDown').classList.toggle('on', RC.leg === 'DOWN');
-  drawTrace();
-  setText($('traceInfo'), RC.leg === 'PRE' ? 'Wind trace starts at the gun, or when you tap UPWIND.' :
-    RC.samples.length + ' upwind samples · mean wind ' + (RC.meanWind == null ? '--' : deg(RC.meanWind)) + ' · tack angle ' + Math.round(tackAng()) + '°' + (RC.tackAngle ? '' : ' (from setup)'));
-  if (RC.leg !== 'PRE') {
-    setText($('portRef'), W.portBase == null ? 'not set' : deg(W.portBase));
-    setText($('stbdRef'), W.stbdBase == null ? 'not set' : deg(W.stbdBase));
-    const sr = $('shiftRead'), ss = $('shiftSub');
-    if (RC.leg === 'DOWN') { setText(sr, '--'); setCls(sr, 'big-read'); setText(ss, 'downwind: shifts not tracked'); }
-    else if (windRef() == null) { setText(sr, '--'); setCls(sr, 'big-read'); setText(ss, 'set the wind: COURSE tab, or the tack buttons'); }
-    else if (!cur) { setText(sr, '--'); setCls(sr, 'big-read'); setText(ss, steady ? 'not close-hauled · ' + deg(steady.cog) : 'waiting for steady close-hauled sailing'); }
-    else {
-      const v = Math.round(cur.lift);
-      setText(sr, signed(v, '° ') + (v > 0 ? 'LIFT' : v < 0 ? 'HEADER' : ''));
-      setCls(sr, 'big-read ' + (v > 0 ? 'good' : v < 0 ? 'bad' : ''));
-      setText(ss, cur.tack + ' tack · ' + deg(cur.cog) + ' · wind now ' + deg(cur.implied));
-    }
-  } else {
+const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)']];
+function buildLayers(){
+  $$('.layers').forEach(box => {
+    box.innerHTML = LAYERS.map(([k, t]) => '<label class="sw">' + t + '<input type="checkbox" data-layer="' + k + '"></label>').join('');
+    box.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => {
+      S.layers = Object.assign({}, S.layers, {[inp.dataset.layer]:inp.checked}); saveS(); syncLayers(); renderNow();
+    }));
+  });
+  syncLayers();
+}
+function syncLayers(){ $$('[data-layer]').forEach(inp => inp.checked = lay(inp.dataset.layer)); }
+function renderTools(){
+  $('legPre').classList.toggle('on', RC.leg === 'PRE'); $('legUp').classList.toggle('on', RC.leg === 'UP'); $('legDown').classList.toggle('on', RC.leg === 'DOWN');
   setText($('portRef'), W.portBase == null ? 'not set' : deg(W.portBase));
   setText($('stbdRef'), W.stbdBase == null ? 'not set' : deg(W.stbdBase));
-  const h = heading(), sr = $('shiftRead'), ss = $('shiftSub');
-  if (h == null || (W.portBase == null && W.stbdBase == null)) {
-    setText(sr, '--'); setCls(sr, 'big-read');
-    setText(ss, h == null ? 'need heading (sail, or enable compass)' : 'set tack references');
-  } else {
-    const dP = W.portBase == null ? Infinity : norm180(h - W.portBase);
-    const dS = W.stbdBase == null ? Infinity : norm180(h - W.stbdBase);
-    const tack = Math.abs(dP) < Math.abs(dS) ? 'PORT' : 'STBD';
-    const lift = tack === 'STBD' ? dS : -dP;
-    if (Math.abs(lift) > 45) { setText(sr, '--'); setCls(sr, 'big-read'); setText(ss, 'not close-hauled · hdg ' + deg(h)); }
-    else {
-      const v = Math.round(lift);
-      setText(sr, (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '° ' + (v > 0 ? 'LIFT' : v < 0 ? 'HEADER' : ''));
-      setCls(sr, 'big-read ' + (v > 0 ? 'good' : v < 0 ? 'bad' : ''));
-      setText(ss, tack + ' tack · hdg ' + deg(h));
-    }
-  }
-  }
+  setText($('traceInfo'), RC.leg === 'PRE' ? 'Shift tracking starts at the gun, or when you tap UPWIND.' :
+    RC.samples.length + ' upwind samples · mean wind ' + (RC.meanWind == null ? '--' : deg(RC.meanWind)) + ' · tack angle ' + Math.round(tackAng()) + '°' + (RC.tackAngle ? '' : ' (from setup)'));
 }
 function renderWind(c){
   tideUI();
@@ -1464,10 +1588,11 @@ function ping(end){
 }
 function setTab(t){
   activeTab = t;
+  document.body.classList.toggle('tab-view', t === 'view'); sizeRace();
   $$('.screen').forEach(s => s.classList.toggle('active', s.id === 'scr-' + t));
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   if (t === 'setup') { fillSetup(); drawShare(); setTimeout(fillCE, 0); }
-  closeSheet();
+  closeSheet(); $('tools').hidden = true;
   window.scrollTo(0, 0); renderNow();
 }
 function setWind(d){ W.dir = Math.round(norm360(d)) % 360; $('windSlider').value = W.dir; saveW(); renderNow(); }
@@ -1494,7 +1619,6 @@ $('roleBtn').onclick = () => {
   S.role = ROLES[(ROLES.indexOf(S.role) + 1) % ROLES.length]; saveS();
   toast({HELM:'Helm', TRIM:'Trimmer', BOW:'Bowman'}[S.role] + ': phone ' + roleOffset() + 'm from bow'); renderNow();
 };
-$('sogTile').onclick = () => { const ks = Object.keys(UNITS); S.units = ks[(ks.indexOf(S.units) + 1) % ks.length]; saveS(); renderNow(); };
 $('pingBoat').onclick = () => ping('boat');
 $('pingPin').onclick = () => ping('pin');
 $$('[data-nudge]').forEach(b => b.addEventListener('click', () => {
@@ -1590,13 +1714,26 @@ $('tdRange').addEventListener('change', e => { TD.range = e.target.value; saveTD
 buildTideTable();
 
 $('legUp').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('UP'); };
+$('legPre').onclick = () => { if (RC.leg !== 'PRE') setLeg('PRE'); };
+$('legBtn').onclick = () => setLeg(RC.leg === 'DOWN' ? 'UP' : 'DOWN');
+const ZOOMS = ['COURSE', 'BOAT', 'LINE'];
+$('zoomBtn').onclick = () => { view.mode = ZOOMS[(ZOOMS.indexOf(view.mode) + 1) % ZOOMS.length]; view.modeT = Date.now(); buzz(30); renderNow(); };
+$('toolsBtn').onclick = () => { $('tools').hidden = false; renderTools(); };
+$('toolsClose').onclick = () => { $('tools').hidden = true; };
+$('tools').addEventListener('click', e => { if (e.target.id === 'tools') $('tools').hidden = true; });
+$('qPingPin').onclick = () => ping('pin');
+$('qPingBoat').onclick = () => ping('boat');
+function sizeRace(){
+  const hd = document.querySelector('header.bar'), nv = document.querySelector('nav.tabs');
+  document.documentElement.style.setProperty('--raceH', Math.max(200, window.innerHeight - hd.offsetHeight - nv.offsetHeight - 4) + 'px');
+}
+window.addEventListener('resize', () => { sizeRace(); renderNow(); });
+
 $('legDown').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('DOWN'); };
 // help: each card's ? shows or hides its help text
 $$('.q').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); b.closest('.card, .line-box').classList.toggle('showhelp'); }));
 $('sunBtn').onclick = () => { S.contrast = !S.contrast; saveS(); applyTheme(); buzz(30); toast(S.contrast ? 'Sunlight mode on' : 'Sunlight mode off'); fillSetupIf(); renderNow(); };
 function fillSetupIf(){ if (activeTab === 'setup') fillSetup(); }
-$('lineSum').onclick = () => { if (L.locked) { lineEdit = !lineEdit; renderNow(); } };
-$('setupStrip').onclick = () => { if (L.pin && L.boat) setTab('wind'); };
 $('cbUnit').value = S.cbUnit || 'nm';
 $('cbUnit').addEventListener('change', e => { S.cbUnit = e.target.value; saveS(); });
 $('nextMarkBtn').onclick = () => {
@@ -1604,7 +1741,7 @@ $('nextMarkBtn').onclick = () => {
   const i = W.marks.findIndex(m => W.mark && m.lat === W.mark.lat && m.lon === W.mark.lon);
   W.mark = {...W.marks[(i + 1) % W.marks.length]}; saveW(); buzz(30); toast('Mark: ' + W.mark.name); renderNow();
 };
-$('raceReset').onclick = () => { RC.samples = []; RC.tackAngle = null; RC.meanWind = null; setLeg('PRE', true); toast('Race tracking reset'); };
+$('raceReset').onclick = () => { RC.samples = []; RC.tackAngle = null; RC.meanWind = null; RC.track = []; RC.tacks = []; RC.rounded = false; lastImpl = null; setLeg('PRE', true); toast('Race tracking reset'); };
 $('cbSet').onclick = () => {
   if (!L.boat) return toast('Ping the committee boat end first');
   const b = parseFloat($('cbBrg').value.replace(',', '.')), d0 = parseFloat($('cbDist').value.replace(',', '.')), unit = $('cbUnit').value;
@@ -1650,7 +1787,7 @@ $('optVar').addEventListener('change', e => { const v = parseFloat(e.target.valu
 $('optHdr').addEventListener('change', e => { const v = parseFloat(e.target.value); if (v >= 2 && v <= 20) { S.headerThresh = v; saveS(); } fillSetup(); });
 $('testVoice').onclick = () => { primeAudio(); say('Five metres. Ten. Go!'); buzz([100,50,100]); };
 $('clearLine').onclick = () => {
-  if (L.locked) return toast('Unlock the line first (start screen)');
+  if (L.locked) return toast('Unlock the line first (COURSE tab)');
   Object.assign(L, {boat:null, pin:null, nudgeBoat:0, nudgePin:0}); delete L.club; saveL(); toast('Line cleared'); renderNow();
 };
 $('clearWind').onclick = () => { Object.assign(W, {dir:null, portBase:null, stbdBase:null, mark:null, marks:[]}); saveW(); toast('Wind & marks cleared'); renderNow(); };
@@ -2007,6 +2144,8 @@ const QR = (() => {
 
 /* ---------------- boot ---------------- */
 applyTheme();
+buildLayers();
+document.body.classList.add('tab-view'); sizeRace();
 $('windSlider').value = W.dir ?? 0;
 $('verInfo').textContent = 'SailHack v' + VERSION + ' · settings and pings are saved on this phone only.';
 if (T.running && remMs() <= 0) {
