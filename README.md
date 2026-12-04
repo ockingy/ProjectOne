@@ -9,9 +9,10 @@ Single-page Progressive Web App for timing and distance to a sailing start line.
 | `manifest.json` + `icon*.png/svg` | "Add to Home Screen" full-screen app mode |
 
 ## Screens
-1. **Start** – countdown (10/5/4/3/1 presets, START/PAUSE, RESET, SYNC to nearest minute, ±1m, rolling start), PING PIN / PING BOAT with ±2 m nudge, BOW/HELM role, distance to line (m + boat lengths, red when OCS), time to burn, SOG, voice callouts and vibration.
-2. **Wind** – wind direction (PING WIND via compass, or slider), line bias (PIN/BOAT favoured in degrees and metres), lift/header against port and starboard references, windward mark bearing/distance/VMG with saved club marks.
-3. **Setup** – boat length (default 6 m), helm-to-bow offset (default 2 m), units, wake lock, sunlight high-contrast, voice, vibration, auto water-lock, share link + QR code. Saved in `localStorage`.
+1. **Start** – line first: PING PIN / PING BOAT with ±2 m nudge, ⇄ swap, or LOAD CLUB LINE; once locked it folds into a one-line summary. Countdown (10/5/4/3/1 presets, START/PAUSE, RESET, SYNC, ±1m, rolling start), distance to line from the bow (m + boat lengths, red when OCS), time to burn, SOG, voice callouts and vibration.
+2. **Race** – plan view of the line, boat, mark 1 and laylines; switches here at the gun. Pre-start: time and distance to the line on your heading. Upwind: lift/header, mark 1, layline, wind trace and tack buttons. Downwind: mark distance, bearing, VMG and time to mark.
+3. **Course** – wind direction, line bias, mark 1 (ping, or bearing and distance from the committee boat in nm/m/km/mi), tide.
+4. **Setup** – boat and crew positions, phone mounting, heading source, magnetic variation, header threshold, units, club start lines (fixed or transit, shareable by link), saved club marks, tide table, on-the-water options, share link + QR code. Saved in `localStorage`.
 
 ## Test locally (Termux)
 ```sh
