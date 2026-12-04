@@ -48,6 +48,7 @@ header.bar{display:flex;gap:6px;align-items:center;padding:6px 8px;position:stic
 .pill{font-size:14px;min-height:36px;padding:4px 10px;border-radius:18px;border:2px solid var(--line);background:var(--panel);color:var(--fg);display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block}
 .dot.ok{background:var(--good)}.dot.meh{background:var(--warn)}
+.pill.warnpill{border-color:var(--warn);color:var(--warn)}
 .spacer{flex:1}
 
 main{padding:0 8px 96px}
@@ -184,6 +185,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 <header class="bar">
   <span class="pill" id="gpsPill"><span class="dot" id="gpsDot"></span><span id="gpsTxt">GPS…</span></span>
   <button class="pill" id="roleBtn" title="Tap to switch between BOW and HELM">HELM</button>
+  <button class="pill" id="headBtn" title="Heading source: tap to switch AUTO / COMPASS / GPS TRACK">AUTO</button>
   <span class="spacer"></span>
   <span class="pill" id="wakePill" hidden>☀ AWAKE</span>
   <span class="pill" id="lockPill" hidden>🔒</span>
@@ -398,7 +400,12 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
         <option value="top">Top of phone to bow</option>
         <option value="left">On its side, top to port</option>
         <option value="right">On its side, top to starboard</option>
-        <option value="gps">No compass: GPS course (last 5 s)</option>
+      </select></div>
+    <div class="field" style="grid-template-columns:1fr 1.3fr"><span>Heading source (also the button at the top)</span>
+      <select id="optHead">
+        <option value="AUTO">AUTO: GPS course when moving, compass when slow</option>
+        <option value="COMPASS">COMPASS: always the phone compass</option>
+        <option value="GPS">GPS TRACK: always the GPS course</option>
       </select></div>
     <div class="field"><span>Magnetic variation (° E +, W −)</span><input type="number" id="optVar" min="-30" max="30" step="0.5" inputmode="decimal"></div>
     <div class="field"><span>Header tack call (°)</span><input type="number" id="optHdr" min="2" max="20" step="1" inputmode="numeric"></div>
@@ -447,7 +454,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -455,7 +462,7 @@ const $$ = sel => Array.from(document.querySelectorAll(sel));
 function load(k, d){ try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || '{}')); } catch(e){ return Object.assign({}, d); } }
 function save(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 const K = {s:'sl.settings', l:'sl.line', w:'sl.wind', t:'sl.timer'};
-const S = load(K.s, {boatLen:7, offHelm:6, offTrim:4, offBow:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true, variation:0, headerThresh:5, mount:'top'});
+const S = load(K.s, {boatLen:7, offHelm:6, offTrim:4, offBow:2, role:'HELM', units:'kn', wake:true, contrast:false, voice:true, vibe:true, autoLock:true, variation:0, headerThresh:5, mount:'top', head:'AUTO'});
 const L = load(K.l, {boat:null, pin:null, nudgeBoat:0, nudgePin:0, locked:false});
 const W = load(K.w, {dir:null, portBase:null, stbdBase:null, mark:null, marks:[]});
 const T = load(K.t, {preset:300, running:false, endAt:0, remaining:300000, rolling:false});
@@ -464,6 +471,8 @@ if ((S.v || 1) < 2) {   // v1.4 defaults: 7 m boat, helm 6 m / trimmer 4 m / bow
   if (!['HELM', 'TRIM', 'BOW'].includes(S.role)) S.role = 'HELM';
   delete S.offset; save(K.s, S);
 }
+if (S.mount === 'gps') { S.mount = 'top'; S.head = 'GPS'; save(K.s, S); }   // v1.5 "GPS only" mounting -> GPS TRACK mode
+if (!['AUTO', 'COMPASS', 'GPS'].includes(S.head)) S.head = 'AUTO';
 const ROLES = ['HELM', 'TRIM', 'BOW'], ROLE_KEY = {HELM:'offHelm', TRIM:'offTrim', BOW:'offBow'};
 const roleOffset = () => +S[ROLE_KEY[S.role] || 'offHelm'] || 0;
 const TD = load('sl.tide', {on:false, mode:'manual', set:0, rate:0, hw:'', range:'spring', rows:[], adjSet:0, adjRate:0});
@@ -581,7 +590,7 @@ function onOri(e){
 }
 async function enableCompass(){
   if (compassOn) return true;
-  if (S.mount === 'gps') return false;
+  if (S.head === 'GPS') return false;
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       const r = await DeviceOrientationEvent.requestPermission();
@@ -593,11 +602,36 @@ async function enableCompass(){
   compassOn = true; return true;
 }
 const compassFresh = () => compass != null && (Date.now() - compassT) < 2000;
-/* Best heading for the boat: GPS course when moving, else compass. */
+/* Heading source, chosen with the button at the top (S.head):
+   AUTO    GPS course above ~1 kn, compass below (falls back to GPS course if no compass)
+   COMPASS always the phone compass, corrected for the mounting; GPS course only if the compass gives nothing
+   GPS     always the GPS course (mean of the last 5 s); when nearly stopped, hold the last good course for up to 60 s
+   headSrc says where the current heading came from, for the on-screen label. */
+const HOLD_MS = 60000;
+let heldHead = null, heldT = 0, headSrc = null;
 function gpsHead(){ const now = Date.now(), b = cogBuf.filter(x => now - x.t <= 5000); return b.length ? circMean(b.map(x => x.c)) : null; }
-function heading(){
-  if (S.mount === 'gps') { const g = gpsHead(); return g != null ? g : cog(); }
-  const c = cog(); if (c != null && sog() > 0.5) return c; if (compassFresh()) return compass; return c;
+function headingInfo(){
+  if (S.head === 'GPS') {
+    const g = gpsHead() ?? cog();
+    if (g != null) { heldHead = g; heldT = Date.now(); return {h:g, src:'gps'}; }
+    if (heldHead != null && Date.now() - heldT < HOLD_MS) return {h:heldHead, src:'held'};
+    return {h:null, src:null};
+  }
+  const c = cog();
+  if (S.head === 'COMPASS') {
+    if (compassFresh()) return {h:compass, src:'compass'};
+    return c != null ? {h:c, src:'gps'} : {h:null, src:null};
+  }
+  if (c != null && sog() > 0.5) return {h:c, src:'gps'};
+  if (compassFresh()) return {h:compass, src:'compass'};
+  return c != null ? {h:c, src:'gps'} : {h:null, src:null};
+}
+function heading(){ const i = headingInfo(); headSrc = i.src; return i.h; }
+function headLabel(){
+  const src = headSrc;
+  if (S.head === 'GPS') return src === 'held' ? 'GPS HELD' : src ? 'GPS TRK' : 'GPS –';
+  if (S.head === 'COMPASS') return src === 'compass' ? 'COMPASS' : 'COMPASS ✕';
+  return 'AUTO·' + (src === 'compass' ? 'CMP' : src === 'gps' ? 'GPS' : '–');
 }
 
 /* ---------------- tide ---------------- */
@@ -928,6 +962,8 @@ function render(c, rem){
     setCls(dot, 'dot ' + (fix.acc <= 10 ? 'ok' : fix.acc <= 25 ? 'meh' : ''));
   } else { setText($('gpsTxt'), gpsErr || 'GPS…'); setCls(dot, 'dot'); }
   setText($('roleBtn'), S.role + ' +' + roleOffset().toFixed(1) + 'm');
+  heading(); setText($('headBtn'), headLabel());
+  setCls($('headBtn'), 'pill' + (S.head === 'COMPASS' && headSrc !== 'compass' ? ' warnpill' : ''));
 
   // timer
   const up = T.running && rem <= 0;
@@ -1280,6 +1316,14 @@ $('syncBtn').onclick = sync;
 $('plusBtn').onclick = () => setRemaining(remMs() + 60000);
 $('minusBtn').onclick = () => { const r = remMs(); if (r <= 0) return; setRemaining(r - 60000 <= 0 ? 0 : r - 60000); };
 $('rollBtn').onclick = () => { T.rolling = !T.rolling; saveT(); toast(T.rolling ? 'Rolling start ON' : 'Rolling start OFF'); renderNow(); };
+const HEADS = ['AUTO', 'COMPASS', 'GPS'];
+const HEAD_TOAST = {AUTO:'AUTO: GPS course when moving, compass when slow', COMPASS:'COMPASS: phone compass, set mounting in SETUP', GPS:'GPS TRACK: course over the last 5 s, holds when stopped'};
+function setHead(m){
+  S.head = m; saveS(); heldHead = null; buzz(40); toast(HEAD_TOAST[m]);
+  if (m !== 'GPS') enableCompass().then(renderNow);
+  const o = $('optHead'); if (o) o.value = m; renderNow();
+}
+$('headBtn').onclick = () => setHead(HEADS[(HEADS.indexOf(S.head) + 1) % HEADS.length]);
 $('roleBtn').onclick = () => {
   S.role = ROLES[(ROLES.indexOf(S.role) + 1) % ROLES.length]; saveS();
   toast({HELM:'Helm', TRIM:'Trimmer', BOW:'Bowman'}[S.role] + ': phone ' + roleOffset() + 'm from bow'); renderNow();
@@ -1310,7 +1354,7 @@ $('windSlider').addEventListener('input', e => setWind(+e.target.value));
 $('windMinus').onclick = () => setWind((W.dir ?? 0) - 5);
 $('windPlus').onclick = () => setWind((W.dir ?? 0) + 5);
 $('pingWind').onclick = async () => {
-  if (S.mount === 'gps') return toast('GPS-only mode: set wind with the slider, or from your tacks');
+  if (S.head === 'GPS') return toast('GPS TRACK mode: set wind with the slider, or from your tacks');
   await enableCompass();
   const take = () => {
     if (compassFresh()) { setWind(compass); toast('Wind ' + deg(W.dir) + ' (compass)'); buzz(60); }
@@ -1405,7 +1449,7 @@ function fillSetup(){
   $('optLen').value = S.boatLen; $('optOffHelm').value = S.offHelm; $('optOffTrim').value = S.offTrim; $('optOffBow').value = S.offBow; $('optUnits').value = S.units;
   $('optWake').checked = S.wake; $('optContrast').checked = S.contrast; $('optVoice').checked = S.voice;
   $('optVibe').checked = S.vibe; $('optAutoLock').checked = S.autoLock;
-  $('optVar').value = S.variation; $('optHdr').value = S.headerThresh; $('optMount').value = S.mount;
+  $('optVar').value = S.variation; $('optHdr').value = S.headerThresh; $('optMount').value = S.mount; $('optHead').value = S.head;
   updWake();
 }
 $('optLen').addEventListener('change', e => { const v = parseFloat(e.target.value); if (v > 0) { S.boatLen = v; saveS(); } fillSetup(); renderNow(); });
@@ -1417,7 +1461,10 @@ $('optContrast').addEventListener('change', e => { S.contrast = e.target.checked
 $('optVoice').addEventListener('change', e => { S.voice = e.target.checked; saveS(); });
 $('optVibe').addEventListener('change', e => { S.vibe = e.target.checked; saveS(); });
 $('optAutoLock').addEventListener('change', e => { S.autoLock = e.target.checked; saveS(); });
-$('optMount').addEventListener('change', e => { S.mount = e.target.value; saveS(); compass = null; toast(S.mount === 'gps' ? 'Heading from GPS course' : 'Compass mounting saved'); });
+$('optMount').addEventListener('change', e => { S.mount = e.target.value; saveS(); compass = null; toast('Compass mounting saved'); });
+$('optHead').addEventListener('change', e => setHead(e.target.value));
+// Start the compass on the first touch (iPhone only allows it after a tap) unless in GPS TRACK mode
+document.addEventListener('pointerdown', () => { if (S.head !== 'GPS') enableCompass(); }, {once:true});
 $('optVar').addEventListener('change', e => { const v = parseFloat(e.target.value); if (Math.abs(v) <= 30) { S.variation = v; saveS(); } fillSetup(); });
 $('optHdr').addEventListener('change', e => { const v = parseFloat(e.target.value); if (v >= 2 && v <= 20) { S.headerThresh = v; saveS(); } fillSetup(); });
 $('testVoice').onclick = () => { primeAudio(); say('Five metres. Ten. Go!'); buzz([100,50,100]); };
