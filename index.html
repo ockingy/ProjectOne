@@ -706,7 +706,7 @@ const spd = ms => (ms*UNITS[S.units].f).toFixed(1);
 
 /* ---------------- UI helpers ---------------- */
 let toastT;
-function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'), 2200); }
+function toast(msg, ms){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'), ms || 2200); }
 function flash(){ const f=$('flash'); f.style.transition='none'; f.style.opacity=.8; requestAnimationFrame(()=>{ f.style.transition='opacity .5s'; f.style.opacity=0; }); }
 function setText(el, txt){ if (el.textContent !== txt) el.textContent = txt; }
 function setCls(el, cls){ if (el.className !== cls) el.className = cls; }
@@ -1260,6 +1260,18 @@ function renderView(c, rem, up){
   const O = g ? {x:(g.P.x + g.B.x)/2, y:(g.P.y + g.B.y)/2} : {x:0, y:0};
   const fx = p => (p.x - O.x)*ux.x + (p.y - O.y)*ux.y, fy = p => (p.x - O.x)*uy.x + (p.y - O.y)*uy.y;
 
+  // start line placeholder until both ends are pinged: one real end joins the boat, or a grey line ~60 m ahead
+  let phL = null;
+  if (!g && !racing) {
+    const pinW = L.pin ? toXY(L.pin, ref) : null, boatW = L.boat ? toXY(L.boat, ref) : null, one = pinW || boatW;
+    if (one && bowW) phL = {a:pinW || bowW, b:boatW || bowW, one:true, pinReal:!!pinW, boatReal:!!boatW};
+    else if (one) phL = {a:one, b:one, one:true, pinReal:!!pinW, boatReal:!!boatW};
+    else if (bowW) {
+      const c = {x:bowW.x + uy.x*60, y:bowW.y + uy.y*60};
+      phL = {a:{x:c.x - ux.x*50, y:c.y - ux.y*50}, b:{x:c.x + ux.x*50, y:c.y + ux.y*50}, one:false};
+    }
+  }
+
   // mark 1, or a placeholder 1 km upwind of the line until it is entered
   const mkReal = W.mark ? toXY(W.mark, ref) : null;
   const ph = mkReal ? null : placeholderXY(g, ref, bowW);
@@ -1285,6 +1297,7 @@ function renderView(c, rem, up){
   let pad = 0;
   if (!racing) {
     if (g) { add(g.P); add(g.B); }
+    if (phL) { add(phL.a); add(phL.b); }
     add(bowW);
     if (peek) add(target);
     if (!g) pad = 60;
@@ -1341,6 +1354,29 @@ function renderView(c, rem, up){
 
   // start line: red until the gun; once racing a thin faint line with no labels
   const transit = L.club && L.club.type === 'transit';
+  if (phL) {
+    const A = S2(phL.a), B = S2(phL.b);
+    ctx.strokeStyle = col.muted; ctx.lineWidth = 3; ctx.setLineDash([8, 7]); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke(); ctx.setLineDash([]);
+    if (phL.pinReal) { ctx.fillStyle = '#ff8c1a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(A.x, A.y, 10, 0, Math.PI*2); ctx.fill(); ctx.stroke(); }
+    else if (!phL.one) { ctx.strokeStyle = col.muted; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(A.x, A.y, 9, 0, Math.PI*2); ctx.stroke(); }
+    if (phL.boatReal) { ctx.fillStyle = '#e8e8e8'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(B.x - 8, B.y - 16); ctx.lineTo(B.x + 8, B.y - 16); ctx.lineTo(B.x + 8, B.y + 10); ctx.lineTo(B.x, B.y + 18); ctx.lineTo(B.x - 8, B.y + 10); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    else if (!phL.one) { ctx.strokeStyle = col.muted; ctx.lineWidth = 2; ctx.strokeRect(B.x - 8, B.y - 12, 16, 24); }
+    ctx.fillStyle = col.muted; ctx.font = '800 12px system-ui,sans-serif';
+    if (phL.pinReal) ctx.fillText('PIN ✓', A.x, A.y + 26);
+    if (phL.boatReal) ctx.fillText('BOAT ✓', B.x, B.y + 30);
+    if (!phL.one) { ctx.fillText('PIN?', A.x, A.y + 22); ctx.fillText('BOAT?', B.x, B.y + 26); }
+    const mx = (A.x + B.x)/2, my = (A.y + B.y)/2, txt = phL.one ? (phL.pinReal ? 'ping the BOAT end' : 'ping the PIN end') : 'LINE NOT SET · tap for how';
+    ctx.font = '800 12px system-ui,sans-serif';
+    const E = phL.pinReal ? A : B, lx = phL.one ? E.x : mx;
+    const tw = ctx.measureText(txt).width + 16, ly = phL.one ? E.y + 50 : my - 20;
+    ctx.fillStyle = hc ? 'rgba(255,255,255,.9)' : 'rgba(10,20,32,.85)'; ctx.beginPath(); ctx.roundRect(lx - tw/2, ly - 10, tw, 20, 10); ctx.fill();
+    ctx.fillStyle = col.muted; ctx.fillText(txt, lx, ly + 1);
+    view.hits.push({x:mx, y:my, r:Math.max(40, Math.hypot(B.x - A.x, B.y - A.y)/2), fn:() => {
+      toast(phL.one ? 'Sail past the other end and tap its PING button' : 'Sail past each end of the line and tap PING PIN / PING BOAT as you pass it', 4000);
+      $('qPing').animate([{transform:'scale(1)'}, {transform:'scale(1.06)'}, {transform:'scale(1)'}], {duration:500, iterations:2});
+    }});
+  }
   if (g) {
     const P = S2(g.P), B = S2(g.B);
     ctx.globalAlpha = racing ? 0.4 : 1;
