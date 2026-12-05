@@ -1,0 +1,39 @@
+# Deploys the SailHack licence Worker (api.sailhack.com). Manual only: Actions -> Deploy licence worker -> Run workflow.
+# Needs repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+name: Deploy licence worker
+on:
+  workflow_dispatch:
+    inputs:
+      new_signing_key:
+        description: 'Make a new signing key (first deploy only: a new key invalidates every issued licence)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: worker}}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Find or create the D1 database
+        run: |
+          id=$(npx -y wrangler@4 d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0));const d=l.find(x=>x.name==='sailhack');console.log(d?d.uuid:'')")
+          if [ -z "$id" ]; then npx -y wrangler@4 d1 create sailhack; id=$(npx -y wrangler@4 d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0));console.log(l.find(x=>x.name==='sailhack').uuid)"); fi
+          sed -i "s/REPLACE_AFTER_wrangler_d1_create/$id/" wrangler.toml
+      - name: Create or update tables
+        run: npx -y wrangler@4 d1 execute sailhack --remote --file schema.sql
+      - name: Deploy
+        run: npx -y wrangler@4 deploy
+      - name: New signing key (private half goes straight into a Worker secret)
+        if: ${{ inputs.new_signing_key }}
+        run: |
+          echo "Public key for PRO_PUBLIC_JWK in the app:"
+          node make-keys.mjs --split
+          npx -y wrangler@4 secret put SIGNING_JWK < signing.jwk
+          rm -f signing.jwk
