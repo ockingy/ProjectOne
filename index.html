@@ -217,6 +217,7 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 #chips .ok{border-color:var(--good);color:var(--good)}
 #chips .todo{border-color:var(--warn);color:var(--warn)}
 body.contrast #chips button{background:#fff;border-width:3px}
+#chSetup{display:none}
 #qTack{margin:6px 0 0}
 #qTack button{min-height:64px;font-size:19px;background:var(--panel)}
 #qTack button small{font-size:11px;margin-top:2px}
@@ -271,6 +272,16 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   #vStatus{font-size:13px;min-height:16px}
 }
 /* ---- short screens (phone on its side): tighter controls ---- */
+/* small phones sideways: the four setup chips fold into one SETUP chip that opens them */
+@media (orientation: landscape) and (max-height: 380px){
+  #chips:not(.open){grid-template-columns:1fr}
+  #chips:not(.open) > button:not(#chSetup){display:none}
+  #chips.open{grid-template-columns:repeat(4,1fr) 40px}
+  #chips #chSetup{display:block;min-height:30px;padding:0 6px}
+  #chips:not(.open) #chSetup small{display:inline;margin:0 0 0 8px}
+  #chips.open #chSetup small{display:none}
+  .mapwrap{min-height:90px}
+}
 @media (max-height: 500px){
   header.bar{padding:3px 8px}
   .pill{min-height:40px;font-size:13px}
@@ -346,6 +357,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <button id="chWind">WIND<small>not set</small></button>
     <button id="chMark">MARK 1<small>not set</small></button>
     <button id="chTacks">TACKS<small>not set</small></button>
+    <button id="chSetup" aria-label="Setup checklist">SETUP<small>0/4 set</small></button>
   </div>
   <div class="mapwrap"><canvas id="viewCanvas"></canvas><div id="tackBanner" hidden></div></div>
  </div>
@@ -700,7 +712,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.12.1';
+const VERSION = '1.12.2';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1205,7 +1217,7 @@ function raceUpdate(){
   // layline calls for the layline you are sailing towards
   if (lay && cur && lay.below) {
     const ahead = cur.tack === 'PORT' ? 'STBD' : 'PORT', d = ahead === 'STBD' ? lay.dStbd : lay.dPort;
-    if (d <= 0 && layArmed[ahead]) { layArmed[ahead] = false; say((ahead === 'STBD' ? 'Starboard' : 'Port') + ' layline'); buzz([200, 100, 200]); }
+    if (d <= 0 && layArmed[ahead]) { layArmed[ahead] = false; buzz([200, 100, 200]); }
     else if (d > 20) layArmed[ahead] = true;
   }
 }
@@ -1756,6 +1768,7 @@ function renderView(c, rem, up){
 /* pre-start setup: chips under the timer and the tack buttons under the map */
 function renderSetup(c, racing){
   $('chips').hidden = racing;
+  if (racing) $('chips').classList.remove('open');
   if (tackEdit && Date.now() - tackEdit > 600000) tackEdit = 0;
   const lateSeq = T.running && remMs() < 60000;   // last minute: the tiles matter more than the tack buttons
   $('qTack').hidden = racing || lateSeq || !(tackEdit || (c.g && !tacksFresh()));
@@ -1768,6 +1781,10 @@ function renderSetup(c, racing){
   chip('chMark', !!W.mark, W.mark ? md || shortName(W.mark.name) : 'not set');
   const fp = tackFresh('portBase'), fs = tackFresh('stbdBase'), old = (W.portBase != null && !fp) || (W.stbdBase != null && !fs);
   chip('chTacks', fp && fs, fp && fs ? (tackEdit ? 'redo' : 'both set') : fp ? 'PORT ✓' : fs ? 'STBD ✓' : old ? 'old · redo' : 'not set');
+  const nOk = ['chLine', 'chWind', 'chMark', 'chTacks'].filter(id => $(id).classList.contains('ok')).length;
+  const open = $('chips').classList.contains('open');
+  setText($('chSetup').firstChild, open ? '✕' : 'SETUP ' + nOk + '/4');
+  chip('chSetup', nOk === 4, nOk === 4 ? 'all set' : '· tap to finish');
   for (const [k, id] of [['portBase', 'qPort'], ['stbdBase', 'qStbd']]) {
     const f = tackFresh(k);
     setText($(id + 'Sub'), f ? deg(W[k]) + ' ✓' : W[k] != null ? 'old ' + deg(W[k]) + ' · redo' : 'sail it, then tap');
@@ -1778,6 +1795,15 @@ function nudgePing(){
   toast(L.pin || L.boat ? 'Sail past the other end and tap its PING button' : 'Sail past each end of the line and tap PING PIN / PING BOAT as you pass it', 4000);
   $('qPing').animate([{transform:'scale(1)'}, {transform:'scale(1.06)'}, {transform:'scale(1)'}], {duration:500, iterations:2});
 }
+let chipsTimer = 0;
+function foldChips(){ clearTimeout(chipsTimer); $('chips').classList.remove('open'); renderNow(); }
+$('chSetup').onclick = () => {
+  buzz(30);
+  if ($('chips').classList.toggle('open')) { clearTimeout(chipsTimer); chipsTimer = setTimeout(foldChips, 15000); renderNow(); }
+  else foldChips();
+};
+// on small sideways phones a tap on any chip folds them away again
+for (const id of ['chLine', 'chWind', 'chMark', 'chTacks']) $(id).addEventListener('click', () => { if ($('chips').classList.contains('open')) setTimeout(foldChips, 0); });
 $('chLine').onclick = () => { buzz(30); if (L.pin && L.boat) setTab('wind'); else nudgePing(); };
 $('chWind').onclick = () => { buzz(30); goWindCard(); };
 $('chMark').onclick = () => { buzz(30); openMarkSheet(); };
