@@ -644,7 +644,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.11.0';
+const VERSION = '1.11.1';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1378,7 +1378,7 @@ function renderView(c, rem, up){
   let x0 = Math.min(...pts.map(p => p.x)) - pad, x1 = Math.max(...pts.map(p => p.x)) + pad;
   let y0 = Math.min(...pts.map(p => p.y)) - pad, y1 = Math.max(...pts.map(p => p.y)) + pad;
   const minSpan = 24; if (x1 - x0 < minSpan) { const m = (x0 + x1)/2; x0 = m - minSpan/2; x1 = m + minSpan/2; } if (y1 - y0 < minSpan) { const m = (y0 + y1)/2; y0 = m - minSpan/2; y1 = m + minSpan/2; }
-  const mL = 34, mR = racing && RC.leg === 'UP' && lay('strip') ? 44 : 30, mT = racing && RC.leg === 'UP' ? 86 : 58, mB = 34;
+  const mL = 34, mR = racing && RC.leg === 'UP' && lay('strip') ? 62 : 30, mT = racing && RC.leg === 'UP' ? 86 : 58, mB = 34;
   const kT = Math.min((w - mL - mR)/(x1 - x0), (h - mT - mB)/(y1 - y0), 10);
   const cxT = (x0 + x1)/2 - (mR - mL)/2/kT, cyT = (y0 + y1)/2 + (mT - mB)/2/kT;
   if (view.k == null || kT < view.k*0.98) view.k = kT; else view.k += (kT - view.k)*0.15;
@@ -1634,7 +1634,8 @@ function renderView(c, rem, up){
   }
 
   // shift strip (right edge): last 20 min of wind, newest at the top, right = veer
-  if (racing && RC.leg === 'UP' && lay('strip') && RC.meanWind != null) {
+  const stripOn = racing && RC.leg === 'UP' && lay('strip') && RC.meanWind != null && RC.samples.filter(x => now - x.t < 20*60000).length >= 10;
+  if (stripOn) {
     const sx = w - 30, sw = 22, sy0 = 56, sy1 = h - 40, span = 20*60000, A = tackAng();
     ctx.fillStyle = hc ? 'rgba(0,0,0,.05)' : 'rgba(0,0,0,.25)'; ctx.fillRect(sx, sy0, sw, sy1 - sy0);
     ctx.strokeStyle = col.muted; ctx.lineWidth = 1; ctx.strokeRect(sx, sy0, sw, sy1 - sy0);
@@ -1648,7 +1649,7 @@ function renderView(c, rem, up){
     }
     ctx.stroke();
     ctx.fillStyle = col.muted; ctx.font = '600 9px system-ui,sans-serif';
-    ctx.fillText('B   V', sx + sw/2, sy0 - 7); ctx.fillText('20m', sx + sw/2, sy1 + 9);
+    ctx.fillText('◀B V▶', sx + sw/2, sy0 - 7); ctx.fillText('WIND', sx + sw/2, sy1 + 9); ctx.fillText('20 min', sx + sw/2, sy1 + 19);
   }
 
   if (!bowW) return racing ? raceReadouts() : preReadouts(c, rem, up);
