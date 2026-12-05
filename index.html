@@ -186,7 +186,7 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-colum
   padding:6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));background:var(--bg);border-top:2px solid var(--line);z-index:10}
 nav.tabs button{min-height:58px;font-size:17px}
 #toast{position:fixed;left:50%;top:calc(60px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:12px 18px;border-radius:12px;
-  font-size:18px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+  font-size:18px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.show{opacity:1}
 #ocsFlash{position:fixed;inset:0;pointer-events:none;background:#ff0000;opacity:0;z-index:29}
 body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
@@ -296,6 +296,12 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   #chips{margin:0 0 4px} #chips button{min-height:40px;font-size:12px} #chips button small{font-size:9px;margin-top:0}
   #qTack button{min-height:50px;font-size:16px}
   #tackBanner{font-size:20px;padding:4px}
+}
+/* short upright phones (iPhone SE, small Androids, installed with a notch): slimmer setup rows so the map keeps its size */
+@media (orientation: portrait) and (max-height: 700px){
+  #chips button{min-height:38px;font-size:12px} #chips button small{font-size:9px;margin-top:0}
+  #qTack button{min-height:48px;font-size:16px} #qTack button small{font-size:10px}
+  #qPing .ping{min-height:54px;font-size:19px}
 }
 @media (max-width: 360px){
   .pill{font-size:12px;padding:4px 6px}
@@ -694,7 +700,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.12.0';
+const VERSION = '1.12.1';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1048,7 +1054,8 @@ const tackT = which => W[which === 'portBase' ? 'portT' : 'stbdT'] ?? W.baseT;
 const tackFresh = which => W[which] != null && !!tackT(which) && Date.now() - tackT(which) < 2*3600000;
 const tacksFresh = () => tackFresh('portBase') && tackFresh('stbdBase');
 let tackEdit = 0;   // TACKS chip tapped to redo the refs: show the tack buttons again until both are re-set (or 10 min)
-let hs = {state:'OFF'};   // tack-on-header state for the screen
+let hs = {state:'OFF'};
+const preBases = () => RC.preBases && !RC.rounded ? RC.preBases : null;   // tack-on-header state for the screen
 function resetHeader(){ headerSince = null; headerCalled = false; hdrLogged = false; }
 /* average close-hauled heading on each tack: last 10 min of steady samples, leaving out the last 30 s once there are enough older ones,
    so a header that has just arrived shows at full size. A tack with no data is derived from the other one and the tack angle. */
@@ -1063,7 +1070,7 @@ function tackAvgs(now){
       const sp = use.filter(x => x.sog > 0); if (sp.length) out.spd[k] = sp.reduce((a, x) => a + x.sog, 0)/sp.length;
     }
   }
-  const pre = RC.preBases;
+  const pre = preBases();   // pre-start references only stand in on the first beat; later beats learn from the race itself
   if (pre) for (const k of ['PORT', 'STBD']) if (out[k] == null) out[k] = pre[k];
   if (out.PORT == null && out.STBD != null) { out.PORT = norm360(out.STBD + A); out.derived = 'PORT'; }
   if (out.STBD == null && out.PORT != null) { out.STBD = norm360(out.PORT - A); out.derived = 'STBD'; }
@@ -1119,8 +1126,8 @@ function raceUpdate(){
   if (RC.leg === 'PRE') { hs = {state:'OFF'}; return; }
   if (RC.leg === 'UP') {
     const av = tackAvgs(now), sinceGun = now - (RC.t0 || now);
-    const ready = RC.preBases ? sinceGun >= 60000 || av.real.PORT || av.real.STBD : av.real.PORT || av.real.STBD;
-    hs = {state:ready ? 'OK' : 'LEARN', avgs:av, ready, learnSecs:cur ? Math.min(30, Math.round(av.span[cur.tack])) : 0, pre:!!RC.preBases, sinceGun};
+    const ready = preBases() ? sinceGun >= 60000 || av.real.PORT || av.real.STBD : av.real.PORT || av.real.STBD;
+    hs = {state:ready ? 'OK' : 'LEARN', avgs:av, ready, learnSecs:cur ? Math.min(30, Math.round(av.span[cur.tack])) : 0, pre:!!preBases(), sinceGun};
     if (cur && ready && av[cur.tack] != null) {
       const d = norm180(cur.cog - av[cur.tack]);
       cur.lift = cur.tack === 'STBD' ? d : -d; cur.vsAvg = true;
@@ -1178,7 +1185,7 @@ function raceUpdate(){
     if (headerCalled) {
       if (lift > -th/2) resetHeader(); else hs.state = 'CALL';
     } else if (lift <= -th) {
-      if (RC.preBases && hs.sinceGun < 60000) { hs.state = 'LEARN'; headerSince = null; }
+      if (preBases() && hs.sinceGun < 60000) { hs.state = 'LEARN'; headerSince = null; }
       else if (now - lastTackT < 30000) { hs.state = 'JUST'; headerSince = null; }
       else if (mk < 2*S.boatLen) { hs.state = 'MARK'; headerSince = null; }
       else if (dOther != null && dOther < 0) { hs.state = 'PAST'; headerSince = null; }
@@ -1645,7 +1652,7 @@ function renderView(c, rem, up){
     const grey = hc ? ['#333', '#fff', '#666'] : ['#c9d3dc', 'rgba(20,28,36,.9)', '#66727e'];
     const a = hs.avgs, top = 16;
     if (hs.ready && a && a.PORT != null) pill('PORT avg ' + (a.derived === 'PORT' ? '≈' : '') + deg(a.PORT) + ' · STBD avg ' + (a.derived === 'STBD' ? '≈' : '') + deg(a.STBD), w/2, top, ...blue);
-    else pill(hs.pre ? 'learning headings · calls from 1:00' : 'learning headings ' + (hs.learnSecs || 0) + '/30 s', w/2, top, ...grey);
+    else pill(windRef() == null ? 'set the wind to start learning headings' : hs.pre ? 'learning headings · calls from 1:00' : 'learning headings ' + (hs.learnSecs || 0) + '/30 s', w/2, top, ...grey);
     const by = top + 26, L2 = hs.lift != null ? Math.round(-hs.lift) : 0;
     const msg = {
       BUILD:['HEADED ' + L2 + '° · held ' + Math.floor(hs.held || 0) + '/20 s', amber],
