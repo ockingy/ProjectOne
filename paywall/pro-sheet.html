@@ -1,0 +1,36 @@
+<!-- SailHack Pro upgrade sheet. DRAFT: markup to paste next to the other sheets in index.html. -->
+<div id="proSheet" class="sheet" hidden>
+  <h2>SailHack Pro</h2>
+  <p id="proWhy" class="hint"></p>
+  <ul class="hint">
+    <li>Wind, line bias and favoured end</li>
+    <li>Tacks, laylines, lifts and headers</li>
+    <li>Mark 1 and the whole course, tide</li>
+    <li>Saved races, replay and GPX</li>
+    <li>Club start lines and marks</li>
+  </ul>
+  <label>Email <input id="proEmail" type="email" autocomplete="email" inputmode="email"></label>
+  <div class="row">
+    <button id="proYear">£19.99 / YEAR</button>
+    <button id="proMonth">£2.99 / MONTH</button>
+  </div>
+  <div class="row">
+    <button id="proRestore">RESTORE PURCHASE</button>
+    <button id="proClubOpen">HAVE A CLUB CODE?</button>
+  </div>
+  <div id="proCodeRow" class="row" hidden><input id="proCode" inputmode="numeric" maxlength="6" placeholder="6-digit code"><button id="proCodeGo">SIGN IN</button></div>
+  <div id="proClubRow" class="row" hidden><input id="proClubCode" placeholder="e.g. HYC-7K2M"><button id="proClubGo">JOIN</button></div>
+  <p id="proMsg" class="hint" aria-live="polite"></p>
+  <p class="hint">Payments by Paddle. Cancel any time. <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>
+  <button id="proClose">CLOSE</button>
+</div>
+<script>
+/* wiring for the sheet above */
+// $('proYear').onclick = () => proBuy('year');
+// $('proMonth').onclick = () => proBuy('month');
+// $('proRestore').onclick = proSignIn;
+// $('proCodeGo').onclick = () => proVerify({code: $('proCode').value.trim()});
+// $('proClubOpen').onclick = () => { $('proClubRow').hidden = false; };
+// $('proClubGo').onclick = proClub;
+// $('proClose').onclick = () => { $('proSheet').hidden = true; };
+</script>
