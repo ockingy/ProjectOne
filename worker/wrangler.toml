@@ -13,6 +13,7 @@ database_id = "REPLACE_AFTER_wrangler_d1_create"
 PADDLE_API = "https://sandbox-api.paddle.com"   # switch to https://api.paddle.com for live
 PRICE_YEAR = "pri_REPLACE_year_1999_gbp"
 PRICE_MONTH = "pri_REPLACE_month_299_gbp"
+PRICE_MONTH_TRIAL = "pri_REPLACE_month_299_gbp_1_month_trial"
 APP_URL = "https://sailhack.com/"
 GRACE_DAYS = "14"
 MAX_DEVICES = "3"

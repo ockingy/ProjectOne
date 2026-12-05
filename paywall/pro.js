@@ -62,7 +62,8 @@ async function proInit() {
   if (q.get('checkout') === 'done') {               // the webhook can lag the redirect by a few seconds
     for (let i = 0; i < 6 && !pro.claims; i++) { await proRefresh(true); if (!pro.claims) await new Promise(r => setTimeout(r, 3000)); }
   }
-  if (q.has('signin') || q.has('checkout')) history.replaceState(null, '', location.pathname);
+  if (q.get('promo')) { openUpgrade(); $('proPromo').value = q.get('promo'); proPromoCheck(); }
+  if (q.has('signin') || q.has('checkout') || q.has('promo')) history.replaceState(null, '', location.pathname);
   proRefresh(false);
   syncProUi();
 }
@@ -88,12 +89,13 @@ async function setToken(token) {
   save('sl.pro', pro.state); syncProUi();
 }
 
-/* ----- buy, sign in, club code ----- */
+/* ----- buy, sign in, promo code ----- */
 async function proBuy(plan) {
   const email = $('proEmail').value.trim();
   if (!email) return $('proEmail').focus();
   pro.state.email = email; save('sl.pro', pro.state);
-  const r = await fetch(PRO_API + '/checkout', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({email, plan})});
+  const r = await fetch(PRO_API + '/checkout', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({email, plan, code: pro.promo && pro.promo.kind !== 'comp' ? pro.promo.code : undefined})});
+  if (!r.ok) { $('proMsg').textContent = 'That code does not apply to this plan.'; return; }
   const {url, session} = await r.json();
   pro.state.session = session; save('sl.pro', pro.state);   // activates once Paddle confirms this payment
   location.href = url;
@@ -113,13 +115,29 @@ async function proVerify(body) {
   pro.state.session = session; await setToken(token);
   $('proMsg').textContent = token ? 'Pro is on for this phone.' : 'Signed in. No active Pro plan on this email yet.';
 }
-async function proClub() {
-  const r = await fetch(PRO_API + '/club/redeem', {method: 'POST', headers: {'content-type': 'application/json'},
-    body: JSON.stringify({code: $('proClubCode').value.trim(), email: $('proEmail').value.trim(), device: navigator.userAgent.slice(0, 64)})});
-  if (!r.ok) { $('proMsg').textContent = r.status === 409 ? 'This club licence is full.' : 'Club code not recognised.'; return; }
-  const {session, token} = await r.json();
-  pro.state.session = session; await setToken(token);
-  $('proMsg').textContent = 'Club Pro is on for this phone.';
+/* Promo codes: typed on the upgrade sheet, or opened from a link like sailhack.com/?promo=FRIENDS-7K2M */
+async function proPromoCheck() {
+  const code = $('proPromo').value.trim();
+  pro.promo = null; $('proPromoMsg').textContent = '';
+  if (!code) return;
+  try {
+    const r = await fetch(PRO_API + '/promo', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({code})});
+    if (!r.ok) { $('proPromoMsg').textContent = 'Code not recognised or used up.'; return; }
+    pro.promo = Object.assign({code}, await r.json());   // {kind, plan, label}
+    $('proPromoMsg').textContent = pro.promo.label;      // e.g. "First month free", "20% off your first year"
+    $('proRedeem').hidden = pro.promo.kind !== 'comp';
+    $('proYear').hidden = pro.promo.kind === 'comp' || pro.promo.plan === 'month';
+    $('proMonth').hidden = pro.promo.kind === 'comp' || pro.promo.plan === 'year';
+  } catch (e) { $('proPromoMsg').textContent = 'Check the code when you have signal.'; }
+}
+async function proRedeem() {
+  const r = await fetch(PRO_API + '/redeem', {method: 'POST', headers: {'content-type': 'application/json'},
+    body: JSON.stringify({code: pro.promo.code, email: $('proEmail').value.trim(), device: navigator.userAgent.slice(0, 64)})});
+  if (!r.ok) { $('proMsg').textContent = 'Code not recognised or used up.'; return; }
+  const out = await r.json();
+  if (out.signin) return proSignIn();                // email already has an account: confirm it's theirs first
+  pro.state.session = out.session; await setToken(out.token);
+  $('proMsg').textContent = 'Pro is on for this phone. Enjoy!';
 }
 
 /* ----- UI hooks ----- */
@@ -133,7 +151,7 @@ function syncProUi() {
   const on = isPro();
   document.body.classList.toggle('is-pro', on);          // CSS shows PRO badges only when !is-pro
   const c = pro.claims;
-  $('proStatus').textContent = c ? (c.src === 'club' ? 'Club Pro' : 'Pro') + ' until ' + c.paid : (trialActive() ? 'Pro trial' : 'Free');
+  $('proStatus').textContent = c ? (c.src === 'comp' ? 'Pro (free code)' : 'Pro until ' + c.paid) : (trialActive() ? 'Pro trial' : 'Free');
 }
 
 /* Race start/finish hooks: call from the existing START and finish handlers. */
@@ -147,6 +165,7 @@ function proRaceEnd() { pro.raceLock = false; syncProUi(); }
    $('racesBtn').onclick = needsPro('Saved races and replay', openRaces);
    $('rvGpx').onclick   = needsPro('GPX export', () => { if (rv.r) exportGpx(rv.r); });
    $('loadClubBtn').onclick = needsPro('Club start lines', () => { if (!L.locked) openSheet(); });
+   Upgrade sheet: $('proPromo').onchange = proPromoCheck; $('proRedeem').onclick = proRedeem;
    Race map: draw laylines, lift/header track and the shift strip only if isPro().
    Startup: proInit(); addEventListener('online', () => proRefresh(false));
 */
