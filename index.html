@@ -210,6 +210,24 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 #scr-view .tile .num{font-size:min(8.5vw,40px)}
 #scr-view .tile .sub{font-size:12px;min-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #qPing{margin:4px 0 0}
+/* pre-start setup chips: LINE / WIND / MARK 1 / TACKS (amber until set, green once set; tap to go to that step) */
+#chips{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:0 0 6px}
+#chips button{min-height:46px;padding:2px 3px;font-size:13px;line-height:1.1;border-radius:10px;background:var(--panel);min-width:0}
+#chips button small{font-size:10px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+#chips .ok{border-color:var(--good);color:var(--good)}
+#chips .todo{border-color:var(--warn);color:var(--warn)}
+body.contrast #chips button{background:#fff;border-width:3px}
+#qTack{margin:6px 0 0}
+#qTack button{min-height:64px;font-size:19px;background:var(--panel)}
+#qTack button small{font-size:11px;margin-top:2px}
+#qTack .port{border-color:#ff6b68}
+#qTack .stbd{border-color:#4fe07c}
+#qTack .set{color:var(--good)}
+body.contrast #qTack button{border-color:#000;border-width:3px;color:#000}
+body.contrast #qTack .set{color:var(--good)}
+#markSheet .unitseg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+#markSheet .unitseg button{min-height:48px;font-size:16px}
+#msList li.cur span{color:var(--good)}
 #qPing .ping{min-height:72px}
 body.tab-view main{padding-bottom:0}
 .vtimer{display:flex;justify-content:space-between;align-items:center;margin:4px 2px;gap:6px}
@@ -232,6 +250,10 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   #scr-view .tiles3{grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);flex:1;min-height:0}
   #scr-view .tile{display:flex;flex-direction:column;justify-content:center;min-height:0;overflow:hidden}
   #scr-view #qPing{flex:1;grid-auto-rows:1fr}
+  /* tack buttons showing: tiles go in one row so they keep their size, the buttons take the rest */
+  #scr-view .col-b:has(#qTack:not([hidden])) .tiles3{grid-template-columns:repeat(3,1fr);grid-auto-rows:auto;flex:0 0 auto}
+  #scr-view .col-b:has(#qTack:not([hidden])) .tile .num{font-size:min(3.6vw,32px,9vh)}
+  #scr-view #qTack{flex:1;grid-auto-rows:1fr;min-height:0}
   #scr-wind.active,#scr-setup.active{column-count:2;column-gap:12px}
   #scr-wind .card,#scr-setup .card{break-inside:avoid;-webkit-column-break-inside:avoid;margin-top:0;display:inline-block;width:100%}
   .tile.wide .num{font-size:min(12vw,120px,20vh)}
@@ -271,6 +293,8 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   .tbar{margin:2px 0 4px}
   #timer{font-size:min(8vw,32px)} #timer.long{font-size:min(6.5vw,27px)}
   #qPing .ping{min-height:52px}
+  #chips{margin:0 0 4px} #chips button{min-height:40px;font-size:12px} #chips button small{font-size:9px;margin-top:0}
+  #qTack button{min-height:50px;font-size:16px}
   #tackBanner{font-size:20px;padding:4px}
 }
 @media (max-width: 360px){
@@ -311,6 +335,12 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <button id="zoomBtn" hidden>⊕ COURSE</button>
     <button id="toolsBtn" class="tools" aria-label="Timer and race tools">⋯</button>
   </div>
+  <div id="chips" hidden>
+    <button id="chLine">LINE<small>ping ends</small></button>
+    <button id="chWind">WIND<small>not set</small></button>
+    <button id="chMark">MARK 1<small>not set</small></button>
+    <button id="chTacks">TACKS<small>not set</small></button>
+  </div>
   <div class="mapwrap"><canvas id="viewCanvas"></canvas><div id="tackBanner" hidden></div></div>
  </div>
  <div class="col-b">
@@ -335,6 +365,10 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   <div class="grid2" id="qPing" hidden>
     <button class="ping pin" id="qPingPin">PING PIN<small>PORT END</small></button>
     <button class="ping boat" id="qPingBoat">PING BOAT<small>STARBOARD END</small></button>
+  </div>
+  <div class="grid2" id="qTack" hidden>
+    <button class="port" id="qPort">PORT TACK<small id="qPortSub">sail it, then tap</small></button>
+    <button class="stbd" id="qStbd">STBD TACK<small id="qStbdSub">sail it, then tap</small></button>
   </div>
   <button id="ocsDismiss" class="wide-btn" hidden>NOT OVER ✕<small>I was behind the line: clear the OCS call</small></button>
   <button id="nextMarkBtn" class="wide-btn" hidden>NEXT MARK ▸</button>
@@ -388,7 +422,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
       <button id="pingWind">PING WIND</button>
       <button id="windPlus">+5°</button>
     </div>
-    <p class="hint help">Point the bow head-to-wind and tap PING WIND (uses the phone compass, or GPS course if no compass). Or set it from your tack headings under ⋯ on the RACE tab.</p>
+    <p class="hint help">Point the bow head-to-wind and tap PING WIND (uses the phone compass, or GPS course if no compass). Or sail close-hauled on each tack and tap PORT TACK / STBD TACK on the RACE tab: once both are set the wind fills in from them.</p>
   </div>
 
   <div class="card">
@@ -415,7 +449,8 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     </div>
     <button id="cbSet" style="width:100%;margin-top:6px">SET MARK 1 FROM COMMITTEE BOAT</button>
     <button id="pingMark" style="width:100%;margin-top:6px">PING MARK HERE</button>
-    <p class="hint help">Copy the bearing (magnetic) and distance from the committee boat board. Uses your BOAT end and the magnetic variation in SETTINGS. Dashed laylines from the mark follow the learned wind and tacking angle. Saved club marks are in SETTINGS.</p>
+    <button id="chooseMark" style="width:100%;margin-top:6px">SAVED MARKS ▾</button>
+    <p class="hint help">Copy the bearing (magnetic) and distance from the committee boat board. Uses your BOAT end and the magnetic variation in SETTINGS. Dashed laylines from the mark follow the learned wind and tacking angle. SAVED MARKS lists your saved club marks, nearest first; add new ones in SETTINGS.</p>
   </div>
 
   <div class="card">
@@ -554,6 +589,21 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <button id="sheetClose" class="wide-btn">CLOSE</button>
   </div>
 </div>
+<div id="markSheet" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2>Mark 1</h2>
+    <ul class="marks" id="msList"></ul>
+    <h2 style="margin-top:10px">From committee boat</h2>
+    <div class="grid2">
+      <input type="text" id="msBrg" placeholder="Brg °M" inputmode="decimal">
+      <input type="text" id="msDist" placeholder="Dist" inputmode="decimal">
+    </div>
+    <div class="unitseg"><button data-msunit="nm">nm</button><button data-msunit="m">m</button><button data-msunit="km">km</button><button data-msunit="mi">mi</button></div>
+    <button id="msSet" class="wide-btn">SET MARK 1</button>
+    <button id="msPing" class="wide-btn">PING MARK HERE</button>
+    <button id="msClose" class="wide-btn">CLOSE</button>
+  </div>
+</div>
 <div id="installSheet" class="overlay" hidden>
   <div class="sheet-in">
     <h2>Install SailHack</h2>
@@ -644,7 +694,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.11.1';
+const VERSION = '1.12.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -993,6 +1043,11 @@ let hist = [], steady = null, cur = null, lastRace = 0, lastSampleT = 0;
 let offWindSince = null, chSince = null, nearMark = false;
 let headerSince = null, headerCalled = false, headerTack = null;
 let lastTackT = 0, prevTack = null, hdrLogged = false;
+// tack refs count for the gun when sailed within the last 2 h (older ones are kept but shown as old)
+const tackT = which => W[which === 'portBase' ? 'portT' : 'stbdT'] ?? W.baseT;
+const tackFresh = which => W[which] != null && !!tackT(which) && Date.now() - tackT(which) < 2*3600000;
+const tacksFresh = () => tackFresh('portBase') && tackFresh('stbdBase');
+let tackEdit = 0;   // TACKS chip tapped to redo the refs: show the tack buttons again until both are re-set (or 10 min)
 let hs = {state:'OFF'};   // tack-on-header state for the screen
 function resetHeader(){ headerSince = null; headerCalled = false; hdrLogged = false; }
 /* average close-hauled heading on each tack: last 10 min of steady samples, leaving out the last 30 s once there are enough older ones,
@@ -1030,7 +1085,7 @@ function setLeg(l, quiet){
 function startRace(){
   RC.samples = []; RC.tackAngle = null; RC.track = []; RC.tacks = []; RC.rounded = false; RC.hdrs = []; RC.calls = []; RC.t0 = Date.now();
   // references sailed before the gun (SET PORT / SET STBD within the last 2 h) let calls start 60 s after the gun
-  RC.preBases = W.portBase != null && W.stbdBase != null && W.baseT && Date.now() - W.baseT < 2*3600000 ? {PORT:W.portBase, STBD:W.stbdBase} : null;
+  RC.preBases = tacksFresh() ? {PORT:W.portBase, STBD:W.stbdBase} : null;
   lastTackT = 0; prevTack = null; resetHeader();
   RC.meanWind = W.dir != null ? W.dir : (W.portBase != null && W.stbdBase != null ? norm360(W.stbdBase + norm360(W.portBase - W.stbdBase)/2) : null);
   setLeg('UP', true);
@@ -1298,6 +1353,7 @@ function renderView(c, rem, up){
   const lineSet = !!g;
   $('qPing').hidden = racing || !!(L.pin && L.boat);
   $('vTiles').hidden = !$('qPing').hidden;
+  renderSetup(c, racing);
   $('nextMarkBtn').hidden = !racing || W.marks.length < 2;
   setText($('qPingPin').querySelector('small'), L.pin ? 'PORT END ✓' : 'PORT END');
   setText($('qPingBoat').querySelector('small'), L.boat ? 'STARBOARD END ✓' : 'STARBOARD END');
@@ -1527,7 +1583,7 @@ function renderView(c, rem, up){
     ctx.beginPath(); ctx.arc(M.x, M.y, 13, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = col.muted; ctx.font = '800 12px system-ui,sans-serif'; ctx.fillText('MARK 1?', M.x, M.y - 24);
     ctx.font = '600 10px system-ui,sans-serif'; ctx.fillText('tap to enter', M.x, M.y + 24);
-    view.hits.push({x:M.x, y:M.y, r:36, fn:goMarkCard});
+    view.hits.push({x:M.x, y:M.y, r:36, fn:openMarkSheet});
   }
   // pre-start: mark 1 as an arrow on the edge of the screen; tap to peek at the whole course
   if (!racing && !peek && target && !(mk && onScreen(S2(mk), 10))) {
@@ -1544,7 +1600,7 @@ function renderView(c, rem, up){
     ctx.beginPath(); ctx.roundRect(lx - lw/2, ly - 9, lw, 18, 9); ctx.fill();
     ctx.fillStyle = set ? (hc ? '#000' : '#ffd400') : col.muted;
     ctx.fillText(lbl, lx, ly + 1);
-    view.hits.push({x:ax, y:ay, r:44, fn:() => { view.peekUntil = Date.now() + 6000; renderNow(); }});
+    view.hits.push({x:ax, y:ay, r:44, fn:set ? () => { view.peekUntil = Date.now() + 6000; renderNow(); } : openMarkSheet});
   }
 
   // tack markers: new heading and the shift when you tacked
@@ -1690,6 +1746,41 @@ function renderView(c, rem, up){
   if (racing) return raceReadouts();
   preReadouts(c, rem, up);
 }
+/* pre-start setup: chips under the timer and the tack buttons under the map */
+function renderSetup(c, racing){
+  $('chips').hidden = racing;
+  if (tackEdit && Date.now() - tackEdit > 600000) tackEdit = 0;
+  const lateSeq = T.running && remMs() < 60000;   // last minute: the tiles matter more than the tack buttons
+  $('qTack').hidden = racing || lateSeq || !(tackEdit || (c.g && !tacksFresh()));
+  if (racing) return;
+  const chip = (id, ok, sub) => { const b = $(id); setCls(b, ok ? 'ok' : 'todo'); setText(b.querySelector('small'), sub); };
+  chip('chLine', !!c.g, c.g ? Math.round(c.g.len) + 'm · ' + deg(c.g.brg) : L.pin || L.boat ? '1 of 2' : 'ping ends');
+  chip('chWind', W.dir != null, W.dir == null ? 'not set' : deg(W.dir) + (W.windSrc === 'tacks' ? ' tacks' : ''));
+  let md = null;
+  if (W.mark) { const from = fixFresh() ? fix : L.boat; if (from) { const d = toXY(W.mark, from); md = fmtDist(Math.hypot(d.x, d.y)); } }
+  chip('chMark', !!W.mark, W.mark ? md || shortName(W.mark.name) : 'not set');
+  const fp = tackFresh('portBase'), fs = tackFresh('stbdBase'), old = (W.portBase != null && !fp) || (W.stbdBase != null && !fs);
+  chip('chTacks', fp && fs, fp && fs ? (tackEdit ? 'redo' : 'both set') : fp ? 'PORT ✓' : fs ? 'STBD ✓' : old ? 'old · redo' : 'not set');
+  for (const [k, id] of [['portBase', 'qPort'], ['stbdBase', 'qStbd']]) {
+    const f = tackFresh(k);
+    setText($(id + 'Sub'), f ? deg(W[k]) + ' ✓' : W[k] != null ? 'old ' + deg(W[k]) + ' · redo' : 'sail it, then tap');
+    setCls($(id), (k === 'portBase' ? 'port' : 'stbd') + (f ? ' set' : ''));
+  }
+}
+function nudgePing(){
+  toast(L.pin || L.boat ? 'Sail past the other end and tap its PING button' : 'Sail past each end of the line and tap PING PIN / PING BOAT as you pass it', 4000);
+  $('qPing').animate([{transform:'scale(1)'}, {transform:'scale(1.06)'}, {transform:'scale(1)'}], {duration:500, iterations:2});
+}
+$('chLine').onclick = () => { buzz(30); if (L.pin && L.boat) setTab('wind'); else nudgePing(); };
+$('chWind').onclick = () => { buzz(30); goWindCard(); };
+$('chMark').onclick = () => { buzz(30); openMarkSheet(); };
+$('chTacks').onclick = () => {
+  buzz(30);
+  if (tacksFresh()) { tackEdit = tackEdit ? 0 : Date.now(); renderNow(); if (!tackEdit) return; }
+  else if (!tackEdit) { tackEdit = Date.now(); renderNow(); }
+  toast('Sail close-hauled on each tack, settle for a few seconds, then tap that tack’s button', 4000);
+  if (!$('qTack').hidden) $('qTack').animate([{transform:'scale(1)'}, {transform:'scale(1.06)'}, {transform:'scale(1)'}], {duration:500, iterations:2});
+};
 function goWindCard(){ setTab('wind'); setTimeout(() => $('windRead').closest('.card').scrollIntoView({block:'start'}), 50); }
 function goMarkCard(){ setTab('wind'); setTimeout(() => $('cbBrg').closest('.card').scrollIntoView({block:'start'}), 50); }
 $('viewCanvas').addEventListener('pointerup', e => {
@@ -1861,8 +1952,8 @@ function setTab(t){
   closeSheet(); $('tools').hidden = true;
   window.scrollTo(0, 0); sizeRace(); renderNow();
 }
-function setWind(d){
-  W.dir = Math.round(norm360(d)) % 360; $('windSlider').value = W.dir; saveW(); markUse();
+function setWind(d, src){
+  W.dir = Math.round(norm360(d)) % 360; W.windSrc = src || 'manual'; $('windSlider').value = W.dir; saveW(); markUse();
   if (RC.leg !== 'PRE') { RC.meanWind = W.dir; saveR(); }   // a correction during the race replaces the mean wind (it re-learns from your tacks)
   renderNow();
 }
@@ -1928,23 +2019,36 @@ async function setTack(which){
   const take = () => {
     const h = (TD.on && sog() > 0.5 && waterCourse() != null) ? waterCourse() : heading();
     if (h == null) return toast('No heading yet: sail a few seconds or enable compass');
-    W[which] = Math.round(h) % 360; W.baseT = Date.now(); saveW(); buzz(60);
-    toast((which === 'portBase' ? 'Port' : 'Starboard') + ' ref ' + deg(h)); renderNow();
+    const now = Date.now();
+    W[which] = Math.round(h) % 360; W[which === 'portBase' ? 'portT' : 'stbdT'] = W.baseT = now; saveW(); buzz(60); markUse();
+    let msg = (which === 'portBase' ? 'Port' : 'Starboard') + ' ref ' + deg(h);
+    if (tacksFresh()) {
+      // both tacks sailed: the wind is halfway between them (before the gun only; during a race the wind is learned from the track)
+      const a = norm360(W.portBase - W.stbdBase);
+      if (a < 50 || a > 140) msg += ' · tacks ' + Math.round(a) + '° apart: check them';
+      else if (RC.leg === 'PRE') { setWind(W.stbdBase + a/2, 'tacks'); msg += ' · wind ' + deg(W.dir); }
+      if (tackEdit && W.portT > tackEdit && W.stbdT > tackEdit) tackEdit = 0;
+    }
+    toast(msg, 3000); renderNow();
   };
   if (heading() != null) take(); else setTimeout(take, 700);
 }
+$('qPort').onclick = () => setTack('portBase');
+$('qStbd').onclick = () => setTack('stbdBase');
 $('setPort').onclick = () => setTack('portBase');
 $('setStbd').onclick = () => setTack('stbdBase');
 $('windFromTacks').onclick = () => {
   if (W.portBase == null || W.stbdBase == null) return toast('Set both tack references first');
-  setWind(W.stbdBase + norm360(W.portBase - W.stbdBase)/2);
+  setWind(W.stbdBase + norm360(W.portBase - W.stbdBase)/2, 'tacks');
   toast('Wind ' + deg(W.dir) + ' from tacks');
 };
-$('pingMark').onclick = () => {
-  if (!fixFresh()) return toast('No GPS fix yet');
+$('pingMark').onclick = () => pingMarkHere();
+function pingMarkHere(){
+  if (!fixFresh()) { toast('No GPS fix yet'); return false; }
   const name = 'Pinged ' + hhmmss(Date.now()).slice(0,5);
   W.mark = {lat:fix.lat, lon:fix.lon, name}; W.marks.push({...W.mark}); saveW(); buzz(60); markUse(); toast('Mark set ✓'); renderNow();
-};
+  return true;
+}
 function tideUI(){
   const t = tideNow(), b = tideBase();
   $('tideArrow').style.transform = 'rotate(' + (t ? t.set : 0) + 'deg)';
@@ -2086,15 +2190,45 @@ $('recRePing').onclick = () => recall(true);
 $('finishSheet').addEventListener('click', e => { if (e.target.id === 'finishSheet') $('finishSheet').hidden = true; });
 $('dayYes').onclick = openFinish;
 $('dayNo').onclick = () => { $('dayBar').hidden = true; markUse(); };
-$('cbSet').onclick = () => {
-  if (!L.boat) return toast('Ping the committee boat end first');
-  const b = parseFloat($('cbBrg').value.replace(',', '.')), d0 = parseFloat($('cbDist').value.replace(',', '.')), unit = $('cbUnit').value;
-  if (!(b >= 0 && b <= 360) || !(d0 > 0)) return toast('Enter bearing (°) and distance');
+$('cbSet').onclick = () => setMarkCb($('cbBrg').value, $('cbDist').value, $('cbUnit').value);
+function setMarkCb(bs, ds, unit){
+  if (!L.boat) { toast('Ping the committee boat end first'); return false; }
+  const b = parseFloat(String(bs).replace(',', '.')), d0 = parseFloat(String(ds).replace(',', '.'));
+  if (!(b >= 0 && b <= 360) || !(d0 > 0)) { toast('Enter bearing (°) and distance'); return false; }
   const d = d0*({nm:1852, m:1, km:1000, mi:1609.344}[unit] || 1), t = norm360(b + (+S.variation || 0));
   const lat = L.boat.lat + d*Math.cos(t*D2R)/R/D2R, lon = L.boat.lon + d*Math.sin(t*D2R)/(R*Math.cos(L.boat.lat*D2R))/D2R;
   W.mark = {lat, lon, name:'Mark 1', note:pad3(Math.round(b) % 360) + '°M ' + d0 + ' ' + unit + ' from committee'};
   W.marks = W.marks.filter(m => !(m.name === 'Mark 1' && m.note)); W.marks.push({...W.mark}); saveW(); buzz(60); markUse(); toast('Mark 1 set'); renderNow();
-};
+  $('cbBrg').value = $('msBrg').value = bs; $('cbDist').value = $('msDist').value = ds;
+  return true;
+}
+/* mark 1 sheet over the map: saved marks nearest first, then bearing and distance from the committee boat */
+function openMarkSheet(){
+  const ul = $('msList'); ul.innerHTML = '';
+  const from = fixFresh() ? fix : L.boat;
+  if (!W.marks.length) ul.innerHTML = '<li class="hint">No saved marks yet. Use the committee boat board below, or add club marks in SETTINGS.</li>';
+  W.marks.map(m => { const d = from ? toXY(m, from) : null; return {m, d:d ? Math.hypot(d.x, d.y) : null, b:d ? brgOf(d.x, d.y) : null}; })
+    .sort((x, y) => (x.d ?? 1e12) - (y.d ?? 1e12)).forEach(({m, d, b}) => {
+      const li = document.createElement('li'), cur = !!W.mark && W.mark.lat === m.lat && W.mark.lon === m.lon;
+      if (cur) li.className = 'cur';
+      const s = document.createElement('span'); s.innerHTML = '<b></b><br><span class="hint"></span>';
+      s.querySelector('b').textContent = (cur ? '✓ ' : '') + m.name; s.querySelector('.hint').textContent = d != null ? fmtDist(d) + ' · ' + deg(b) : (m.note || '');
+      const u = document.createElement('button'); u.textContent = 'USE';
+      u.onclick = () => { W.mark = {...m}; saveW(); markUse(); buzz(60); toast('Mark: ' + m.name); closeMarkSheet(); renderNow(); };
+      li.append(s, u); ul.append(li);
+    });
+  if (!$('msBrg').value) $('msBrg').value = $('cbBrg').value;
+  if (!$('msDist').value) $('msDist').value = $('cbDist').value;
+  msUnitUI(); $('markSheet').hidden = false;
+}
+function closeMarkSheet(){ $('markSheet').hidden = true; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+function msUnitUI(){ $$('[data-msunit]').forEach(b => b.classList.toggle('on', b.dataset.msunit === (S.cbUnit || 'nm'))); }
+$$('[data-msunit]').forEach(b => b.onclick = () => { S.cbUnit = b.dataset.msunit; saveS(); $('cbUnit').value = S.cbUnit; msUnitUI(); });
+$('msSet').onclick = () => { if (setMarkCb($('msBrg').value, $('msDist').value, S.cbUnit || 'nm')) closeMarkSheet(); };
+$('msPing').onclick = () => { if (pingMarkHere()) closeMarkSheet(); };
+$('msClose').onclick = closeMarkSheet;
+$('markSheet').addEventListener('click', e => { if (e.target.id === 'markSheet') closeMarkSheet(); });
+$('chooseMark').onclick = openMarkSheet;
 $('mkSave').onclick = () => {
   const lat = parseCoord($('mkInLat').value, true), lon = parseCoord($('mkInLon').value, false);
   if (isNaN(lat) || isNaN(lon)) return toast('Enter lat / lon, e.g. 50 46.27N and 1 17.76W');
