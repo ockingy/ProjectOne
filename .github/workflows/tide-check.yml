@@ -20,5 +20,5 @@ jobs:
           CMEMS_PASSWORD: ${{ secrets.CMEMS_PASSWORD }}
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.CMEMS_USERNAME }}
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.CMEMS_PASSWORD }}
-          START: '2026-10-25'
+          START: ''
         run: python data/tide_check.py

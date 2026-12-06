@@ -5,6 +5,8 @@ if it has some coastline or any buoy. Each holds the land (OpenStreetMap land po
 maps) and the buoys and beacons (OpenStreetMap seamark tags, the data OpenSeaMap draws). ODbL: the app shows
 "(c) OpenStreetMap". The app downloads the squares around you ("SAVE MAP FOR HERE") and keeps them offline.
 
+Inland sailing waters listed in data/lakes.json are added too: in their squares, everything but the water is land.
+
 Usage: python data/build_coast.py <land-polygons-split-4326.zip>
 Runs weekly in .github/workflows/coast.yml. Env: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT, R2_BUCKET.
 Needs shapely, pyogrio, requests, boto3.
@@ -19,7 +21,8 @@ REGION = (-11.0, 49.0, 2.1, 61.0)   # west, south, east, north: UK, Ireland, Isl
 DLAT, DLON = 0.1, 0.15
 TOL = 0.00008
 MIN_AREA = 2e-7
-CHUNK = 2.0                        # Overpass query size in degrees
+CHUNK = 1.0                        # Overpass query size in degrees
+BUOY_BUDGET = 25 * 60              # seconds of Overpass time per run; after that, last week's buoys are kept
 CREDIT = '© OpenStreetMap contributors'
 
 
@@ -76,22 +79,100 @@ def land_cells(zip_path):
             if g.area >= DLAT * DLON * 0.9999:
                 full += 1                      # all land: no coastline to show
                 continue
-            g = g.simplify(TOL, preserve_topology=True)
-            rings = oriented_rings(g)
-            if rings:
-                cells[(i, j)] = rings
+            cells[(i, j)] = g
         if i % 10 == 0:
             log(f'  row {i}/{ni}: {len(cells)} coastal squares so far')
     log(f'{len(cells)} coastal squares, {full} all-land squares skipped')
-    return cells
+    return cells, geoms, tree
+
+
+def add_lakes(cells, lakes, geoms, tree):
+    """In each square a sailing water touches: land = (the coast land, or all land inland) minus the water."""
+    import shapely
+    from shapely.ops import unary_union
+    added = 0
+    for lk, water in lakes:
+        w, s, e, n = lk['bbox']
+        i0, j0 = cell_of(s, w); i1, j1 = cell_of(n, e)
+        for i in range(i0, i1 + 1):
+            for j in range(j0, j1 + 1):
+                b = shapely.box(*cell_box(i, j))
+                wet = water.intersection(b)
+                if wet.is_empty:
+                    continue
+                base = cells.get((i, j))
+                if base is None:
+                    hit = tree.query(b)
+                    base = unary_union(shapely.clip_by_rect(geoms[hit], *cell_box(i, j))) if len(hit) else b
+                cells[(i, j)] = base.difference(wet)
+                added += 1
+    log(f'{added} squares with sailing lakes')
+
+
+def to_rings(cells):
+    out = {}
+    for k, g in cells.items():
+        rings = oriented_rings(g.simplify(TOL, preserve_topology=True))
+        if rings:
+            out[k] = rings
+    return out
+
+
+def lake_water(lakes):
+    """OSM water areas (lakes, reservoirs) inside each sailing-water box, as one shapely geometry per lake."""
+    import requests, shapely
+    from shapely.geometry import Polygon, LineString
+    from shapely.ops import unary_union, polygonize
+    from build_venues import OVERPASS, UA
+    out = []
+    for k, lk in enumerate(lakes):
+        w, s, e, n = lk['bbox']
+        q = (f'[out:json][timeout:120];(way["natural"="water"]({s},{w},{n},{e});relation["natural"="water"]({s},{w},{n},{e});'
+             f'way["landuse"="reservoir"]({s},{w},{n},{e});relation["landuse"="reservoir"]({s},{w},{n},{e}););out geom;')
+        js = None
+        for attempt in range(6):
+            try:
+                r = requests.post(OVERPASS[attempt % len(OVERPASS)], data={'data': q}, headers=UA, timeout=150)
+                r.raise_for_status(); js = r.json()
+                if js.get('remark'):
+                    raise RuntimeError(js['remark'][:120])
+                break
+            except Exception as ex:
+                log('  overpass retry', attempt + 1, ex); js = None; time.sleep(10 * (attempt + 1))
+        if not js:
+            log(f'  {lk["name"]}: Overpass unavailable, skipped this week'); continue
+        polys = []
+        for el in js.get('elements', []):
+            if el['type'] == 'way' and len(el.get('geometry', [])) >= 4:
+                pts = [(p['lon'], p['lat']) for p in el['geometry']]
+                if pts[0] == pts[-1]:
+                    polys.append(Polygon(pts).buffer(0))
+            elif el['type'] == 'relation':
+                lines = {'outer': [], 'inner': []}
+                for m in el.get('members', []):
+                    if m.get('type') == 'way' and len(m.get('geometry', [])) >= 2:
+                        lines['inner' if m.get('role') == 'inner' else 'outer'].append(LineString([(p['lon'], p['lat']) for p in m['geometry']]))
+                outer = unary_union(list(polygonize(unary_union(lines['outer'])))) if lines['outer'] else None
+                if outer is not None and not outer.is_empty:
+                    inner = unary_union(list(polygonize(unary_union(lines['inner'])))) if lines['inner'] else None
+                    polys.append(outer.difference(inner) if inner is not None and not inner.is_empty else outer)
+        polys = [p for p in polys if not p.is_empty and p.area > 1e-6]     # about 0.07 km2 and up
+        g = unary_union(polys).intersection(shapely.box(w, s, e, n)) if polys else None
+        log(f'  lake {k + 1}/{len(lakes)} {lk["name"]}: {len(polys)} water areas')
+        if g is not None and not g.is_empty:
+            out.append((lk, g))
+        time.sleep(3)
+    return out
 
 
 def all_buoys(chunks, previous):
     from build_venues import buoys_for
-    out, failed = [], 0
+    out, failed, start = [], 0, time.time()
     for k, (w, s, e, n) in enumerate(chunks):
         try:
-            b = buoys_for((w, s, e, n))
+            if time.time() - start > BUOY_BUDGET:
+                raise RuntimeError('time budget used')
+            b = buoys_for((w, s, e, n), attempts=3)
             log(f'  buoys {k + 1}/{len(chunks)} ({s},{w}): {len(b)}')
         except RuntimeError:
             b = [x for x in previous if w <= x['lon'] < e and s <= x['lat'] < n]
@@ -124,7 +205,10 @@ def main():
     s3, bucket = r2()
     old_index = r2_json(s3, bucket, 'coast/index.json', {'c': {}}) if s3 else {'c': {}}
     old_buoys = r2_json(s3, bucket, 'coast/buoys.json', []) if s3 else []
-    cells = land_cells(zip_path)
+    cells, geoms, tree = land_cells(zip_path)
+    lakes = json.load(open(os.path.join(ROOT, 'data', 'lakes.json')))['lakes']
+    add_lakes(cells, lake_water(lakes), geoms, tree)
+    cells = to_rings(cells)
     # Overpass in 2-degree chunks, only where there is coast
     chunks = sorted({(math.floor((REGION[0] + (j + 0.5) * DLON) / CHUNK) * CHUNK, math.floor((REGION[1] + (i + 0.5) * DLAT) / CHUNK) * CHUNK)
                      for i, j in cells})

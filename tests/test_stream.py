@@ -37,5 +37,14 @@ class Tidy(unittest.TestCase):
         self.assertEqual(len(stream.tidy(x)), 4)
 
 
+class Preview(unittest.TestCase):
+    def test_strongest_hour(self):
+        doc = {'id': 'x', 't0': '2026-12-06T00:00Z', 'hours': 3, 'pts': [[1, 2], [3, 4]], 'q': [1, 1],
+               'u': [0, 0, 50, 60, 10, 10], 'v': [0, 0, 0, 0, 0, 0]}
+        p = stream.preview(doc)
+        self.assertEqual(p['t'], '2026-12-06T01:00Z')
+        self.assertEqual(p['u'], [50, 60])
+
+
 if __name__ == '__main__':
     unittest.main()
