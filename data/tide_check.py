@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SSH15 = 'cmems_mod_nws_phy-ssh_anfc_1.5km-2D_PT15M-i'
 DETIDED = 'cmems_mod_nws_phy-ssh_anfc_1.5km-2D-detided_PT1H-i'
 DLAT, DLON = 0.05, 0.08
-STATIONS = {'brightlingsea': 'Brightlingsea', 'medway': 'Sheerness', 'solent': 'Portsmouth', 'weymouth': 'Weymouth',
+STATIONS = {'brightlingsea': 'Brightlingsea', 'medway': 'Sheerness', 'solent': 'Portsmouth', 'weymouth': 'Portland',
             'poole': 'Poole', 'torbay': 'Torquay', 'plymouth': 'Plymouth', 'falmouth': 'Falmouth',
             'hayling': 'Chichester Harbour', 'chichester': 'Chichester Harbour', 'pwllheli': 'Pwllheli',
             'clyde': 'Millport', 'strangford': 'Strangford', 'burnham': 'Burnham-on-Crouch'}
@@ -97,9 +97,10 @@ def easytide():
                 continue
             pairs = []
             for e in evs:
-                kind, when = str(gk(e, 'EventType') or ''), str(gk(e, 'DateTime') or '')
-                if not kind or not when:
+                k0, when = gk(e, 'EventType'), str(gk(e, 'DateTime') or '')
+                if k0 is None or not when:
                     continue
+                kind = str(k0)   # EasyTide sends 0 = high water, 1 = low water (or the words)
                 t = dt.datetime.fromisoformat(when.replace('Z', '+00:00'))
                 t = t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
                 pairs.append(('H' if kind.lower().startswith('high') or kind == '0' else 'L', t.timestamp()))
