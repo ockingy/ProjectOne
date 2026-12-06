@@ -1,0 +1,26 @@
+# One-off check of model high/low water times against tide tables (prints to the log only).
+name: Tide time check
+on:
+  workflow_dispatch:
+  push:
+    paths: ['data/tide_check.py', '.github/workflows/tide-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install copernicusmarine numpy xarray
+      - name: Check
+        env:
+          CMEMS_USERNAME: ${{ secrets.CMEMS_USERNAME }}
+          CMEMS_PASSWORD: ${{ secrets.CMEMS_PASSWORD }}
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.CMEMS_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.CMEMS_PASSWORD }}
+          START: '2026-10-25'
+        run: python data/tide_check.py
