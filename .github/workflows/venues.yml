@@ -1,0 +1,39 @@
+# Builds the free venue map files (venues/*.json) from OpenStreetMap and commits them, so GitHub Pages serves
+# them from sailhack.com next to the app. Weekly, by hand (Actions -> Build venue maps -> Run workflow),
+# and whenever the venue list or builder changes on a branch.
+name: Build venue maps
+on:
+  schedule: [{cron: '0 3 * * 1'}]
+  workflow_dispatch:
+  push:
+    paths: ['data/venues.json', 'data/build_venues.py', '.github/workflows/venues.yml']
+permissions:
+  contents: write
+concurrency:
+  group: venues-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install shapely pyogrio requests
+      - name: Download OSM land polygons (~900 MB, cached for a week)
+        id: week
+        run: echo "w=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: land.zip
+          key: land-${{ steps.week.outputs.w }}
+      - run: test -s land.zip || curl -fL --retry 3 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
+      - run: python data/build_venues.py "$PWD/land.zip"
+      - name: Commit changed venue files
+        run: |
+          git config user.name 'sailhack-bot'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add venues
+          if git diff --cached --quiet; then echo 'No changes'; exit 0; fi
+          git commit -m 'Venue maps: weekly rebuild from OpenStreetMap'
+          git push origin HEAD:${{ github.ref_name }}

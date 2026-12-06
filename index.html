@@ -235,6 +235,13 @@ body.tab-view main{padding-bottom:0}
 .vtimer .t{font-size:min(14vw,64px);line-height:1}
 .vtimer .s{font-size:14px;color:var(--muted);letter-spacing:.12em;text-align:right}
 #vStatus{text-align:center;font-size:15px;margin:4px 0 0;min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#venueBanner{position:absolute;left:8px;right:8px;bottom:30px;z-index:20;display:flex;gap:6px;align-items:center;background:var(--panel);border:2px solid var(--accent);border-radius:12px;padding:6px 6px 6px 10px;font-size:14px;font-weight:700}
+#venueBanner span{flex:1}
+#venueBanner button{min-height:40px;padding:0 12px}
+.vn-go{background:var(--accent);color:#001018;border-color:var(--accent)}
+.vn-chip{display:inline-block;border-radius:10px;padding:3px 9px;font-size:12px;font-weight:800;letter-spacing:.04em}
+.vn-ok{background:rgba(46,232,106,.16);color:var(--good)}.vn-warn{background:rgba(255,176,32,.16);color:var(--warn)}.vn-off{background:rgba(143,166,186,.16);color:var(--muted)}
+#buoySheet .bname{font-size:26px;font-weight:800;margin:2px 0}
 #tackBanner b{display:block}
 #tackBanner small{display:block;font-size:12px;font-weight:600;opacity:.9}
 #tackBanner{position:absolute;left:8px;right:8px;top:8px;z-index:25;background:#d00000;color:#fff;
@@ -359,7 +366,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <button id="chTacks">TACKS<small>not set</small></button>
     <button id="chSetup" aria-label="Setup checklist">SETUP<small>0/4 set</small></button>
   </div>
-  <div class="mapwrap"><canvas id="viewCanvas"></canvas><div id="tackBanner" hidden></div></div>
+  <div class="mapwrap"><canvas id="viewCanvas"></canvas><div id="tackBanner" hidden></div><div id="venueBanner" hidden><span id="vbTxt"></span><button id="vbSave" class="vn-go">SAVE</button><button id="vbNo" aria-label="Not now">✕</button></div></div>
  </div>
  <div class="col-b">
   <div id="vStatus">ping both ends</div>
@@ -395,6 +402,16 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <!-- ============ SCREEN 2: COURSE ============ -->
 <section class="screen" id="scr-wind">
+  <div class="card" id="venueCard">
+    <h2>Venue map<button class="q" aria-label="Help">?</button></h2>
+    <div class="mid-read" id="vnName">--</div>
+    <div class="hint" id="vnSub" style="text-align:center;margin:2px 0 4px"></div>
+    <div style="text-align:center"><span class="vn-chip" id="vnChip" hidden></span></div>
+    <button id="vnSave" class="wide-btn vn-go">SAVE FOR OFFLINE</button>
+    <button id="vnPick" class="wide-btn">CHANGE VENUE ▾</button>
+    <p class="hint help">Saves the shoreline and buoys for your sailing area on this phone, so the race map shows them with no signal. Tap a buoy on the race map to use it as Mark 1 or save it as a club mark. Buoy positions come from OpenStreetMap volunteers (OpenSeaMap): check them against your sailing instructions. Turn the layers off in SETTINGS → Map layers. Map data © OpenStreetMap contributors.</p>
+  </div>
+
   <div class="card" id="lineBox">
     <h2>Start line<button class="q" aria-label="Help">?</button></h2>
     <div class="ends">
@@ -607,6 +624,23 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <button id="sheetClose" class="wide-btn">CLOSE</button>
   </div>
 </div>
+<div id="venueSheet" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2>Venue maps <span class="hint">nearest first</span></h2>
+    <ul class="marks" id="vnList"></ul>
+    <button id="vnClose" class="wide-btn">CLOSE</button>
+  </div>
+</div>
+<div id="buoySheet" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2>Buoy <span class="hint">from OpenSeaMap</span></h2>
+    <div class="bname" id="bsName"></div>
+    <div class="mid-read" id="bsInfo" style="text-align:left;font-size:18px"></div>
+    <button id="bsMark" class="wide-btn vn-go">USE AS MARK 1</button>
+    <div class="grid2"><button id="bsClub">SAVE AS CLUB MARK</button><button id="bsClose">CLOSE</button></div>
+    <p class="hint" style="margin:8px 0 0">Position from OpenStreetMap volunteers. Check it against the sailing instructions.</p>
+  </div>
+</div>
 <div id="markSheet" class="overlay" hidden>
   <div class="sheet-in">
     <h2>Mark 1</h2>
@@ -712,7 +746,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.12.2';
+const VERSION = '1.13.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -842,6 +876,7 @@ function onPos(p){
     velT = t;
   }
   fix = f; gpsErr = null;
+  venueOnFix();
   const s0 = Math.hypot(vel.x, vel.y);
   if (s0 > 0.3) cogBuf.push({t:Date.now(), c:brgOf(vel.x, vel.y)});
   cogBuf = cogBuf.filter(x => Date.now() - x.t < 6000);
@@ -1367,7 +1402,8 @@ function renderView(c, rem, up){
   const hc = !!S.contrast;
   ctx.fillStyle = col.panel; ctx.fillRect(0, 0, w, h);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  view.hits = [];
+  view.hits = []; view.bhits = [];
+  renderVenueUI();
   const g = c.g, racing = RC.leg !== 'PRE';
   const lineSet = !!g;
   $('qPing').hidden = racing || !!(L.pin && L.boat);
@@ -1476,6 +1512,9 @@ function renderView(c, rem, up){
     ctx.fillStyle = col.muted; ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'right';
     ctx.fillText('grid ' + (step >= 1000 ? step/1000 + ' km' : step + ' m'), w - 8, h - 10); ctx.textAlign = 'center';
   }
+
+  // venue map: shoreline and buoys under everything else
+  if (venue) drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen});
 
   // wind ladder: rungs square to the wind now, every 100 m (or the grid step), upwind only
   const wNow = implNow() ?? wr;
@@ -1818,7 +1857,8 @@ function goWindCard(){ setTab('wind'); setTimeout(() => $('windRead').closest('.
 function goMarkCard(){ setTab('wind'); setTimeout(() => $('cbBrg').closest('.card').scrollIntoView({block:'start'}), 50); }
 $('viewCanvas').addEventListener('pointerup', e => {
   const r = e.target.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  const hit = view.hits.find(t => Math.hypot(t.x - x, t.y - y) <= t.r);
+  const hit = view.hits.find(t => Math.hypot(t.x - x, t.y - y) <= t.r) ||
+    (view.bhits || []).map(t => ({t, d:Math.hypot(t.x - x, t.y - y)})).filter(o => o.d <= o.t.r).sort((a, b) => a.d - b.d).map(o => o.t)[0];
   if (hit) { buzz(30); hit.fn(); }
 });
 
@@ -1902,7 +1942,7 @@ function raceReadouts(){
 }
 const shortName = n => n.length > 18 ? n.slice(0, 17) + '…' : n;
 
-const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)']];
+const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)'], ['land', 'Shoreline (venue map)'], ['buoys', 'Buoys (venue map)']];
 function buildLayers(){
   $$('.layers').forEach(box => {
     box.innerHTML = LAYERS.map(([k, t]) => '<label class="sw">' + t + '<input type="checkbox" data-layer="' + k + '"></label>').join('');
@@ -2904,9 +2944,206 @@ const QR = (() => {
   return {encode, draw};
 })();
 
+
+/* ---------------- venue maps (free): shoreline + buoys from OpenStreetMap ----------------
+   Files are built weekly by .github/workflows/venues.yml and served next to the app (venues/*.json).
+   The page keeps the saved venue in its own cache ('sailhack-data'), which sw.js never deletes. */
+const VDATA = 'sailhack-data';
+const VN = load('sl.venue', {id:null, v:null, saved:0, dismissed:[]});
+const saveVN = () => save('sl.venue', VN);
+let venueIdx = null, venue = null, venueHere = null, venueLastCheck = 0, venueBusy = false;
+const vUrl = f => new URL('venues/' + f, location.href).href;
+async function vGet(f, fresh){
+  const url = vUrl(f), c = 'caches' in window ? await caches.open(VDATA) : null;
+  if (!fresh && c) { const r = await c.match(url); if (r) return r.json(); }
+  const r = await fetch(url, {cache:'no-store'}); if (!r.ok) throw new Error('HTTP ' + r.status);
+  if (c) await c.put(url, r.clone());
+  return r.json();
+}
+const inBox = (b, p) => p.lon >= b[0] && p.lon <= b[2] && p.lat >= b[1] && p.lat <= b[3];
+function venueAt(p){ return venueIdx && p ? venueIdx.venues.find(v => inBox(v.bbox, p)) || null : null; }
+function venueDist(v, p){ const c = {lat:(v.bbox[1] + v.bbox[3])/2, lon:(v.bbox[0] + v.bbox[2])/2}, d = toXY(c, p); return Math.hypot(d.x, d.y); }
+function setVenue(doc){ venue = doc; venue.paths = {}; renderVenueUI(); renderNow(); }
+async function venueInit(){
+  try { venueIdx = await vGet('index.json', false); } catch (e) {}
+  if (!venueIdx) try { venueIdx = await vGet('index.json', true); } catch (e) {}
+  venueLastCheck = 0; venueOnFix();
+  if (VN.id) { try { setVenue(await vGet(VN.id + '.json', false)); } catch (e) {} }
+  renderVenueUI();
+  venueRefresh();
+}
+// quietly pick up a newer weekly build when online (never mid-race)
+async function venueRefresh(){
+  if (!navigator.onLine || venueBusy || T.running || RC.leg !== 'PRE') return;
+  try {
+    venueIdx = await vGet('index.json', true); venueLastCheck = 0; venueOnFix();
+    const e = VN.id && venueIdx.venues.find(v => v.id === VN.id);
+    if (e && e.v !== VN.v) { setVenue(await vGet(VN.id + '.json', true)); VN.v = e.v; VN.saved = Date.now(); saveVN(); }
+  } catch (e) {}
+  renderVenueUI();
+}
+window.addEventListener('online', venueRefresh);
+async function saveVenue(id){
+  if (venueBusy) return;
+  venueBusy = true; renderVenueUI();
+  try {
+    if (!venueIdx) venueIdx = await vGet('index.json', true);
+    const doc = await vGet(id + '.json', true), e = venueIdx.venues.find(v => v.id === id);
+    VN.id = id; VN.v = e ? e.v : null; VN.saved = Date.now(); saveVN();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    setVenue(doc); buzz(60); toast(doc.name + ' map saved for offline');
+  } catch (e) { toast(navigator.onLine ? 'Could not download the venue map' : 'No signal: save the map on shore'); }
+  venueBusy = false; renderVenueUI();
+}
+function venueOnFix(){
+  if (!venueIdx || !fix || Date.now() - venueLastCheck < 10000) return;
+  venueLastCheck = Date.now();
+  const here = venueAt(fix);
+  if ((here && here.id) !== (venueHere && venueHere.id)) { venueHere = here; renderVenueUI(); }
+}
+function renderVenueUI(){
+  const shown = venue ? venueIdx && venueIdx.venues.find(v => v.id === venue.id) || venue : venueHere;
+  setText($('vnName'), shown ? shown.name : 'No venue map');
+  setText($('vnSub'), shown ? (shown.area || '') + (venueHere && shown.id === venueHere.id ? ' · you are here' : '') :
+    venueIdx ? 'Not in a mapped area yet. Pick one below.' : navigator.onLine ? 'Loading the venue list…' : 'Connect once to see the venue maps.');
+  const chip = $('vnChip'), saved = venue && shown && venue.id === shown.id;
+  chip.hidden = !shown;
+  if (saved) { chip.className = 'vn-chip vn-ok'; setText(chip, 'SAVED ' + new Date(VN.saved).toLocaleDateString([], {day:'numeric', month:'short'}).toUpperCase() + ' · WORKS OFFLINE'); }
+  else if (shown) { chip.className = 'vn-chip vn-warn'; setText(chip, 'NOT SAVED YET'); }
+  const sv = $('vnSave'), want = !saved && shown;
+  sv.hidden = !want; sv.disabled = venueBusy;
+  if (want) setText(sv, venueBusy ? 'SAVING…' : 'SAVE FOR OFFLINE' + (shown.kb ? ' · ' + (shown.kb >= 1000 ? (shown.kb/1024).toFixed(1) + ' MB' : shown.kb + ' KB') : ''));
+  // race-map banner: a mapped venue you're in but haven't saved, before the start only
+  const b = venueHere, show = !!b && (!venue || venue.id !== b.id) && !(VN.dismissed || []).includes(b.id) && RC.leg === 'PRE' && !T.running;
+  $('venueBanner').hidden = !show;
+  if (show) { setText($('vbTxt'), 'Save the ' + b.name + ' map for offline?'); $('vbSave').disabled = venueBusy; }
+}
+$('vnSave').onclick = () => { const s = venueHere || (venueIdx && VN.id && venueIdx.venues.find(v => v.id === VN.id)); if (s) saveVenue(s.id); else openVenueSheet(); };
+$('vbSave').onclick = () => venueHere && saveVenue(venueHere.id);
+$('vbNo').onclick = () => { if (venueHere) { VN.dismissed = [...(VN.dismissed || []), venueHere.id]; saveVN(); } renderVenueUI(); };
+$('vnPick').onclick = () => openVenueSheet();
+async function openVenueSheet(){
+  const ul = $('vnList'); ul.innerHTML = '<li class="hint">Loading…</li>'; $('venueSheet').hidden = false;
+  if (!venueIdx) { try { venueIdx = await vGet('index.json', !navigator.onLine ? false : true); } catch (e) {} }
+  ul.innerHTML = '';
+  if (!venueIdx) { ul.innerHTML = '<li class="hint">Connect to the internet once to load the venue list.</li>'; return; }
+  const from = fixFresh() ? fix : null;
+  venueIdx.venues.map(v => ({v, d:from ? venueDist(v, from) : null})).sort((a, b) => (a.d ?? 1e12) - (b.d ?? 1e12)).forEach(({v, d}) => {
+    const li = document.createElement('li'), cur = venue && venue.id === v.id;
+    if (cur) li.className = 'cur';
+    const s = document.createElement('span'); s.innerHTML = '<b></b><br><span class="hint"></span>';
+    s.querySelector('b').textContent = (cur ? '✓ ' : '') + v.name;
+    s.querySelector('.hint').textContent = v.area + (d != null ? ' · ' + fmtDist(d) : '');
+    const u = document.createElement('button'); u.textContent = cur ? 'SAVED' : 'SAVE'; u.disabled = cur;
+    u.onclick = () => { closeVenueSheet(); saveVenue(v.id); };
+    li.append(s, u); ul.append(li);
+  });
+  if (venue) {
+    const li = document.createElement('li'), s = document.createElement('span'), u = document.createElement('button');
+    s.innerHTML = '<span class="hint">Remove the saved map from this phone</span>'; u.textContent = 'REMOVE';
+    u.onclick = async () => { try { (await caches.open(VDATA)).delete(vUrl(venue.id + '.json')); } catch (e) {} VN.id = null; VN.v = null; saveVN(); venue = null; closeVenueSheet(); renderVenueUI(); renderNow(); };
+    li.append(s, u); ul.append(li);
+  }
+}
+function closeVenueSheet(){ $('venueSheet').hidden = true; }
+$('vnClose').onclick = closeVenueSheet;
+$('venueSheet').addEventListener('click', e => { if (e.target.id === 'venueSheet') closeVenueSheet(); });
+
+// land as one Path2D in metres around the current world reference, built once per reference
+function venuePath(ref){
+  const key = ref.lat.toFixed(6) + ',' + ref.lon.toFixed(6);
+  if (venue.paths[key]) return venue.paths[key];
+  const p = new Path2D();
+  for (const poly of venue.land) for (const ring of poly) {
+    ring.forEach(([lon, lat], i) => { const q = toXY({lat, lon}, ref); i ? p.lineTo(q.x, q.y) : p.moveTo(q.x, q.y); });
+    p.closePath();
+  }
+  venue.paths = {[key]:p};
+  return p;
+}
+const BUOY_KIND = {lat:'Lateral', card:'Cardinal', spec:'Special mark', isol:'Isolated danger', safe:'Safe water'};
+function buoyDesc(b){
+  if (b.k === 'lat') return /starboard/.test(b.c || '') ? 'Starboard lateral' : /port/.test(b.c || '') ? 'Port lateral' : 'Lateral';
+  if (b.k === 'card') return b.c ? b.c[0].toUpperCase() + b.c.slice(1) + ' cardinal' : 'Cardinal';
+  return BUOY_KIND[b.k] || 'Buoy';
+}
+function drawBuoy(ctx, b, X, Y, hc, small){
+  const r = small ? 4.5 : 6.5, ink = hc ? '#000' : '#06121f';
+  ctx.lineWidth = 1.5; ctx.strokeStyle = ink;
+  if (b.k === 'lat') {
+    const stbd = /starboard/.test(b.c || '') && !/preferred_channel_starboard/.test(b.c || '') || /preferred_channel_port/.test(b.c || '') || (!b.c && /green/.test(b.col || ''));
+    ctx.fillStyle = stbd ? '#2ecc71' : '#ff4d4d';
+    ctx.beginPath();
+    if (stbd) { ctx.moveTo(X, Y - r - 1); ctx.lineTo(X + r, Y + r - 1); ctx.lineTo(X - r, Y + r - 1); ctx.closePath(); }
+    else ctx.rect(X - r + 1, Y - r, 2*r - 2, 2*r);
+    ctx.fill(); ctx.stroke();
+  } else if (b.k === 'card') {
+    ctx.fillStyle = '#f5d90a'; ctx.beginPath(); ctx.arc(X, Y, r, 0, 2*Math.PI); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#000'; ctx.font = '800 ' + (small ? 7 : 9) + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(((b.c || '?')[0] || '?').toUpperCase(), X, Y + 0.5);
+  } else if (b.k === 'isol') {
+    ctx.fillStyle = '#111'; ctx.strokeStyle = '#ff4d4d'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(X, Y, r - 1, 0, 2*Math.PI); ctx.fill(); ctx.stroke();
+  } else if (b.k === 'safe') {
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#ff4d4d'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(X, Y, r - 1, 0, 2*Math.PI); ctx.fill(); ctx.stroke();
+  } else {
+    ctx.fillStyle = '#f5d90a'; ctx.beginPath(); ctx.arc(X, Y, r, 0, 2*Math.PI); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(X - 3, Y - 3); ctx.lineTo(X + 3, Y + 3); ctx.moveTo(X + 3, Y - 3); ctx.lineTo(X - 3, Y + 3); ctx.stroke();
+  }
+}
+function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen}){
+  if (lay('land') && venue.land && venue.land.length) {
+    // world metres -> screen, the same mapping as S2(), so the shore rotates and zooms with the race map
+    const a = k*ux.x, c = k*ux.y, e = w/2 - k*(ux.x*O.x + ux.y*O.y + cx);
+    const b = -k*uy.x, d = -k*uy.y, f = h/2 + k*(uy.x*O.x + uy.y*O.y + cy);
+    ctx.save();
+    ctx.setTransform(dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f);
+    ctx.fillStyle = hc ? 'rgba(60,90,60,.16)' : 'rgba(95,138,108,.24)';
+    ctx.strokeStyle = hc ? 'rgba(30,60,30,.7)' : 'rgba(140,180,150,.55)'; ctx.lineWidth = 1.2/k;
+    const p = venuePath(ref); ctx.fill(p, 'evenodd'); ctx.stroke(p);
+    ctx.restore();
+  }
+  if (lay('buoys') && venue.buoys) {
+    const vis = [];
+    for (const bu of venue.buoys) { const P = S2(toXY(bu, ref)); if (onScreen(P, -10)) vis.push([bu, P]); }
+    const names = vis.length <= 14;
+    for (const [bu, P] of vis) {
+      drawBuoy(ctx, bu, P.x, P.y, hc, vis.length > 20);
+      view.bhits.push({x:P.x, y:P.y, r:24, fn:() => openBuoy(bu)});
+      if (names && bu.n) { ctx.fillStyle = col.muted; ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(bu.n, P.x + 10, P.y); }
+    }
+  }
+  ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('© OpenStreetMap', 8, h - 10);
+  ctx.textAlign = 'center';
+}
+let buoyNow = null;
+function openBuoy(b){
+  buoyNow = b;
+  setText($('bsName'), b.n || buoyDesc(b));
+  let info = (b.n ? buoyDesc(b) : '');
+  const from = fixFresh() ? fix : null;
+  if (from) { const d = toXY(b, from); info += (info ? ' · ' : '') + fmtDist(Math.hypot(d.x, d.y)) + ' · ' + deg(brgOf(d.x, d.y)) + 'T'; }
+  setText($('bsInfo'), info);
+  $('buoySheet').hidden = false;
+}
+function closeBuoy(){ $('buoySheet').hidden = true; }
+$('bsClose').onclick = closeBuoy;
+$('buoySheet').addEventListener('click', e => { if (e.target.id === 'buoySheet') closeBuoy(); });
+$('bsMark').onclick = () => {
+  const b = buoyNow; if (!b) return;
+  W.mark = {lat:b.lat, lon:b.lon, name:b.n || buoyDesc(b)}; saveW(); markUse(); buzz(60); toast('Mark 1: ' + W.mark.name); closeBuoy(); renderNow();
+};
+$('bsClub').onclick = () => {
+  const b = buoyNow; if (!b) return;
+  const name = b.n || buoyDesc(b);
+  if (!W.marks.some(m => m.lat === b.lat && m.lon === b.lon)) { W.marks.push({lat:b.lat, lon:b.lon, name, club:true}); saveW(); marksKey = ''; }
+  buzz(40); toast(name + ' saved as a club mark'); closeBuoy(); renderNow();
+};
+
 /* ---------------- boot ---------------- */
 applyTheme();
 buildLayers();
+venueInit();
 document.body.classList.add('tab-view'); sizeRace();
 $('windSlider').value = W.dir ?? 0;
 $('verInfo').textContent = 'SailHack v' + VERSION + ' · settings and pings are saved on this phone only.';
