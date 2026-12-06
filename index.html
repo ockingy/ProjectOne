@@ -821,7 +821,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.18.1';
+const VERSION = '1.18.2';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -847,6 +847,10 @@ while (TD.rows.length < 13) TD.rows.push({dir:'', sp:'', np:''});
 const saveTD = () => save('sl.tide', TD);
 const DM = load('sl.diamonds', {v:{}, c:{}});   // v: venue id -> [{n, lat, lon, o, r:[[dir, sp, np] x13], g?, rad?}]; c: venue id -> {channel name: {line, sp, np, o}}
 const saveDM = () => save('sl.diamonds', DM);
+/* Starting channels, drawn from the OpenStreetMap shoreline. Rates are estimates until the club sets them; the phone's
+   tack learning corrects them on top. Added once per phone: delete one and it stays deleted. */
+const DEFAULT_CH = {brightlingsea:{Colne:{est:true, sp:1.5, np:0.8, o:0, line:[[51.762,1.028],[51.775,1.021],[51.787,1.017],[51.795,1.015],[51.8,1.01],
+  [51.806,1.003],[51.811,0.995],[51.817,0.989],[51.825,0.981],[51.835,0.98]]}}};
 const LR = load('sl.learn', {v:{}});      // venue id -> {square_hour: [[t s, obs x, y, expected x, y] cm/s]}
 const saveLR = () => save('sl.learn', LR);
 if (S.headerThresh === 5 && !S.hdr7) { S.headerThresh = 7; S.hdr7 = true; }
@@ -3558,7 +3562,7 @@ function stX(){ const d = streamDoc(); return d ? {doc:d, dia:DM.v[d.id] || [], 
 function stWhy(lat, lon, t, X){
   if (!X) return '';
   const out = [], dm = X.dia.map(x => [x, stDist(lat, lon, x.lat, x.lon)]).filter(x => x[1] < (x[0].rad || DIA_R)).sort((a, b) => a[1] - b[1])[0];
-  if (dm) out.push((dm[0].g ? dm[0].g + ' channel' : 'diamond ' + dm[0].n) + ' ' + Math.round(100*(1 - dm[1]/(dm[0].rad || DIA_R))) + '%');
+  if (dm) out.push((dm[0].g ? dm[0].g + ' channel' + (dm[0].est ? ' (estimate)' : '') : 'diamond ' + dm[0].n) + ' ' + Math.round(100*(1 - dm[1]/(dm[0].rad || DIA_R))) + '%');
   const hw = stHw(X.doc, t), st = hw && X.learn && lrnStats(X.learn[lrnKey(lat, lon, hw.hrs)]);
   if (st && st.w) {
     const base = stAdjust(streamAt(X.doc, lat, lon, t), lat, lon, t, {...X, noLearn:true});
@@ -3664,7 +3668,7 @@ function renderDiamonds(){
   if (id && !list.length) ul.innerHTML = '<li class="hint">No diamonds yet.</li>';
   for (const [g, c] of Object.entries((DM.c || {})[id] || {})) {
     const li = document.createElement('li'), sp = document.createElement('span');
-    sp.textContent = '≈ ' + g + ' channel · ' + c.sp + 'kn springs · ' + list.filter(x => x.g === g).length + ' points';
+    sp.textContent = '≈ ' + g + ' channel · ' + c.sp + 'kn springs' + (c.est ? ' (estimate)' : '') + ' · ' + list.filter(x => x.g === g).length + ' points';
     const ed = document.createElement('button'); ed.textContent = 'EDIT'; ed.onclick = () => openChannel(id, g);
     const del = document.createElement('button'); del.textContent = '✕'; del.onclick = () => { if (confirmTap(del)) { DM.v[id] = list.filter(x => x.g !== g); delete DM.c[id][g]; saveDM(); renderDiamonds(); renderNow(); } };
     li.append(sp, ed, del); ul.append(li);
@@ -4011,9 +4015,15 @@ function openChannel(vid, g, line){
 }
 function chApply(vid, g, c){
   const list = (DM.v[vid] || []).filter(x => x.g !== g);
-  DM.v[vid] = list.concat(channelDiamonds(c.line, {g, sp:c.sp, np:c.np, o:c.o}));
+  DM.v[vid] = list.concat(channelDiamonds(c.line, {g, sp:c.sp, np:c.np, o:c.o}).map(x => c.est ? {...x, est:true} : x));
   DM.c = DM.c || {}; (DM.c[vid] = DM.c[vid] || {})[g] = c;
 }
+{ DM.def = DM.def || {}; let ch = false;
+  for (const [vid, gs] of Object.entries(DEFAULT_CH)) for (const [g, c] of Object.entries(gs)) {
+    const k = vid + '|' + g; if (DM.def[k]) continue;
+    DM.def[k] = 1; ch = true; if (!((DM.c || {})[vid] || {})[g]) chApply(vid, g, c);
+  }
+  if (ch) saveDM(); }
 $('chSave').onclick = () => {
   if (!chEdit || !chEdit.line) return;
   const num = id => { const v = parseFloat(String($(id).value).replace(',', '.')); return isFinite(v) ? v : null; };
