@@ -1,0 +1,10 @@
+{
+  "_note": "Racing venues SailHack builds map and tide files for. bbox = [west, south, east, north] in degrees. ref = port named in the high-water line. channels = narrow water the 1.5 km tide model can't see (filled in by hand, phase 3). refPos = [lat, lon] of the high-water reference port. checks = optional [{name, lat, lon}] spots (e.g. your chart's tidal diamonds) that the stream job reports hour by hour for comparison.",
+  "venues": [
+    {"id": "brightlingsea", "name": "Brightlingsea", "area": "Colne and Blackwater", "bbox": [0.8, 51.7, 1.1, 51.84], "ref": "Brightlingsea", "refPos": [51.795, 1.015]},
+    {"id": "medway", "name": "Medway", "area": "Sheerness to Rochester", "bbox": [0.45, 51.36, 0.85, 51.5], "ref": "Sheerness", "refPos": [51.446, 0.743]},
+    {"id": "solent", "name": "Solent", "area": "Hurst to Selsey", "bbox": [-1.6, 50.7, -1.0, 50.86], "ref": "Portsmouth", "refPos": [50.795, -1.108]},
+    {"id": "weymouth", "name": "Weymouth", "area": "Weymouth Bay and Portland Harbour", "bbox": [-2.55, 50.52, -2.3, 50.65], "ref": "Weymouth", "refPos": [50.607, -2.445]},
+    {"id": "poole", "name": "Poole", "area": "Poole Bay and Harbour", "bbox": [-2.05, 50.6, -1.75, 50.73], "ref": "Poole Entrance", "refPos": [50.677, -1.947]}
+  ]
+}

@@ -9,6 +9,11 @@ binding = "DB"
 database_name = "sailhack"
 database_id = "REPLACE_AFTER_wrangler_d1_create"
 
+# Tide stream files, written daily by .github/workflows/stream.yml (create the bucket first: see the build plan).
+[[r2_buckets]]
+binding = "DATA"
+bucket_name = "sailhack-data"
+
 [vars]
 PADDLE_API = "https://sandbox-api.paddle.com"   # switch to https://api.paddle.com for live
 PRICE_YEAR = "pri_REPLACE_year_1999_gbp"
