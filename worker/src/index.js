@@ -9,26 +9,18 @@
      POST /verify          {email, code} | {link}           -> {token, session}
      POST /licence         {session, device}                -> {token} refresh (called by the app when online)
      POST /redeem          {code, email, device}            -> {session, token}  free (comp) codes, no payment
-<<<<<<< HEAD
-
-=======
      GET  /data/stream/index.json                           -> which venues have tide files (public)
      GET  /data/stream/<venue>/latest.json                  -> 7 days of tidal stream + HW (Pro: Authorization: Bearer <licence token>)
      GET  /data/coast/index.json, /data/coast/<i>_<j>.json   -> free UK and Ireland coast map squares (.github/workflows/coast.yml)
 
    Bindings: DB (D1), DATA (R2 bucket sailhack-data, filled daily by .github/workflows/stream.yml)
->>>>>>> ba4ed8fcc23d97bbcc10373c948d14011b3a800c
    Secrets (wrangler secret put ...): PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK (ECDSA P-256 private JWK), RESEND_API_KEY
    Vars (wrangler.toml): PADDLE_API, PRICE_YEAR, PRICE_MONTH, PRICE_MONTH_TRIAL, APP_URL, GRACE_DAYS, MAX_DEVICES
 */
 
 const DAY = 86400000;
 const json = (o, s = 200) => new Response(JSON.stringify(o), {status: s, headers: {'content-type': 'application/json', ...cors}});
-<<<<<<< HEAD
-const cors = {'access-control-allow-origin': 'https://sailhack.com', 'access-control-allow-headers': 'content-type'};
-=======
 const cors = {'access-control-allow-origin': 'https://sailhack.com', 'access-control-allow-headers': 'content-type, authorization'};
->>>>>>> ba4ed8fcc23d97bbcc10373c948d14011b3a800c
 const iso = t => new Date(t).toISOString().slice(0, 10);
 const rid = (p, n = 10) => p + [...crypto.getRandomValues(new Uint8Array(n))].map(b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -46,10 +38,7 @@ export default {
       if (req.method === 'POST' && pathname === '/verify') return verify(req, env);
       if (req.method === 'POST' && pathname === '/licence') return licence(req, env);
       if (req.method === 'POST' && pathname === '/redeem') return redeem(req, env);
-<<<<<<< HEAD
-=======
       if (req.method === 'GET' && pathname.startsWith('/data/')) return data(req, env, pathname.slice(6));
->>>>>>> ba4ed8fcc23d97bbcc10373c948d14011b3a800c
       return json({error: 'not found'}, 404);
     } catch (e) {
       console.error(e);
@@ -242,19 +231,13 @@ async function tokenFor(env, accountId) {
   });
 }
 
-<<<<<<< HEAD
-let keyP;
-=======
 let keyP, keyV;
->>>>>>> ba4ed8fcc23d97bbcc10373c948d14011b3a800c
 async function sign(env, payload) {
   keyP = keyP || crypto.subtle.importKey('jwk', JSON.parse(env.SIGNING_JWK), {name: 'ECDSA', namedCurve: 'P-256'}, false, ['sign']);
   const body = b64u(new TextEncoder().encode(JSON.stringify(payload)));
   const sig = await crypto.subtle.sign({name: 'ECDSA', hash: 'SHA-256'}, await keyP, new TextEncoder().encode(body));
   return body + '.' + b64u(sig);
 }
-<<<<<<< HEAD
-=======
 
 /* Is this request carrying a valid, unexpired Pro licence token? Same token the app already holds. */
 async function proToken(req, env) {
@@ -288,4 +271,3 @@ async function data(req, env, key) {
   }
   return new Response(res.body, {headers: {'content-type': 'application/json', 'cache-control': (pro ? 'private' : 'public') + ', max-age=3600', ...cors}});
 }
->>>>>>> ba4ed8fcc23d97bbcc10373c948d14011b3a800c
