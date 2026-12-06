@@ -175,7 +175,7 @@ function proRaceStart() { pro.wasPro = isPro(); pro.raceLock = true; }
 function proRaceEnd() { pro.raceLock = false; syncProUi(); }
 
 /* ----- Wiring into the existing app (examples) -----
-   $('chWind').onclick  = needsPro('Wind and line bias', $('chWind').onclick);
+   (WIND stays free: wind direction and line bias / favoured end are part of the free start tools.)
    $('chTacks').onclick = needsPro('Tacks and laylines', $('chTacks').onclick);
    $('chMark').onclick  = needsPro('Mark 1 and course', $('chMark').onclick);
    $('racesBtn').onclick = needsPro('Saved races and replay', openRaces);
