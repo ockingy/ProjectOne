@@ -239,9 +239,10 @@ def write_report(rep, venue, doc, lats, lons, U, V, wet, cells):
     if doc.get('hwFrom'):
         rep.append(f"High water is taken from {doc['ref']} (the model can't see this port well).\n")
     rep.append('| Tide | Time (UTC) | Model time | Height vs model mean sea level |\n|---|---|---|---|')
-    raw = {x['h']: x['t'] for x in doc.get('hwModel') or []}
-    for x in doc['hw'][:6]:
-        rep.append(f"| {x['k']} | {x['t'].replace('T', ' ')} | {raw.get(x['h'], x['t'])[11:16]} | {x['h']:+.2f} m |")
+    raw = doc.get('hwModel') or []
+    same = len(raw) == len(doc['hw'])
+    for i, x in enumerate(doc['hw'][:6]):
+        rep.append(f"| {x['k']} | {x['t'].replace('T', ' ')} | {raw[i]['t'][11:16] if same else ''} | {x['h']:+.2f} m |")
     hws = [x for x in doc['hw'] if x['k'] == 'HW']
     if not hws:
         return
