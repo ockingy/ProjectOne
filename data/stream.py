@@ -10,7 +10,7 @@ Env: COPERNICUSMARINE_SERVICE_USERNAME / COPERNICUSMARINE_SERVICE_PASSWORD (from
      optional STREAM_DATASET / SSH_DATASET to pin the dataset ids (otherwise found from the product).
 Licence: free incl. commercial use; credit "Generated using E.U. Copernicus Marine Service Information".
 """
-import json, math, os, re, sys, datetime as dt
+import json, math, os, re, sys, traceback, datetime as dt
 import numpy as np
 import copernicusmarine as cm
 
@@ -35,7 +35,8 @@ def candidate_datasets():
     text = json.dumps(cat, default=lambda o: getattr(o, '__dict__', str(o)))
     ids = sorted(set(re.findall(r'cmems_mod_nws_[A-Za-z0-9_.\-]+', text)))
     log('datasets in product:', ', '.join(ids))
-    rank = lambda i: (0 if 'PT15M' in i else 1 if 'PT1H' in i else 9, 0 if '2D' in i else 1)
+    ids = [i for i in ids if not re.search(r'_\d{6}$', i) and 'detided' not in i]   # drop version labels and de-tided sets
+    rank = lambda i: (0 if ('-cur_' in i or '-ssh_' in i) else 1, 0 if '2D' in i else 1, 0 if 'PT1H' in i else 1)
     return [i for i in sorted(ids, key=rank) if ('PT15M' in i or 'PT1H' in i) and 'anfc' in i]
 
 
@@ -62,7 +63,9 @@ def find_dataset(env_name, variables, bbox, t0, t1, cands):
                 log(f'{"/".join(variables)} from {ds_id}')
                 return ds_id
         except Exception as ex:
-            log(f'  {ds_id}: no {"/".join(variables)} ({str(ex)[:120]})')
+            log(f'  {ds_id}: no {"/".join(variables)} ({str(ex)[:300]})')
+            if ds_id == tries[0]:
+                log(traceback.format_exc()[-2500:])
     raise RuntimeError(f'No dataset in {PRODUCT} has {variables}; set {env_name}')
 
 
