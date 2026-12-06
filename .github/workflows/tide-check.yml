@@ -2,8 +2,6 @@
 name: Tide time check
 on:
   workflow_dispatch:
-  push:
-    paths: ['data/tide_check.py', '.github/workflows/tide-check.yml']
 permissions:
   contents: read
 jobs:
