@@ -8,7 +8,7 @@ Usage: python data/build_venues.py <path to land-polygons-split-4326.zip>
 Runs weekly in .github/workflows/venues.yml. Needs: shapely, pyogrio, requests.
 """
 import json, os, sys, time, hashlib
-import requests, pyogrio
+import requests, pyogrio, shapely
 from shapely.geometry import box, Polygon, MultiPolygon
 from shapely.ops import unary_union
 
@@ -39,9 +39,9 @@ def ring(coords):
 
 def land_for(zip_path, bbox):
     w, s, e, n = bbox
-    df = pyogrio.read_dataframe('/vsizip/' + zip_path + '/land-polygons-split-4326/land_polygons.shp', bbox=(w, s, e, n))
+    _, _, wkb, _ = pyogrio.read('/vsizip/' + zip_path + '/land-polygons-split-4326/land_polygons.shp', bbox=(w, s, e, n), read_geometry=True, columns=[])
     clip = box(w, s, e, n)
-    geom = unary_union([g.intersection(clip) for g in df.geometry if g is not None])   # merges the split tiles
+    geom = unary_union([g.intersection(clip) for g in shapely.from_wkb(wkb) if g is not None])   # merges the split tiles
     geom = geom.simplify(TOL, preserve_topology=True)
     polys = [geom] if isinstance(geom, Polygon) else list(getattr(geom, 'geoms', []))
     out = []
