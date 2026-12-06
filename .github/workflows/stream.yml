@@ -42,7 +42,7 @@ jobs:
           python data/stream.py
       - name: Model check report
         if: always()
-        run: test -f out/report.md && cat out/report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: test -f out/report.md && tee -a "$GITHUB_STEP_SUMMARY" < out/report.md || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: stream, path: out/, if-no-files-found: ignore, retention-days: 14}
