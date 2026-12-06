@@ -757,7 +757,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.14.0';
+const VERSION = '1.14.1';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -2225,7 +2225,7 @@ function tideUI(){
     if (!b) sub = 'table needs HW time and rows';
     else sub = 'HW' + (b.hrs >= 0 ? '+' : '−') + Math.abs(b.hrs).toFixed(1) + 'h · table ' + deg(b.set) + ' ' + b.rate.toFixed(1) + 'kn' +
       (TD.adjSet || TD.adjRate ? ' · adjusted ' + signed(TD.adjSet, '°') + ' ' + (TD.adjRate >= 0 ? '+' : '−') + Math.abs(TD.adjRate).toFixed(1) + 'kn' : '');
-  } else sub = TD.on ? 'manual' : 'not applied';
+  } else sub = (TD.on ? 'manual' : 'not applied') + ' · tap MANUAL for TABLE or AUTO';
   setText($('tideSub'), sub);
 }
 function buildTideTable(){
