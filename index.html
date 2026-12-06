@@ -3067,8 +3067,8 @@ function buoyDesc(b){
   if (b.k === 'card') return b.c ? b.c[0].toUpperCase() + b.c.slice(1) + ' cardinal' : 'Cardinal';
   return BUOY_KIND[b.k] || 'Buoy';
 }
-function drawBuoy(ctx, b, X, Y, hc){
-  const r = 6.5, ink = hc ? '#000' : '#06121f';
+function drawBuoy(ctx, b, X, Y, hc, small){
+  const r = small ? 4.5 : 6.5, ink = hc ? '#000' : '#06121f';
   ctx.lineWidth = 1.5; ctx.strokeStyle = ink;
   if (b.k === 'lat') {
     const stbd = /starboard/.test(b.c || '') && !/preferred_channel_starboard/.test(b.c || '') || /preferred_channel_port/.test(b.c || '') || (!b.c && /green/.test(b.col || ''));
@@ -3079,7 +3079,7 @@ function drawBuoy(ctx, b, X, Y, hc){
     ctx.fill(); ctx.stroke();
   } else if (b.k === 'card') {
     ctx.fillStyle = '#f5d90a'; ctx.beginPath(); ctx.arc(X, Y, r, 0, 2*Math.PI); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#000'; ctx.font = '800 9px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#000'; ctx.font = '800 ' + (small ? 7 : 9) + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(((b.c || '?')[0] || '?').toUpperCase(), X, Y + 0.5);
   } else if (b.k === 'isol') {
     ctx.fillStyle = '#111'; ctx.strokeStyle = '#ff4d4d'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(X, Y, r - 1, 0, 2*Math.PI); ctx.fill(); ctx.stroke();
@@ -3107,7 +3107,7 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
     for (const bu of venue.buoys) { const P = S2(toXY(bu, ref)); if (onScreen(P, -10)) vis.push([bu, P]); }
     const names = vis.length <= 14;
     for (const [bu, P] of vis) {
-      drawBuoy(ctx, bu, P.x, P.y, hc);
+      drawBuoy(ctx, bu, P.x, P.y, hc, vis.length > 20);
       view.bhits.push({x:P.x, y:P.y, r:24, fn:() => openBuoy(bu)});
       if (names && bu.n) { ctx.fillStyle = col.muted; ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(bu.n, P.x + 10, P.y); }
     }
