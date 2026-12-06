@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const code = html.slice(html.indexOf('/* tide-auto:begin'), html.indexOf('/* tide-auto:end */'));
-const T = new Function(code + '; return {streamAt, streamLeg, stHw, stEnd, stPrep, stModelT, hhmmLocal, moonSpring, diamondVec, stAdjust, tackStream, lrnKey, lrnStats};')();
+const T = new Function(code + '; return {streamAt, streamLeg, stHw, stEnd, stPrep, stModelT, hhmmLocal, moonSpring, diamondVec, stAdjust, tackStream, lrnKey, lrnStats, channelDiamonds};')();
 const Z = s => Date.parse(s);
 
 // two model points 1.5 km apart; hourly stream from t0
@@ -143,4 +143,22 @@ test('tack pair: stream, boat speed and wind from two ground velocities', () => 
   const e = T.tackStream(vel(w + A / 2), vel(w - A / 2), 90);
   assert.ok(Math.hypot(e.s.x - 0.3, e.s.y + 0.4) < 0.25);
   assert.equal(T.tackStream({x: 1, y: 1}, {x: 1.1, y: 1}, 84), null);
+});
+
+test('channel: flood follows the line up the river, ebb back down, narrow reach', () => {
+  // sea end at the south, a bend to the north-west
+  const line = [[51.770, 1.000], [51.780, 1.000], [51.786, 0.990]];
+  const ch = T.channelDiamonds(line, {g: 'Colne', sp: 2, np: 1});
+  assert.ok(ch.length >= 4 && ch.every(d => d.rad === 500 && d.g === 'Colne'));
+  assert.equal(ch[0].r[3][0], 0);            // HW-3 flood runs north on the first leg
+  assert.equal(ch[0].r[9][0], 180);          // HW+3 ebb runs south
+  assert.equal(ch[0].r[3][1], 2);
+  assert.equal(ch[0].r[6][1], 0);            // slack at HW
+  const bend = ch[ch.length - 1];
+  assert.ok(bend.r[3][0] > 300 && bend.r[3][0] < 340);   // north-west up the bend
+  // 600 m off the line the channel no longer counts
+  const d = doc({u: () => [0, 0], v: () => [50, 50], hours: 12, hw: [{k: 'HW', t: '2026-12-06T06:00Z', h: 2}]});
+  const t = Z('2026-12-06T03:00Z'), X = {doc: d, dia: ch};
+  const off = T.stAdjust({x: 0, y: 0.5}, 51.775, 1.010, t, X);
+  assert.deepEqual(off, {x: 0, y: 0.5});
 });

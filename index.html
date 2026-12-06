@@ -663,7 +663,8 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <canvas id="pvCanvas" style="width:100%;height:50vh;display:block;border-radius:12px;background:var(--bg)"></canvas>
     <p class="hint" id="pvNote" style="margin:6px 0"></p>
     <p class="hint" style="margin:0 0 6px">Tap the map to add a tidal diamond, or the stream you know for a spot. The start line and Mark 1 are a sample. On the day, ping the real ends as you sail past them and pick Mark 1 from the buoys.</p>
-    <div class="grid3"><button id="pvZoom">WHOLE VENUE</button><button id="pvSave" class="vn-go">SAVE</button><button id="pvClose">CLOSE</button></div>
+    <div class="grid3 chbar" id="pvCh" style="margin-top:6px"><button data-ch="go" data-w="pv" style="grid-column:1/-1">DRAW A CHANNEL</button><button data-ch="undo" data-w="pv" hidden>UNDO</button><button data-ch="done" data-w="pv" class="vn-go" hidden>DONE</button><button data-ch="cancel" data-w="pv" hidden>CANCEL</button></div>
+    <div class="grid3" style="margin-top:6px"><button id="pvZoom">WHOLE VENUE</button><button id="pvSave" class="vn-go">SAVE</button><button id="pvClose">CLOSE</button></div>
   </div>
 </div>
 <div id="tideMap" class="overlay" hidden>
@@ -672,6 +673,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <canvas id="tmCanvas" style="width:100%;height:52vh;display:block;border-radius:12px;background:var(--bg)"></canvas>
     <div class="mid-read" id="tmLabel" style="font-size:18px;margin:6px 0 2px"></div>
     <input type="range" id="tmTime" min="0" max="96" value="0" aria-label="Time" style="width:100%">
+    <div class="grid3 chbar" id="tmCh" style="margin-top:6px"><button data-ch="go" data-w="tm" style="grid-column:1/-1">DRAW A CHANNEL</button><button data-ch="undo" data-w="tm" hidden>UNDO</button><button data-ch="done" data-w="tm" class="vn-go" hidden>DONE</button><button data-ch="cancel" data-w="tm" hidden>CANCEL</button></div>
     <div class="grid2" style="margin-top:6px"><button id="tmNow">NOW</button><button id="tmClose">CLOSE</button></div>
     <p class="hint" style="margin:8px 0 0">Model forecast, corrected to the tide tables. Drag to see the next 24 hours. Tap the map to add a diamond or the stream you know for that spot (◆, amber). Generated using E.U. Copernicus Marine Service Information.</p>
   </div>
@@ -691,6 +693,16 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     </details>
     <table class="tdt" id="dsTable"></table>
     <div class="grid3" style="margin-top:6px"><button id="dsSave" class="vn-go">SAVE</button><button id="dsDel">DELETE</button><button id="dsClose">CLOSE</button></div>
+  </div>
+</div>
+<div id="chSheet" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2>Channel stream <span class="hint" id="chFor"></span></h2>
+    <input type="text" id="chName" placeholder="Name, e.g. Colne" maxlength="10">
+    <div class="grid2" style="margin-top:6px"><input type="text" inputmode="decimal" id="chSp" placeholder="Spring rate kn"><input type="text" inputmode="decimal" id="chNp" placeholder="Neap kn (optional)"></div>
+    <div class="field"><span>Slack comes after HW by (min, minus if before)</span><input type="text" inputmode="decimal" id="chOff" value="0"></div>
+    <p class="hint" style="margin:4px 0 6px">The flood runs up the line the way you drew it (sea end first), the ebb runs back down. Strongest 3 hours either side of HW, slack at HW. It covers about 500 m either side of the line, then fades back to the model.</p>
+    <div class="grid3"><button id="chSave" class="vn-go">SAVE</button><button id="chDel">DELETE</button><button id="chClose">CLOSE</button></div>
   </div>
 </div>
 <div id="streamPro" class="overlay" hidden>
@@ -809,7 +821,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.18.0';
+const VERSION = '1.18.1';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -833,7 +845,7 @@ const roleOffset = () => +S[ROLE_KEY[S.role] || 'offHelm'] || 0;
 const TD = load('sl.tide', {on:false, mode:'manual', set:0, rate:0, hw:'', range:'spring', rows:[], adjSet:0, adjRate:0});
 while (TD.rows.length < 13) TD.rows.push({dir:'', sp:'', np:''});
 const saveTD = () => save('sl.tide', TD);
-const DM = load('sl.diamonds', {v:{}});   // venue id -> [{n, lat, lon, o, r:[[dir, sp, np] x13]}]
+const DM = load('sl.diamonds', {v:{}, c:{}});   // v: venue id -> [{n, lat, lon, o, r:[[dir, sp, np] x13], g?, rad?}]; c: venue id -> {channel name: {line, sp, np, o}}
 const saveDM = () => save('sl.diamonds', DM);
 const LR = load('sl.learn', {v:{}});      // venue id -> {square_hour: [[t s, obs x, y, expected x, y] cm/s]}
 const saveLR = () => save('sl.learn', LR);
@@ -1161,6 +1173,26 @@ function diamondVec(dm, hrs, f){
   return {x:a.x + (b.x - a.x)*fr, y:a.y + (b.y - a.y)*fr};
 }
 const DIA_R = 1500;   // a diamond counts fully at its position, fading back to the model 1.5 km away
+/* A channel drawn on the map, from the sea end up the river: points every `step` m, each a diamond whose flood runs
+   up the line and ebb back down it, strongest at HW−3 and HW+3, slack at HW (shifted by o minutes). Each reaches rad m. */
+function channelDiamonds(line, {g, sp, np, o = 0, step = 400, rad = 500}){
+  const out = [], n0 = np != null ? np : sp/2, r1 = x => Math.round(x*10)/10;
+  const brg = (a, b) => ((Math.atan2((b[1] - a[1])*Math.cos(a[0]*Math.PI/180), b[0] - a[0])*180/Math.PI) + 360) % 360;
+  let carry = 0;
+  for (let k = 0; k < line.length - 1; k++) {
+    const a = line[k], b = line[k + 1], L = stDist(a[0], a[1], b[0], b[1]); if (!L) continue;
+    const fl = brg(a, b);
+    for (let s = carry; s <= L; s += step) {
+      const f = s/L, rows = [];
+      for (let r = 0; r < 13; r++) { const h = r - 6, m = Math.abs(Math.sin(Math.PI*h/6)); rows.push([Math.round(h < 0 ? fl : (fl + 180) % 360), r1(sp*m), r1(n0*m)]); }
+      out.push({n:g + ' ' + (out.length + 1), g, lat:Math.round((a[0] + (b[0] - a[0])*f)*1e6)/1e6, lon:Math.round((a[1] + (b[1] - a[1])*f)*1e6)/1e6, o, rad, r:rows});
+      carry = s + step - L;
+    }
+  }
+  const z = line[line.length - 1], last = out[out.length - 1];
+  if (last && stDist(last.lat, last.lon, z[0], z[1]) > step/3) out.push({...last, n:g + ' ' + (out.length + 1), lat:z[0], lon:z[1]});
+  return out;
+}
 /* Stream learned on the phone, in ~500 m squares and hours from HW. A sample is [t s, observed x, y, expected x, y] in cm/s. */
 const LRN_M = 500, LRN_MIN = 8, LRN_DAYS = 3, LRN_SPREAD = 0.3*0.514444;
 function lrnKey(lat, lon, hrs){
@@ -1186,9 +1218,9 @@ function stAdjust(v, lat, lon, t, X){
   if (X.dia && X.dia.length) {
     const f = moonSpring(t); let ws = 0, wm = 0, x = 0, y = 0;
     for (const dm of X.dia) {
-      const d = stDist(lat, lon, dm.lat, dm.lon); if (d >= DIA_R) continue;
+      const R = dm.rad || DIA_R, d = stDist(lat, lon, dm.lat, dm.lon); if (d >= R) continue;
       const dv = diamondVec(dm, hw.hrs, f); if (!dv) continue;
-      const w = 1 - d/DIA_R; ws += w; wm = Math.max(wm, w); x += w*dv.x; y += w*dv.y;
+      const w = 1 - d/R; ws += w; wm = Math.max(wm, w); x += w*dv.x; y += w*dv.y;
     }
     if (ws) { x /= ws; y /= ws; out = out ? {x:out.x + (x - out.x)*wm, y:out.y + (y - out.y)*wm} : {x, y}; }
   }
@@ -3066,7 +3098,8 @@ function checkImport(){
     history.replaceState(null, '', location.pathname + location.search);
     if (!pendingDia) return;
     const e = venueIdx && venueIdx.venues.find(v => v.id === pendingDia.v);
-    setText($('importTxt'), 'Add ' + pendingDia.d.length + ' tidal diamond' + (pendingDia.d.length > 1 ? 's' : '') + ' for ' + (e ? e.name : pendingDia.v) + ': ' + pendingDia.d.map(x => x.n).join(', ') + '?');
+    const names = pendingDia.d.map(x => x.n).concat(Object.keys(pendingDia.c).map(g => g + ' channel'));
+    setText($('importTxt'), 'Add tidal stream for ' + (e ? e.name : pendingDia.v) + ': ' + names.join(', ') + '?');
     $('importBar').hidden = false; return;
   }
   const m = location.hash.match(/^#cl=([A-Za-z0-9_-]+)/); if (!m) return;
@@ -3079,7 +3112,8 @@ function checkImport(){
 $('importYes').onclick = () => {
   if (pendingDia) {
     const list = DM.v[pendingDia.v] = DM.v[pendingDia.v] || [];
-    for (const x of pendingDia.d) { const i = list.findIndex(y => y.n === x.n); if (i >= 0) list[i] = x; else list.push(x); }
+    for (const x of pendingDia.d) { const i = list.findIndex(y => y.n === x.n && !y.g); if (i >= 0) list[i] = x; else list.push(x); }
+    for (const [g, c] of Object.entries(pendingDia.c || {})) chApply(pendingDia.v, g, c);
     saveDM(); toast('Diamonds added'); $('importBar').hidden = true; pendingDia = null; renderDiamonds(); renderNow(); return;
   }
   for (const l of pendingImport || []) { const i = CL.lines.findIndex(x => x.name === l.name); if (i >= 0) CL.lines[i] = l; else CL.lines.push(l); }
@@ -3496,7 +3530,7 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
     const S = S2(toXY({lat, lon}, ref)); if (!onScreen(S, 6)) continue;
     const m = stAdjust(streamAt(d, lat, lon, now), lat, lon, now, X); if (m) pts.push([S, m.x, m.y, true]);
   }
-  for (const dm of X.dia) { const S = S2(toXY(dm, ref)); if (onScreen(S, 6)) dias.push([S, stAdjust(null, dm.lat, dm.lon, now, {...X, learn:null}), dm.n]); }
+  for (const dm of X.dia) { const S = S2(toXY(dm, ref)); if (onScreen(S, 6)) dias.push([S, stAdjust(null, dm.lat, dm.lon, now, {...X, learn:null}), dm.n, !!dm.g]); }
   const label = pts.length <= 25;
   ctx.save(); ctx.lineWidth = 2; ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (const [S, u, v, weak] of pts) {
@@ -3508,7 +3542,8 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
     if (label) ctx.fillText(kn.toFixed(1), S.x, S.y + 8);
   }
   ctx.globalAlpha = 1;
-  for (const [S, dv, name] of dias) drawDiamond(ctx, S, dv, name, vec);
+  ctx._chSeen = null;
+  for (const [S, dv, name, sm] of dias) drawDiamond(ctx, S, dv, name, vec, sm);
   ctx.fillStyle = '#b48cff'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   ctx.fillText('Stream: E.U. Copernicus Marine Service', w - 8, h - 26);
   ctx.restore();
@@ -3522,8 +3557,8 @@ function stX(){ const d = streamDoc(); return d ? {doc:d, dia:DM.v[d.id] || [], 
 /* What shaped the AUTO reading here: 'diamond Name', 'learned', both, or '' */
 function stWhy(lat, lon, t, X){
   if (!X) return '';
-  const out = [], dm = X.dia.map(x => [x, stDist(lat, lon, x.lat, x.lon)]).filter(x => x[1] < DIA_R).sort((a, b) => a[1] - b[1])[0];
-  if (dm) out.push('diamond ' + dm[0].n + ' ' + Math.round(100*(1 - dm[1]/DIA_R)) + '%');
+  const out = [], dm = X.dia.map(x => [x, stDist(lat, lon, x.lat, x.lon)]).filter(x => x[1] < (x[0].rad || DIA_R)).sort((a, b) => a[1] - b[1])[0];
+  if (dm) out.push((dm[0].g ? dm[0].g + ' channel' : 'diamond ' + dm[0].n) + ' ' + Math.round(100*(1 - dm[1]/(dm[0].rad || DIA_R))) + '%');
   const hw = stHw(X.doc, t), st = hw && X.learn && lrnStats(X.learn[lrnKey(lat, lon, hw.hrs)]);
   if (st && st.w) {
     const base = stAdjust(streamAt(X.doc, lat, lon, t), lat, lon, t, {...X, noLearn:true});
@@ -3531,7 +3566,15 @@ function stWhy(lat, lon, t, X){
   }
   return out.join(' · ');
 }
-function drawDiamond(ctx, S, dv, name, vec){
+function drawDiamond(ctx, S, dv, name, vec, small){
+  if (small) {   // a point of a drawn channel: just its arrow
+    if (!dv) return; const kn = Math.hypot(dv.x, dv.y)/0.514444; if (kn < 0.05) return;
+    const seen = ctx._chSeen = ctx._chSeen || [];   // one arrow per ~22 px; each map clears this before drawing
+    if (seen.some(p => Math.hypot(p.x - S.x, p.y - S.y) < 22)) return; seen.push(S);
+    const dir = vec(dv), l = Math.hypot(dir.x, dir.y) || 1, ex = dir.x/l, ey = dir.y/l, len = Math.min(30, 6 + kn*12);
+    ctx.save(); ctx.strokeStyle = ctx.fillStyle = '#ffb547'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(S.x - ex*len/2, S.y - ey*len/2); ctx.lineTo(S.x + ex*(len/2 - 4), S.y + ey*(len/2 - 4)); ctx.stroke();
+    arrowHead(ctx, S.x + ex*len/2, S.y + ey*len/2, ex, ey, 6); ctx.restore(); return;
+  }
   ctx.save(); ctx.fillStyle = ctx.strokeStyle = '#ffb547'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(S.x, S.y - 8); ctx.lineTo(S.x + 6, S.y); ctx.lineTo(S.x, S.y + 8); ctx.lineTo(S.x - 6, S.y); ctx.closePath(); ctx.stroke();
   ctx.font = '800 9px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(name).slice(0, 2), S.x, S.y + 0.5);
@@ -3619,7 +3662,15 @@ function renderDiamonds(){
   $('diaAdd').disabled = !id; $('diaShare').hidden = !list.length;
   ul.innerHTML = '';
   if (id && !list.length) ul.innerHTML = '<li class="hint">No diamonds yet.</li>';
+  for (const [g, c] of Object.entries((DM.c || {})[id] || {})) {
+    const li = document.createElement('li'), sp = document.createElement('span');
+    sp.textContent = '≈ ' + g + ' channel · ' + c.sp + 'kn springs · ' + list.filter(x => x.g === g).length + ' points';
+    const ed = document.createElement('button'); ed.textContent = 'EDIT'; ed.onclick = () => openChannel(id, g);
+    const del = document.createElement('button'); del.textContent = '✕'; del.onclick = () => { if (confirmTap(del)) { DM.v[id] = list.filter(x => x.g !== g); delete DM.c[id][g]; saveDM(); renderDiamonds(); renderNow(); } };
+    li.append(sp, ed, del); ul.append(li);
+  }
   list.forEach((dm, i) => {
+    if (dm.g) return;
     const li = document.createElement('li'), s = document.createElement('span');
     s.textContent = '◆ ' + dm.n + ' (' + fmtCoord(dm.lat, true) + ' ' + fmtCoord(dm.lon, false) + ')';
     const ed = document.createElement('button'); ed.textContent = 'EDIT'; ed.onclick = () => openDiamond(i);
@@ -3674,17 +3725,22 @@ $('dsClose').onclick = () => { $('diaSheet').hidden = true; diaEdit = null; };
 $('diaAdd').onclick = () => openDiamond(null);
 $('diaShare').onclick = async () => {
   const id = streamVenueId(), list = (id && DM.v[id]) || []; if (!list.length) return;
-  const url = appUrl() + '#dm=' + b64e(JSON.stringify({v:id, d:list}));
+  const url = appUrl() + '#dm=' + b64e(JSON.stringify({v:id, d:list.filter(x => !x.g), c:(DM.c || {})[id] || {}}));
   if (navigator.share) { try { await navigator.share({title:'SailHack tidal diamonds', text:'Tidal diamonds for ' + streamVenueName(), url}); } catch(e){} }
   else copy(url);
 };
 function diaUnpack(o){
   if (!o || typeof o.v !== 'string' || !/^[a-z0-9-]+$/.test(o.v) || !Array.isArray(o.d)) return null;
+  const c = {};
+  for (const [g, x] of Object.entries(o.c && typeof o.c === 'object' ? o.c : {}).slice(0, 10)) {
+    const line = (Array.isArray(x.line) ? x.line : []).slice(0, 60).map(p => [+p[0], +p[1]]).filter(p => isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180);
+    if (line.length >= 2 && +x.sp > 0 && +x.sp < 10) c[String(g).slice(0, 10)] = {line, sp:+x.sp, np:isFinite(+x.np) && x.np !== null ? +x.np : null, o:+x.o || 0};
+  }
   const n = x => x == null || x === '' ? null : isFinite(+x) ? +x : null;
   const d = o.d.slice(0, 30).map(x => ({n:String(x.n || 'A').slice(0, 12), lat:+x.lat, lon:+x.lon, o:n(x.o) || 0,
     r:Array.from({length:13}, (_, i) => [0, 1, 2].map(k => n(((x.r || [])[i] || [])[k])))}))
     .filter(x => Math.abs(x.lat) <= 90 && Math.abs(x.lon) <= 180 && isFinite(x.lat) && isFinite(x.lon));
-  return d.length ? {v:o.v, d} : null;
+  return d.length || Object.keys(c).length ? {v:o.v, d, c} : null;
 }
 
 /* ---------------- coast maps anywhere (free): UK and Ireland coast in ~10 km squares ----------------
@@ -3882,7 +3938,9 @@ function drawVenuePreview(){
     }
   } else setText($('pvNote'), navigator.onLine ? 'No tide model here yet: the map, buoys and line work everywhere.' : 'Connect once to load the preview.');
   { const st = pv.st, PX = st && pv.live && st.hours ? {doc:st, dia:DM.v[pv.id] || [], learn:null} : null;
-    for (const dm of DM.v[pv.id] || []) drawDiamond(ctx, {x:X(dm.lon), y:Y(dm.lat)}, PX ? stAdjust(null, dm.lat, dm.lon, Date.now(), PX) : null, dm.n, v => ({x:v.x, y:-v.y})); }
+    ctx._chSeen = null;
+    for (const dm of DM.v[pv.id] || []) drawDiamond(ctx, {x:X(dm.lon), y:Y(dm.lat)}, PX ? stAdjust(null, dm.lat, dm.lon, Date.now(), PX) : null, dm.n, v => ({x:v.x, y:-v.y}), !!dm.g); }
+  chOverlay(ctx, 'pv', X, Y);
   // buoys
   const small = d.buoys.length > 30;
   for (const b of d.buoys) drawBuoy(ctx, b, X(b.lon), Y(b.lat), hc, small);
@@ -3917,11 +3975,65 @@ $('pvbGo').onclick = () => openVenueSheet();
 $('pvbNo').onclick = () => { localStorage.setItem('sl.pvSeen', '1'); renderVenueUI(); };
 
 /* Tide map: the venue's stream over the next 24 hours, north up, for planning ashore or before the start. */
-let tmStart = 0, tmInv = null, pvInv = null;
+let tmStart = 0, tmInv = null, pvInv = null, chDraw = null, chEdit = null;
+/* drawing a channel: tap along it from the sea end up the river, then DONE */
+function chUI(){
+  for (const w of ['tm', 'pv']) {
+    const on = chDraw && chDraw.w === w, q = k => document.querySelector('[data-ch="' + k + '"][data-w="' + w + '"]');
+    q('go').hidden = !!on; q('undo').hidden = q('done').hidden = q('cancel').hidden = !on;
+    if (on) { q('done').disabled = chDraw.pts.length < 2; q('undo').disabled = !chDraw.pts.length; }
+  }
+  if (chDraw) toast(chDraw.pts.length ? chDraw.pts.length + ' point' + (chDraw.pts.length > 1 ? 's' : '') + ': keep tapping up the channel, then DONE' : 'Tap the channel at the sea end first, then up the river');
+  drawTideMap(); drawVenuePreview();
+}
+function chOverlay(ctx, w, X, Y){
+  if (!chDraw || chDraw.w !== w || !chDraw.pts.length) return;
+  ctx.save(); ctx.strokeStyle = ctx.fillStyle = '#ffb547'; ctx.lineWidth = 3; ctx.setLineDash([6, 4]); ctx.beginPath();
+  chDraw.pts.forEach(([la, lo], i) => i ? ctx.lineTo(X(lo), Y(la)) : ctx.moveTo(X(lo), Y(la))); ctx.stroke(); ctx.setLineDash([]);
+  chDraw.pts.forEach(([la, lo], i) => { ctx.beginPath(); ctx.arc(X(lo), Y(la), i ? 4 : 6, 0, 2*Math.PI); ctx.fill(); });
+  ctx.restore();
+}
+function chVid(w){ return w === 'tm' ? streamDoc() && streamDoc().id : pv.id; }
+$$('[data-ch]').forEach(b => b.addEventListener('click', () => {
+  const k = b.dataset.ch, w = b.dataset.w;
+  if (k === 'go') { if (!chVid(w)) return; chDraw = {w, vid:chVid(w), pts:[]}; }
+  else if (k === 'undo' && chDraw) chDraw.pts.pop();
+  else if (k === 'cancel') chDraw = null;
+  else if (k === 'done' && chDraw && chDraw.pts.length >= 2) { openChannel(chDraw.vid, null, chDraw.pts); chDraw = null; }
+  chUI();
+}));
+function openChannel(vid, g, line){
+  const c = ((DM.c || {})[vid] || {})[g] || {};
+  chEdit = {vid, g, line:line || c.line};
+  const e = venueIdx && venueIdx.venues.find(v => v.id === vid); setText($('chFor'), e ? e.name : vid);
+  $('chName').value = g || ''; $('chSp').value = c.sp ?? ''; $('chNp').value = c.np ?? ''; $('chOff').value = c.o || 0;
+  $('chDel').hidden = !g; $('chSheet').hidden = false;
+}
+function chApply(vid, g, c){
+  const list = (DM.v[vid] || []).filter(x => x.g !== g);
+  DM.v[vid] = list.concat(channelDiamonds(c.line, {g, sp:c.sp, np:c.np, o:c.o}));
+  DM.c = DM.c || {}; (DM.c[vid] = DM.c[vid] || {})[g] = c;
+}
+$('chSave').onclick = () => {
+  if (!chEdit || !chEdit.line) return;
+  const num = id => { const v = parseFloat(String($(id).value).replace(',', '.')); return isFinite(v) ? v : null; };
+  const g = $('chName').value.trim().slice(0, 10) || 'Channel', sp = num('chSp'), np = num('chNp');
+  if (sp == null || sp <= 0) return toast('Enter the spring rate in knots');
+  if (chEdit.g && chEdit.g !== g) { DM.v[chEdit.vid] = (DM.v[chEdit.vid] || []).filter(x => x.g !== chEdit.g); delete DM.c[chEdit.vid][chEdit.g]; }
+  chApply(chEdit.vid, g, {line:chEdit.line, sp, np, o:num('chOff') || 0});
+  saveDM(); $('chSheet').hidden = true; chEdit = null; toast('Channel ' + g + ' saved'); renderDiamonds(); renderNow(); drawTideMap(); drawVenuePreview();
+};
+$('chDel').onclick = () => {
+  if (!chEdit || !chEdit.g || !confirmTap($('chDel'))) return;
+  DM.v[chEdit.vid] = (DM.v[chEdit.vid] || []).filter(x => x.g !== chEdit.g); delete DM.c[chEdit.vid][chEdit.g];
+  saveDM(); $('chSheet').hidden = true; chEdit = null; renderDiamonds(); renderNow(); drawTideMap(); drawVenuePreview();
+};
+$('chClose').onclick = () => { $('chSheet').hidden = true; chEdit = null; };
 function canvasTap(cv, inv, vid){
   cv.addEventListener('click', e => {
     if (!inv() || !vid()) return;
     const r = cv.getBoundingClientRect(), p = inv()(e.clientX - r.left, e.clientY - r.top);
+    if (chDraw && chDraw.w === cv.id.slice(0, 2)) { chDraw.pts.push([Math.round(p.lat*1e5)/1e5, Math.round(p.lon*1e5)/1e5]); chUI(); return; }
     openDiamond(null, vid(), {lat:Math.round(p.lat*1e5)/1e5, lon:Math.round(p.lon*1e5)/1e5});
   });
 }
@@ -3975,8 +4087,10 @@ function drawTideMap(){
       arrowHead(ctx, x + ex*len/2, y + ey*len/2, ex, ey, 6);
     }
     ctx.globalAlpha = 1;
-    for (const dm of XX.dia) drawDiamond(ctx, {x:X(dm.lon), y:Y(dm.lat)}, stAdjust(null, dm.lat, dm.lon, t, {...XX, learn:null}), dm.n, v => ({x:v.x, y:-v.y}));
+    ctx._chSeen = null;
+    for (const dm of XX.dia) drawDiamond(ctx, {x:X(dm.lon), y:Y(dm.lat)}, stAdjust(null, dm.lat, dm.lon, t, {...XX, learn:null}), dm.n, v => ({x:v.x, y:-v.y}), !!dm.g);
   }
+  chOverlay(ctx, 'tm', X, Y);
   if (fix) { const x = X(fix.lon), y = Y(fix.lat); if (x > 0 && x < w && y > 0 && y < h) { ctx.fillStyle = '#2ee86a'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 2*Math.PI); ctx.fill(); } }
   ctx.fillStyle = '#8aa0b8'; ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('N ↑', 8, 8);
   const hw = stHw(d, t), day = new Date(t).toLocaleDateString([], {weekday:'short'});
