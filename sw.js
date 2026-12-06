@@ -1,6 +1,7 @@
 /* SailHack service worker: cache the app shell so it runs 100% offline once loaded.
    Bump CACHE when you change any file so phones pick up the new version. */
-const CACHE = 'sailhack-v1.12.2';
+const CACHE = 'sailhack-v1.18.0';
+const DATA = 'sailhack-data';   // saved venue maps: managed by the page, kept across app updates
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -10,7 +11,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== DATA).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -19,7 +20,8 @@ self.addEventListener('activate', e => {
 // and refresh the cache in the background whenever there is a connection.
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/venues/')) return;   // venue files: the page caches them itself
   e.respondWith(
     caches.open(CACHE).then(async cache => {
       const key = req.mode === 'navigate' ? './index.html' : req;

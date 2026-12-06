@@ -1,0 +1,36 @@
+# Adds a free Pro code (for you and testers) to the licence database, so tide AUTO can be unlocked before checkout
+# is live. Put the code in the repository secret PRO_TEST_CODE first (letters, digits and dashes, e.g. SAILHACK-TEST-7K2M),
+# then Actions -> Add Pro test code -> Run workflow. The code never appears in the log. Each code works for 10 emails.
+# Turn it off later with: UPDATE promos SET active = 0 WHERE code = '<code>'
+name: Add Pro test code
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: worker}}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CODE: ${{ secrets.PRO_TEST_CODE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Check the code
+        run: |
+          CODE=$(echo "$CODE" | tr '[:lower:]' '[:upper:]')
+          echo "::add-mask::$CODE"
+          if ! echo "$CODE" | grep -Eq '^[A-Z0-9-]{6,40}$'; then echo '::error::Set the PRO_TEST_CODE secret: 6 to 40 letters, digits or dashes.'; exit 1; fi
+          echo "UCODE=$CODE" >> "$GITHUB_ENV"
+      - name: Point wrangler at the database
+        run: |
+          id=$(npx -y wrangler@4 d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0));const d=l.find(x=>x.name==='sailhack');console.log(d?d.uuid:'')")
+          if [ -z "$id" ]; then echo '::error::No sailhack database yet: run Deploy licence worker first.'; exit 1; fi
+          sed -i "s/REPLACE_AFTER_wrangler_d1_create/$id/" wrangler.toml
+      - name: Add the code
+        run: |
+          npx -y wrangler@4 d1 execute sailhack --remote --command "INSERT INTO promos (code, kind, label, max_uses) VALUES ('$UCODE', 'comp', 'SailHack Pro tester', 10) ON CONFLICT(code) DO UPDATE SET active = 1" > /dev/null
+          echo 'Code added. Open sailhack.com, COURSE tab, tap the tide mode button until AUTO, and enter your email and the code.' >> "$GITHUB_STEP_SUMMARY"

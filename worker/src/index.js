@@ -9,14 +9,26 @@
      POST /verify          {email, code} | {link}           -> {token, session}
      POST /licence         {session, device}                -> {token} refresh (called by the app when online)
      POST /redeem          {code, email, device}            -> {session, token}  free (comp) codes, no payment
+<<<<<<< HEAD
 
+=======
+     GET  /data/stream/index.json                           -> which venues have tide files (public)
+     GET  /data/stream/<venue>/latest.json                  -> 7 days of tidal stream + HW (Pro: Authorization: Bearer <licence token>)
+     GET  /data/coast/index.json, /data/coast/<i>_<j>.json   -> free UK and Ireland coast map squares (.github/workflows/coast.yml)
+
+   Bindings: DB (D1), DATA (R2 bucket sailhack-data, filled daily by .github/workflows/stream.yml)
+>>>>>>> ba4ed8fcc23d97bbcc10373c948d14011b3a800c
    Secrets (wrangler secret put ...): PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK (ECDSA P-256 private JWK), RESEND_API_KEY
    Vars (wrangler.toml): PADDLE_API, PRICE_YEAR, PRICE_MONTH, PRICE_MONTH_TRIAL, APP_URL, GRACE_DAYS, MAX_DEVICES
 */
 
 const DAY = 86400000;
 const json = (o, s = 200) => new Response(JSON.stringify(o), {status: s, headers: {'content-type': 'application/json', ...cors}});
+<<<<<<< HEAD
 const cors = {'access-control-allow-origin': 'https://sailhack.com', 'access-control-allow-headers': 'content-type'};
+=======
+const cors = {'access-control-allow-origin': 'https://sailhack.com', 'access-control-allow-headers': 'content-type, authorization'};
+>>>>>>> ba4ed8fcc23d97bbcc10373c948d14011b3a800c
 const iso = t => new Date(t).toISOString().slice(0, 10);
 const rid = (p, n = 10) => p + [...crypto.getRandomValues(new Uint8Array(n))].map(b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -34,6 +46,10 @@ export default {
       if (req.method === 'POST' && pathname === '/verify') return verify(req, env);
       if (req.method === 'POST' && pathname === '/licence') return licence(req, env);
       if (req.method === 'POST' && pathname === '/redeem') return redeem(req, env);
+<<<<<<< HEAD
+=======
+      if (req.method === 'GET' && pathname.startsWith('/data/')) return data(req, env, pathname.slice(6));
+>>>>>>> ba4ed8fcc23d97bbcc10373c948d14011b3a800c
       return json({error: 'not found'}, 404);
     } catch (e) {
       console.error(e);
@@ -226,10 +242,50 @@ async function tokenFor(env, accountId) {
   });
 }
 
+<<<<<<< HEAD
 let keyP;
+=======
+let keyP, keyV;
+>>>>>>> ba4ed8fcc23d97bbcc10373c948d14011b3a800c
 async function sign(env, payload) {
   keyP = keyP || crypto.subtle.importKey('jwk', JSON.parse(env.SIGNING_JWK), {name: 'ECDSA', namedCurve: 'P-256'}, false, ['sign']);
   const body = b64u(new TextEncoder().encode(JSON.stringify(payload)));
   const sig = await crypto.subtle.sign({name: 'ECDSA', hash: 'SHA-256'}, await keyP, new TextEncoder().encode(body));
   return body + '.' + b64u(sig);
 }
+<<<<<<< HEAD
+=======
+
+/* Is this request carrying a valid, unexpired Pro licence token? Same token the app already holds. */
+async function proToken(req, env) {
+  const m = /^Bearer\s+(.+)$/.exec(req.headers.get('authorization') || '');
+  if (!m) return false;
+  try {
+    const [body, sig] = m[1].split('.');
+    if (!keyV) { const {d, ...pub} = JSON.parse(env.SIGNING_JWK); keyV = crypto.subtle.importKey('jwk', {...pub, key_ops: ['verify']}, {name: 'ECDSA', namedCurve: 'P-256'}, false, ['verify']); }
+    const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    if (!await crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, await keyV, bytes(sig), new TextEncoder().encode(body))) return false;
+    const c = JSON.parse(new TextDecoder().decode(bytes(body)));
+    return c.plan === 'pro' && Date.now() <= Date.parse(c.exp + 'T23:59:59Z');
+  } catch (e) { return false; }
+}
+
+/* ---------- tide data (R2) ---------- */
+// stream/index.json is public; per-venue stream files are Pro (tide AUTO). Venue maps are free and served
+// by GitHub Pages from sailhack.com/venues/, not from here.
+async function data(req, env, key) {
+  const m = /^(stream\/(index\.json|[a-z0-9-]+\/(latest|preview|\d{4}-\d{2}-\d{2})\.json)|coast\/(index\.json|\d{1,3}_\d{1,3}\.json))$/.exec(key);
+  if (!m) return json({error: 'not found'}, 404);
+  const pro = key.startsWith('stream/') && key !== 'stream/index.json' && !key.endsWith('/preview.json');   // coast squares and the one-hour preview are free
+  if (pro && !await proToken(req, env)) return json({error: 'pro'}, 402);
+  const cache = caches.default, ck = new Request('https://cache.sailhack.internal/' + key);
+  let res = await cache.match(ck);
+  if (!res) {
+    const obj = await env.DATA.get(key);
+    if (!obj) return json({error: 'not found'}, 404);
+    res = new Response(obj.body, {headers: {'content-type': 'application/json', 'cache-control': 'public, max-age=3600'}});
+    await cache.put(ck, res.clone());
+  }
+  return new Response(res.body, {headers: {'content-type': 'application/json', 'cache-control': (pro ? 'private' : 'public') + ', max-age=3600', ...cors}});
+}
+>>>>>>> ba4ed8fcc23d97bbcc10373c948d14011b3a800c
