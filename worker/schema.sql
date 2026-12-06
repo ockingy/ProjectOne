@@ -11,5 +11,7 @@ CREATE TABLE IF NOT EXISTS promos (code TEXT PRIMARY KEY, kind TEXT NOT NULL, la
   active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS grants (account_id TEXT NOT NULL, promo TEXT NOT NULL, until INTEGER, created INTEGER NOT NULL,
   revoked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (account_id, promo));
+-- Free Pro trial: one per account, started from the app after the email is confirmed.
+CREATE TABLE IF NOT EXISTS trials (account_id TEXT PRIMARY KEY, started INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS subs_acc ON subs (account_id);
 CREATE INDEX IF NOT EXISTS dev_acc ON devices (account_id);

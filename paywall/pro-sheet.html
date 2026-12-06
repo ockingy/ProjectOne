@@ -3,13 +3,15 @@
   <h2>SailHack Pro</h2>
   <p id="proWhy" class="hint"></p>
   <ul class="hint">
-    <li>Wind, line bias and favoured end</li>
     <li>Tacks, laylines, lifts and headers</li>
+    <li>Wind shift tracking after the gun</li>
     <li>Mark 1 and the whole course, tide</li>
     <li>Saved races, replay and GPX</li>
     <li>Club start lines and saved marks</li>
   </ul>
   <label>Email <input id="proEmail" type="email" autocomplete="email" inputmode="email"></label>
+  <button id="proTrial">START 14-DAY FREE TRIAL</button>
+  <p class="hint">No card needed for the trial. We email you a sign-in link so your trial and purchase follow you to a new phone.</p>
   <div class="row">
     <button id="proYear">£19.99 / YEAR</button>
     <button id="proMonth">£2.99 / MONTH</button>
@@ -27,6 +29,7 @@
 </div>
 <script>
 /* wiring for the sheet above */
+// $('proTrial').onclick = proStartTrial;
 // $('proYear').onclick = () => proBuy('year');
 // $('proMonth').onclick = () => proBuy('month');
 // $('proRestore').onclick = proSignIn;
