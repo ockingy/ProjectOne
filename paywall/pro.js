@@ -3,11 +3,15 @@
    It is NOT loaded by the app yet.
 
    Uses the app's existing helpers: $(id), load(k, d), save(k, v).
-   Storage keys: 'sl.pro' = {token, session, email}, 'sl.trial' = {races, started}, 'sl.seen' = latest clock time seen. */
+   Storage keys: 'sl.pro' = {token, session, email, after}, 'sl.seen' = latest clock time seen.
+
+   Accounts: no account is needed for the free tools. Starting the free trial, buying, restoring or using
+   a promo code signs the sailor in with an emailed link or 6-digit code; the trial is held by the Worker,
+   one per account, so it can't be reset by clearing the phone. */
 
 const PRO_API = 'https://api.sailhack.com';
-const PRO_PUBLIC_JWK = {kty: 'EC', crv: 'P-256', x: 'REPLACE', y: 'REPLACE'};   // from worker/make-keys.mjs
-const TRIAL_RACES = 3, TRIAL_DAYS = 14, REFRESH_DAYS = 10, DAY = 86400000;
+const PRO_PUBLIC_JWK = {kty: 'EC', crv: 'P-256', x: 'Modhn3SBNKi16vz9F8GBpF_vdkqhS2gtvV5fzHMNlcs', y: 'gtUuIfVyrCHMovuENb6yNtTR7c5sOl493ZcCBLMG4cM'};   // live key from the first deploy, 6 Dec 2026
+const REFRESH_DAYS = 10, DAY = 86400000;
 
 const pro = {
   state: load('sl.pro', {token: null, session: null, email: ''}),
@@ -35,19 +39,14 @@ function trustedNow() {
   return now < seen - DAY ? Infinity : seen;      // clock went back more than a day: treat as expired until online
 }
 
-function trialActive() {
-  const t = load('sl.trial', {races: 0, started: 0});
-  if (!t.started) { t.started = Date.now(); save('sl.trial', t); }
-  return t.races < TRIAL_RACES && Date.now() - t.started < TRIAL_DAYS * DAY;
-}
-function countTrialRace() { const t = load('sl.trial', {races: 0, started: Date.now()}); t.races++; save('sl.trial', t); }
+const trialActive = () => !!(pro.claims && pro.claims.src === 'trial' && isPro());
 
 /* The one question the rest of the app asks. */
 function isPro() {
   if (pro.raceLock && pro.wasPro) return true;
   const c = pro.claims;
   const paid = c && c.plan === 'pro' && trustedNow() <= Date.parse(c.exp + 'T23:59:59Z');
-  return !!paid || trialActive();
+  return !!paid;
 }
 
 /* Wrap a Pro-only action: runs it for Pro, otherwise opens the upgrade sheet. */
@@ -113,7 +112,24 @@ async function proVerify(body) {
   if (!r.ok) { $('proMsg').textContent = 'That code did not work. Ask for a new one.'; return; }
   const {session, token} = await r.json();
   pro.state.session = session; await setToken(token);
+  if (pro.state.after === 'trial' && !token) return proStartTrial();     // signed in to start the trial: carry on
+  pro.state.after = null; save('sl.pro', pro.state);
   $('proMsg').textContent = token ? 'Pro is on for this phone.' : 'Signed in. No active Pro plan on this email yet.';
+}
+
+/* Free trial: needs an account, so sign in first if this phone isn't signed in yet. */
+async function proStartTrial() {
+  if (!pro.state.session) {
+    pro.state.after = 'trial'; pro.state.email = $('proEmail').value.trim(); save('sl.pro', pro.state);
+    if (!pro.state.email) { $('proMsg').textContent = 'Enter your email to start the free trial.'; return $('proEmail').focus(); }
+    return proSignIn();                              // the link or code brings us back through proVerify()
+  }
+  pro.state.after = null; save('sl.pro', pro.state);
+  const r = await fetch(PRO_API + '/trial', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({session: pro.state.session})});
+  if (!r.ok) { $('proMsg').textContent = 'Could not start the trial. Try again when you have signal.'; return; }
+  const {token, trialUsed} = await r.json();
+  await setToken(token);
+  $('proMsg').textContent = token ? 'Your 14-day Pro trial has started.' : trialUsed ? 'This email has already had its free trial.' : '';
 }
 /* Promo codes: typed on the upgrade sheet, or opened from a link like sailhack.com/?promo=FRIENDS-7K2M */
 async function proPromoCheck() {
@@ -151,11 +167,11 @@ function syncProUi() {
   const on = isPro();
   document.body.classList.toggle('is-pro', on);          // CSS shows PRO badges only when !is-pro
   const c = pro.claims;
-  $('proStatus').textContent = c ? (c.src === 'comp' ? 'Pro (free code)' : 'Pro until ' + c.paid) : (trialActive() ? 'Pro trial' : 'Free');
+  $('proStatus').textContent = !on || !c ? 'Free' : c.src === 'comp' ? 'Pro (free code)' : c.src === 'trial' ? 'Pro trial until ' + c.paid : 'Pro until ' + c.paid;
 }
 
 /* Race start/finish hooks: call from the existing START and finish handlers. */
-function proRaceStart() { pro.wasPro = isPro(); pro.raceLock = true; if (!pro.claims) countTrialRace(); }
+function proRaceStart() { pro.wasPro = isPro(); pro.raceLock = true; }
 function proRaceEnd() { pro.raceLock = false; syncProUi(); }
 
 /* ----- Wiring into the existing app (examples) -----
@@ -165,7 +181,7 @@ function proRaceEnd() { pro.raceLock = false; syncProUi(); }
    $('racesBtn').onclick = needsPro('Saved races and replay', openRaces);
    $('rvGpx').onclick   = needsPro('GPX export', () => { if (rv.r) exportGpx(rv.r); });
    $('loadClubBtn').onclick = needsPro('Club start lines', () => { if (!L.locked) openSheet(); });
-   Upgrade sheet: $('proPromo').onchange = proPromoCheck; $('proRedeem').onclick = proRedeem;
+   Upgrade sheet: $('proPromo').onchange = proPromoCheck; $('proRedeem').onclick = proRedeem; $('proTrial').onclick = proStartTrial;
    Race map: draw laylines, lift/header track and the shift strip only if isPro().
    Startup: proInit(); addEventListener('online', () => proRefresh(false));
 */

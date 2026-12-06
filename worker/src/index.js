@@ -8,6 +8,7 @@
      POST /login           {email}                          -> 204     emails a one-time link + 6-digit code
      POST /verify          {email, code} | {link}           -> {token, session}
      POST /licence         {session, device}                -> {token} refresh (called by the app when online)
+     POST /trial           {session}                        -> {token}  starts the one free Pro trial for this account
      POST /redeem          {code, email, device}            -> {session, token}  free (comp) codes, no payment
      GET  /data/stream/index.json                           -> which venues have tide files (public)
      GET  /data/stream/<venue>/latest.json                  -> 7 days of tidal stream + HW (Pro: Authorization: Bearer <licence token>)
@@ -15,7 +16,7 @@
 
    Bindings: DB (D1), DATA (R2 bucket sailhack-data, filled daily by .github/workflows/stream.yml)
    Secrets (wrangler secret put ...): PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK (ECDSA P-256 private JWK), RESEND_API_KEY
-   Vars (wrangler.toml): PADDLE_API, PRICE_YEAR, PRICE_MONTH, PRICE_MONTH_TRIAL, APP_URL, GRACE_DAYS, MAX_DEVICES
+   Vars (wrangler.toml): PADDLE_API, PRICE_YEAR, PRICE_MONTH, PRICE_MONTH_TRIAL, APP_URL, GRACE_DAYS, MAX_DEVICES, TRIAL_DAYS
 */
 
 const DAY = 86400000;
@@ -37,6 +38,7 @@ export default {
       if (req.method === 'POST' && pathname === '/login') return login(req, env);
       if (req.method === 'POST' && pathname === '/verify') return verify(req, env);
       if (req.method === 'POST' && pathname === '/licence') return licence(req, env);
+      if (req.method === 'POST' && pathname === '/trial') return trial(req, env);
       if (req.method === 'POST' && pathname === '/redeem') return redeem(req, env);
       if (req.method === 'GET' && pathname.startsWith('/data/')) return data(req, env, pathname.slice(6));
       return json({error: 'not found'}, 404);
@@ -212,23 +214,34 @@ async function licence(req, env) {
   return json({token: await tokenFor(env, dev.account_id)});
 }
 
+/* ---------- free trial: needs a signed-in account (email confirmed), one per account ---------- */
+async function trial(req, env) {
+  const {session} = await req.json();
+  const dev = await env.DB.prepare('SELECT * FROM devices WHERE session = ?').bind(session).first();
+  if (!dev || dev.pending_tx) return json({error: 'signed out'}, 401);
+  await env.DB.prepare('INSERT OR IGNORE INTO trials (account_id, started) VALUES (?, ?)').bind(dev.account_id, Date.now()).run();
+  const t = await env.DB.prepare('SELECT started FROM trials WHERE account_id = ?').bind(dev.account_id).first();
+  const used = t.started + (+env.TRIAL_DAYS || 14) * DAY < Date.now();
+  return json({token: await tokenFor(env, dev.account_id), trialUsed: used});
+}
+
 /* ---------- the signed licence token ---------- */
 async function tokenFor(env, accountId) {
   const sub = await env.DB.prepare("SELECT MAX(paid_until) AS t FROM subs WHERE account_id = ? AND status != 'ended'").bind(accountId).first();
   const grant = await env.DB.prepare(
     "SELECT g.until FROM grants g JOIN promos p ON p.code = g.promo WHERE g.account_id = ? AND g.revoked = 0 AND p.active = 1 ORDER BY g.until IS NULL DESC, g.until DESC LIMIT 1"
   ).bind(accountId).first();
+  const tr = await env.DB.prepare('SELECT started FROM trials WHERE account_id = ?').bind(accountId).first();
   const now = Date.now(), paidSub = sub && sub.t || 0;
   // A never-ending comp grant is issued as a rolling 1-year token. The phone refreshes it whenever it is
   // online, so it never runs out in practice, but you can still revoke it (it then lapses within a year).
   const paidGrant = !grant ? 0 : grant.until === null ? now + 365 * DAY : grant.until;
-  const paid = Math.max(paidSub, paidGrant);
+  const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 14) * DAY : 0;
+  const paid = Math.max(paidSub, paidGrant, trialEnd);
   if (paid < now) return null;                      // no Pro: the app stays on free
-  const grace = (+env.GRACE_DAYS || 14) * DAY;
-  return sign(env, {
-    sub: accountId, plan: 'pro', src: paidGrant > paidSub ? 'comp' : 'paddle',
-    paid: iso(paid), exp: iso(paid + grace), iat: iso(now)
-  });
+  const src = paid === paidSub ? 'paddle' : paid === paidGrant ? 'comp' : 'trial';
+  const grace = src === 'trial' ? 0 : (+env.GRACE_DAYS || 14) * DAY;   // a trial ends on its day, no grace
+  return sign(env, {sub: accountId, plan: 'pro', src, paid: iso(paid), exp: iso(paid + grace), iat: iso(now)});
 }
 
 let keyP, keyV;

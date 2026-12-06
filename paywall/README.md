@@ -8,7 +8,7 @@ Illustrates the code in the paywall plan. Nothing here is loaded by the live app
 | `worker/schema.sql` | D1 tables (email is the only personal data) |
 | `worker/wrangler.toml` | Worker config; Paddle sandbox by default |
 | `worker/make-keys.mjs` | Makes the ECDSA P-256 signing key pair |
-| `paywall/pro.js` | Client code to paste into `index.html`: verify token offline, `isPro()`, `needsPro()`, trial, refresh |
+| `paywall/pro.js` | Client code to paste into `index.html`: verify token offline, `isPro()`, `needsPro()`, email sign-in, free trial, refresh |
 | `paywall/pro-sheet.html` | Upgrade / restore / promo-code sheet markup |
 
 ## Setting it up (when ready)
@@ -40,3 +40,6 @@ UPDATE promos SET active = 0 WHERE code = 'SAIL20';
 UPDATE grants SET revoked = 1 WHERE promo = 'FRIEND-7K2M';
 ```
 Run them with `npx wrangler d1 execute sailhack --remote --command "..."`. A code can be shared as a link: `https://sailhack.com/?promo=SAIL20`.
+
+## Accounts and the free trial
+No account is needed for the free tools (timer, line ping, distance to line). The account (an email address, confirmed by a one-time link or 6-digit code) is created when a sailor starts the free trial, buys, restores, or uses a promo code. The trial is `TRIAL_DAYS` (14) days, held by the Worker in the `trials` table, one per account, and ends on its day with no grace period. A new email gets a new trial; that is accepted.
