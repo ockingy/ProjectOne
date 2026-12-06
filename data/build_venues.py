@@ -60,6 +60,9 @@ def buoys_for(bbox):
         try:
             r = requests.post(OVERPASS, data={'data': q}, headers=UA, timeout=120)
             r.raise_for_status()
+            js = r.json()
+            if js.get('remark'):          # Overpass reports timeouts and overload here, with a partial (often empty) result
+                raise RuntimeError(js['remark'][:120])
             break
         except Exception as ex:
             print('  overpass retry', attempt + 1, ex)
@@ -67,7 +70,7 @@ def buoys_for(bbox):
     else:
         raise RuntimeError('Overpass failed')
     out = []
-    for el in r.json().get('elements', []):
+    for el in js.get('elements', []):
         t = el.get('tags', {})
         st = t.get('seamark:type', '')
         kind = KINDS.get(st)
