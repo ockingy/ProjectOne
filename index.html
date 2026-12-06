@@ -496,6 +496,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
       <button data-tide="set" data-d="-10">−10°</button><button id="tideNone">NONE</button><button data-tide="set" data-d="10">+10°</button>
       <button data-tide="rate" data-d="-0.1">−0.1kn</button><button id="tideMode">MANUAL</button><button data-tide="rate" data-d="0.1">+0.1kn</button>
     </div>
+    <button id="tdMapBtn" class="wide-btn" style="margin-top:6px" hidden>TIDE MAP · NEXT 24 HOURS ▸</button>
     <p class="hint help">Direction is where the tide flows <b>to</b> (°True). Adjust as you go: changes apply straight away to shift tracking, laylines and the start-line drift. TABLE uses the tidal diamond you entered in SETTINGS. AUTO (Pro) uses the model stream for your venue at your position, timed to the tide tables; the buttons then nudge it for local effects. Times show in your phone’s clock, so BST is automatic.</p>
   </div>
 </section>
@@ -641,6 +642,16 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <p class="hint" style="margin:8px 0 0">Position from OpenStreetMap volunteers. Check it against the sailing instructions.</p>
   </div>
 </div>
+<div id="tideMap" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2>Tidal stream <span class="hint" id="tmName"></span></h2>
+    <canvas id="tmCanvas" style="width:100%;height:52vh;display:block;border-radius:12px;background:var(--bg)"></canvas>
+    <div class="mid-read" id="tmLabel" style="font-size:18px;margin:6px 0 2px"></div>
+    <input type="range" id="tmTime" min="0" max="96" value="0" aria-label="Time" style="width:100%">
+    <div class="grid2" style="margin-top:6px"><button id="tmNow">NOW</button><button id="tmClose">CLOSE</button></div>
+    <p class="hint" style="margin:8px 0 0">Model forecast, corrected to the tide tables. Drag to see the next 24 hours. Generated using E.U. Copernicus Marine Service Information.</p>
+  </div>
+</div>
 <div id="streamPro" class="overlay" hidden>
   <div class="sheet-in">
     <h2>Tide AUTO <span class="hint">SailHack Pro</span></h2>
@@ -757,7 +768,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.14.0';
+const VERSION = '1.15.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1000,6 +1011,19 @@ function autoTide(){
   const now = Date.now(), v = streamAt(d, p.lat, p.lon, now); if (!v) return null;
   const hw = stHw(d, now);
   return {set:brgOf(v.x, v.y), rate:Math.hypot(v.x, v.y)*1.943844, hrs:hw ? hw.hrs : null, hwT:hw ? hw.t : null};
+}
+/* Ashore or away from the venue: the stream at the middle of the venue, for display only (not applied). */
+function stCentre(d){
+  const e = venueIdx && venueIdx.venues.find(v => v.id === d.id);
+  const c = e ? {lat:(e.bbox[1] + e.bbox[3])/2, lon:(e.bbox[0] + e.bbox[2])/2} : {lat:d.pts.reduce((a, p) => a + p[0], 0)/d.pts.length, lon:d.pts.reduce((a, p) => a + p[1], 0)/d.pts.length};
+  const n = stNearest(stPrep(d), c.lat, c.lon, 1)[0];
+  return {lat:d.pts[n.i][0], lon:d.pts[n.i][1]};
+}
+function autoPreview(){
+  const d = streamDoc(); if (!d) return null;
+  const c = stCentre(d), now = Date.now(), v = streamAt(d, c.lat, c.lon, now); if (!v) return null;
+  const hw = stHw(d, now), e = venueIdx && venueIdx.venues.find(x => x.id === d.id);
+  return {set:brgOf(v.x, v.y), rate:Math.hypot(v.x, v.y)*1.943844, hwT:hw ? hw.t : null, where:(e ? e.name : 'the venue') + ' centre'};
 }
 /* Tide for laylines: in AUTO, the stream averaged along the leg from the boat to the mark, with your nudges. */
 function tideVecLeg(a, b){
@@ -2214,18 +2238,20 @@ function pingMarkHere(){
   return true;
 }
 function tideUI(){
-  const t = tideNow(), b = tideBase();
+  const t0 = tideNow(), b = tideBase(), pv = TD.on && TD.mode === 'auto' && b.fallback ? autoPreview() : null;
+  const t = pv || t0;
+  $('tdMapBtn').hidden = !(TD.mode === 'auto' && streamDoc());
   $('tideArrow').style.transform = 'rotate(' + (t ? t.set : 0) + 'deg)';
   $('tideArrow').style.visibility = t && t.rate ? 'visible' : 'hidden';
   setText($('tideRead'), !TD.on ? 'OFF' : !t ? '--' : deg(t.set) + ' ' + t.rate.toFixed(1) + 'kn');
   setText($('tideMode'), TD.mode === 'table' ? 'TABLE' : TD.mode === 'auto' ? 'AUTO' : 'MANUAL');
   let sub = '';
-  if (TD.mode === 'auto') sub = autoSub(b);
+  if (TD.mode === 'auto') sub = pv ? 'PREVIEW at ' + pv.where + (pv.hwT ? ' · HW ' + streamDoc().ref + ' ' + hhmmLocal(pv.hwT) : '') + ' · used once you are there' : autoSub(b);
   else if (TD.mode === 'table') {
     if (!b) sub = 'table needs HW time and rows';
     else sub = 'HW' + (b.hrs >= 0 ? '+' : '−') + Math.abs(b.hrs).toFixed(1) + 'h · table ' + deg(b.set) + ' ' + b.rate.toFixed(1) + 'kn' +
       (TD.adjSet || TD.adjRate ? ' · adjusted ' + signed(TD.adjSet, '°') + ' ' + (TD.adjRate >= 0 ? '+' : '−') + Math.abs(TD.adjRate).toFixed(1) + 'kn' : '');
-  } else sub = TD.on ? 'manual' : 'not applied';
+  } else sub = (TD.on ? 'manual' : 'not applied') + ' · tap MANUAL for TABLE or AUTO';
   setText($('tideSub'), sub);
 }
 function buildTideTable(){
@@ -3345,6 +3371,58 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
   ctx.fillText('Stream: E.U. Copernicus Marine Service', w - 8, h - 26);
   ctx.restore();
 }
+
+/* Tide map: the venue's stream over the next 24 hours, north up, for planning ashore or before the start. */
+let tmStart = 0;
+function openTideMap(){
+  const d = streamDoc(); if (!d) return;
+  tmStart = Math.floor(Date.now()/900000)*900000;
+  const e = venueIdx && venueIdx.venues.find(v => v.id === d.id);
+  setText($('tmName'), e ? e.name : '');
+  $('tmTime').value = 0; $('tideMap').hidden = false; drawTideMap();
+}
+function drawTideMap(){
+  const d = streamDoc(), cv = $('tmCanvas'); if (!d || $('tideMap').hidden) return;
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  const t = tmStart + (+$('tmTime').value)*900000, P = stPrep(d);
+  let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
+  for (const [la, lo] of d.pts) { la0 = Math.min(la0, la); la1 = Math.max(la1, la); lo0 = Math.min(lo0, lo); lo1 = Math.max(lo1, lo); }
+  const cl = P.cl, sx = (lo1 - lo0)*cl, sy = la1 - la0, k = Math.min((w - 30)/sx, (h - 30)/sy);
+  const X = lon => w/2 + (lon - (lo0 + lo1)/2)*cl*k, Y = lat => h/2 - (lat - (la0 + la1)/2)*k;
+  const hc = !!S.contrast;
+  if (venue && venue.id === d.id && venue.land) {
+    ctx.fillStyle = hc ? 'rgba(60,90,60,.25)' : 'rgba(95,138,108,.3)'; ctx.beginPath();
+    for (const poly of venue.land) for (const ring of poly) { ring.forEach(([lon, lat], i) => i ? ctx.lineTo(X(lon), Y(lat)) : ctx.moveTo(X(lon), Y(lat))); ctx.closePath(); }
+    ctx.fill('evenodd');
+  }
+  const f = (stModelT(P, t) - P.t0)/P.step;
+  if (f >= 0 && f <= P.hours - 1) {
+    const h0 = Math.floor(f), h1 = Math.min(P.hours - 1, h0 + 1), fr = f - h0, big = d.pts.length <= 60;
+    ctx.lineWidth = 2; ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    d.pts.forEach(([lat, lon], i) => {
+      const a = h0*P.n + i, b = h1*P.n + i, u = (d.u[a] + (d.u[b] - d.u[a])*fr)/100, v = (d.v[a] + (d.v[b] - d.v[a])*fr)/100;
+      const kn = Math.hypot(u, v)*1.943844, x = X(lon), y = Y(lat); if (kn < 0.05) return;
+      const ex = u/Math.hypot(u, v), ey = -v/Math.hypot(u, v), len = Math.min(30, 6 + kn*12);
+      ctx.globalAlpha = d.q && d.q[i] === 0 ? 0.35 : 0.9; ctx.strokeStyle = ctx.fillStyle = '#b48cff';
+      ctx.beginPath(); ctx.moveTo(x - ex*len/2, y - ey*len/2); ctx.lineTo(x + ex*(len/2 - 4), y + ey*(len/2 - 4)); ctx.stroke();
+      arrowHead(ctx, x + ex*len/2, y + ey*len/2, ex, ey, 6);
+      if (big) ctx.fillText(kn.toFixed(1), x, y + 7);
+    });
+    ctx.globalAlpha = 1;
+  }
+  if (fix) { const x = X(fix.lon), y = Y(fix.lat); if (x > 0 && x < w && y > 0 && y < h) { ctx.fillStyle = '#2ee86a'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 2*Math.PI); ctx.fill(); } }
+  ctx.fillStyle = '#8aa0b8'; ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('N ↑', 8, 8);
+  const hw = stHw(d, t), day = new Date(t).toLocaleDateString([], {weekday:'short'});
+  setText($('tmLabel'), f < 0 || f > P.hours - 1 ? day + ' ' + hhmmLocal(t) + ' · beyond the forecast' :
+    day + ' ' + hhmmLocal(t) + (hw ? ' · HW ' + d.ref + (hw.hrs >= 0 ? ' +' : ' −') + Math.abs(hw.hrs).toFixed(1) + 'h' : ''));
+}
+$('tdMapBtn').onclick = openTideMap;
+$('tmTime').addEventListener('input', drawTideMap);
+$('tmNow').onclick = () => { tmStart = Math.floor(Date.now()/900000)*900000; $('tmTime').value = 0; drawTideMap(); };
+$('tmClose').onclick = () => { $('tideMap').hidden = true; };
+$('tideMap').addEventListener('click', e => { if (e.target.id === 'tideMap') $('tideMap').hidden = true; });
 
 /* ---------------- boot ---------------- */
 applyTheme();
