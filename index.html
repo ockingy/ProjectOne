@@ -414,6 +414,15 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <p class="hint help">Saves the shoreline and buoys for your sailing area on this phone, so the race map shows them with no signal. Tap a buoy on the race map to use it as Mark 1 or save it as a club mark. Buoy positions come from OpenStreetMap volunteers (OpenSeaMap): check them against your sailing instructions. SAVE MAP FOR HERE works anywhere on the UK and Ireland coast: it saves about 30 km around you, and with signal the map follows you as you sail. Turn the layers off in SETTINGS → Map layers. Map data © OpenStreetMap contributors.</p>
   </div>
 
+  <div class="card" id="ctCard">
+    <h2>Tide on the course<button class="q" aria-label="Help">?</button></h2>
+    <canvas id="ctCanvas" style="width:100%;height:230px;display:block;border-radius:12px;background:var(--bg)"></canvas>
+    <div class="mid-read" id="ctNow" style="font-size:18px;margin:6px 0 2px"></div>
+    <div class="hint" id="ctLeg" style="text-align:center;font-size:15px;font-weight:700"></div>
+    <button id="ctGo" class="wide-btn vn-go" style="margin-top:6px" hidden>LIVE STREAM ON YOUR COURSE · TIDE AUTO (PRO)</button>
+    <p class="hint help">The stream around your start line (white), Mark 1 (yellow) and you (green), north up. The big amber arrow is the average stream along the leg to Mark 1, and the line under it says whether it lifts or heads you on each tack, which is how the laylines move. Purple arrows are the model stream (faded: one sample hour, not now). Tide AUTO (Pro) shows it live, following the clock.</p>
+  </div>
+
   <div class="card" id="lineBox">
     <h2>Start line<button class="q" aria-label="Help">?</button></h2>
     <div class="ends">
@@ -821,7 +830,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.18.2';
+const VERSION = '1.19.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -845,6 +854,7 @@ const roleOffset = () => +S[ROLE_KEY[S.role] || 'offHelm'] || 0;
 const TD = load('sl.tide', {on:false, mode:'manual', set:0, rate:0, hw:'', range:'spring', rows:[], adjSet:0, adjRate:0});
 while (TD.rows.length < 13) TD.rows.push({dir:'', sp:'', np:''});
 const saveTD = () => save('sl.tide', TD);
+let ctLast = 0;   // COURSE tide card last drawn
 const DM = load('sl.diamonds', {v:{}, c:{}});   // v: venue id -> [{n, lat, lon, o, r:[[dir, sp, np] x13], g?, rad?}]; c: venue id -> {channel name: {line, sp, np, o}}
 const saveDM = () => save('sl.diamonds', DM);
 /* Starting channels, drawn from the OpenStreetMap shoreline. Rates are estimates until the club sets them; the phone's
@@ -1551,6 +1561,7 @@ function signed(v, unit){ const r = Math.round(v); return (r > 0 ? '+' : r < 0 ?
 /* ---------------- main loop ---------------- */
 function tick(){
   raceUpdate();
+  drawCourseTide();
   const c = compute();
   let rem = remMs();
   if (T.running && rem <= 0 && !gunDone) {
@@ -2288,6 +2299,7 @@ function setTab(t){
   if (t === 'setup') { fillSetup(); drawShare(); setTimeout(fillCE, 0); }
   closeSheet(); $('tools').hidden = true;
   window.scrollTo(0, 0); sizeRace(); renderNow();
+  if (t === 'wind') setTimeout(() => drawCourseTide(true), 0);
 }
 function setWind(d, src){
   W.dir = Math.round(norm360(d)) % 360; W.windSrc = src || 'manual'; $('windSlider').value = W.dir; saveW(); markUse();
@@ -2387,6 +2399,7 @@ function pingMarkHere(){
   return true;
 }
 function tideUI(){
+  ctLast = 0;
   const t0 = tideNow(), b = tideBase(), pv = TD.on && TD.mode === 'auto' && b.fallback ? autoPreview() : null;
   const t = pv || t0;
   $('tdMapBtn').hidden = !(TD.mode === 'auto' && streamDoc());
@@ -3651,6 +3664,11 @@ function stHoles(d, polys, key){
   }
   d._holes = {key, list}; return list;
 }
+/* is this point on the land of a venue file? (polygon bounding boxes cached on the file) */
+function landAt(d, lon, lat){
+  const bb = d._bb || (d._bb = d.land.map(poly => { let a = 180, b = 90, c = -180, e = -90; for (const [x, y] of poly[0] || []) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); e = Math.max(e, y); } return [a, b, c, e]; }));
+  return d.land.some((poly, i) => { const q = bb[i]; return lon >= q[0] && lon <= q[2] && lat >= q[1] && lat <= q[3] && inRing(lon, lat, poly[0]) && !poly.slice(1).some(r => inRing(lon, lat, r)); });
+}
 /* destructive buttons need a second tap within 3 s */
 function confirmTap(b){
   if (b.dataset.sure && Date.now() - +b.dataset.sure < 3000) { delete b.dataset.sure; return true; }
@@ -3746,6 +3764,132 @@ function diaUnpack(o){
     .filter(x => Math.abs(x.lat) <= 90 && Math.abs(x.lon) <= 180 && isFinite(x.lat) && isFinite(x.lon));
   return d.length || Object.keys(c).length ? {v:o.v, d, c} : null;
 }
+
+/* ---------------- COURSE: tide on the course ----------------
+   A small north-up chart of the line, Mark 1 and the stream around them, the stream along the leg and what it does
+   to each tack. Free users see the public sample hour (or their MANUAL/TABLE tide) and an invitation to tide AUTO. */
+let ctPrev = null, ctPrevBusy = false;   // the public sample hour for the COURSE card when there's no Pro forecast
+async function ctLoadPreview(id){
+  if (ctPrevBusy || (ctPrev && ctPrev.id === id && Date.now() - ctPrev.at < 6*3600000) || !navigator.onLine) return;
+  ctPrevBusy = true;
+  try { const r = await fetch(SAPI + id + '/preview.json', {cache:'no-store'}); if (r.ok) { ctPrev = {id, at:Date.now(), doc:await r.json()}; ctLast = 0; drawCourseTide(true); } } catch (e) {}
+  ctPrevBusy = false;
+}
+function ctSampler(){
+  let d = streamDoc();
+  if (d && d.hours && TD.on && TD.mode === 'auto') { const X = stX(), now = Date.now(); return {live:true, f:(lat, lon) => stAdjust(streamAt(d, lat, lon, now), lat, lon, now, X)}; }
+  const id = streamVenueId();
+  if (!(d && !d.hours && d.u) && id) { if (ctPrev && ctPrev.id === id) d = ctPrev.doc; else { ctLoadPreview(id); d = null; } }
+  const t = TD.on ? tideNow() : null;
+  if (t && t.rate && TD.mode !== 'auto') { const v = tideVec(); return {uniform:true, f:() => v}; }
+  if (d && !d.hours && d.u) return {sample:true, t:d.t, f:(lat, lon) => {
+    let ws = 0, u = 0, v = 0;
+    d.pts.forEach(([la, lo], i) => { const dd = stDist(lat, lon, la, lo); if (dd < 2500) { const wt = 1/Math.max(dd, 50)**2; ws += wt; u += wt*d.u[i]; v += wt*d.v[i]; } });
+    return ws ? {x:u/ws/100, y:v/ws/100} : null;
+  }};
+  return null;
+}
+function drawCourseTide(force){
+  if (activeTab !== 'wind' || (!force && Date.now() - ctLast < 5000)) return;
+  ctLast = Date.now();
+  const cv = $('ctCanvas'), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  // what to show: the line, Mark 1 and you; else the venue's sample course
+  const ve = venueIdx && venueIdx.venues.find(v => v.id === streamVenueId());
+  const pts = [L.pin, L.boat, W.mark, fixFresh() ? fix : null].filter(Boolean);
+  if (!pts.length && venue && venue.demo) pts.push({lat:venue.demo.lat, lon:venue.demo.lon});
+  if (!pts.length && ve) pts.push({lat:(ve.bbox[1] + ve.bbox[3])/2, lon:(ve.bbox[0] + ve.bbox[2])/2});
+  const smp = ctSampler();
+  if (!pts.length) { setText($('ctNow'), 'Pick a venue or ping the line to see the tide here'); setText($('ctLeg'), ''); $('ctGo').hidden = true; return; }
+  let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
+  for (const p of pts) { la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lon); lo1 = Math.max(lo1, p.lon); }
+  const lc = (la0 + la1)/2, oc = (lo0 + lo1)/2, cl = Math.cos(lc*D2R);
+  const half = Math.max(700, stDist(la0, lo0, la1, lo1)*0.65);           // metres from the middle to the nearest edge
+  const k = Math.min(w, h)/2/(half/111195);
+  const X = lon => w/2 + (lon - oc)*cl*k, Y = lat => h/2 - (lat - lc)*k, inv = (x, y) => ({lat:lc - (y - h/2)/k, lon:oc + (x - w/2)/(cl*k)});
+  const hc = !!S.contrast, srcs = landSources();
+  ctx.fillStyle = hc ? 'rgba(60,90,60,.35)' : 'rgba(95,138,108,.35)'; ctx.beginPath();
+  for (const {land} of srcs) for (const poly of land) poly.forEach((ring0, ri) => {
+    const ring = (ri === 0) === (ringArea(ring0) > 0) ? ring0 : ring0.slice().reverse();
+    ring.forEach(([lon, lat], i) => i ? ctx.lineTo(X(lon), Y(lat)) : ctx.moveTo(X(lon), Y(lat))); ctx.closePath();
+  });
+  ctx.fill('nonzero');
+  // stream on an even grid
+  if (smp && !smp.uniform) {
+    const G = 44; ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle = '#b48cff'; ctx.globalAlpha = smp.live ? 0.8 : 0.45;
+    for (let y = G*0.6; y < h - 10; y += G) for (let x = G*0.6; x < w - 6; x += G) {
+      const p = inv(x, y); if (srcs.some(s => landAt(s, p.lon, p.lat))) continue;
+      const m = smp.f(p.lat, p.lon); if (!m) continue;
+      const kn = Math.hypot(m.x, m.y)*1.943844; if (kn < 0.05) continue;
+      const ex = m.x/Math.hypot(m.x, m.y), ey = -m.y/Math.hypot(m.x, m.y), len = Math.min(26, 8 + kn*10);
+      ctx.beginPath(); ctx.moveTo(x - ex*len/2, y - ey*len/2); ctx.lineTo(x + ex*(len/2 - 4), y + ey*(len/2 - 4)); ctx.stroke();
+      arrowHead(ctx, x + ex*len/2, y + ey*len/2, ex, ey, 5);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // line, Mark 1, you
+  if (L.pin && L.boat) {
+    ctx.strokeStyle = hc ? '#000' : '#fff'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(X(L.pin.lon), Y(L.pin.lat)); ctx.lineTo(X(L.boat.lon), Y(L.boat.lat)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#ff8a00'; ctx.beginPath(); ctx.arc(X(L.pin.lon), Y(L.pin.lat), 5, 0, 2*Math.PI); ctx.fill();
+    ctx.fillStyle = hc ? '#000' : '#fff'; ctx.fillRect(X(L.boat.lon) - 5, Y(L.boat.lat) - 5, 10, 10);
+  }
+  const from = fixFresh() ? fix : L.pin && L.boat ? {lat:(L.pin.lat + L.boat.lat)/2, lon:(L.pin.lon + L.boat.lon)/2} : null;
+  if (W.mark) { ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(W.mark.lon), Y(W.mark.lat), 7, 0, 2*Math.PI); ctx.fill(); ctx.stroke(); }
+  if (fixFresh()) { ctx.fillStyle = '#2ee86a'; ctx.beginPath(); ctx.arc(X(fix.lon), Y(fix.lat), 5, 0, 2*Math.PI); ctx.fill(); }
+  // the stream along the leg to Mark 1: one big arrow at its middle
+  let leg = null;
+  if (smp && from && W.mark) {
+    let x = 0, y = 0, c = 0;
+    for (let i = 0; i < 7; i++) { const f = i/6, m = smp.f(from.lat + (W.mark.lat - from.lat)*f, from.lon + (W.mark.lon - from.lon)*f); if (m) { x += m.x; y += m.y; c++; } }
+    if (c) leg = {x:x/c, y:y/c};
+    ctx.strokeStyle = '#ffd400'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(X(from.lon), Y(from.lat)); ctx.lineTo(X(W.mark.lon), Y(W.mark.lat)); ctx.stroke(); ctx.setLineDash([]);
+  } else if (smp && smp.uniform) leg = smp.f();
+  if (leg && Math.hypot(leg.x, leg.y) > 0.02) {
+    const mx = from && W.mark ? (X(from.lon) + X(W.mark.lon))/2 : w - 40, my = from && W.mark ? (Y(from.lat) + Y(W.mark.lat))/2 : 40;
+    const l = Math.hypot(leg.x, leg.y), ex = leg.x/l, ey = -leg.y/l, len = 22 + l*1.943844*14;
+    ctx.strokeStyle = ctx.fillStyle = '#ffb547'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(mx - ex*len/2, my - ey*len/2); ctx.lineTo(mx + ex*(len/2 - 8), my + ey*(len/2 - 8)); ctx.stroke();
+    arrowHead(ctx, mx + ex*len/2, my + ey*len/2, ex, ey, 11);
+  }
+  ctx.fillStyle = '#8aa0b8'; ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('N ↑', 8, 8);
+  ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(Math.round(half*2/100)/10 + ' km across', w - 8, h - 6);
+  // words
+  const kn = v => Math.hypot(v.x, v.y)*1.943844, fmt = v => deg(brgOf(v.x, v.y)) + ' ' + kn(v).toFixed(1) + 'kn';
+  const tn = TD.on ? tideNow() : null, at = smp && smp.live ? autoTide() : null;
+  let now = '';
+  if (smp && smp.live && at) now = 'Stream ' + deg(at.set) + ' ' + at.rate.toFixed(1) + 'kn' + (at.hrs != null ? ' · HW' + (at.hrs >= 0 ? '+' : '−') + Math.abs(at.hrs).toFixed(1) + 'h' : '');
+  else if (smp && smp.sample) now = 'Sample hour: ' + (smp.t ? new Date(Date.parse(smp.t)).toLocaleDateString([], {weekday:'short'}) + ' ' + hhmmLocal(Date.parse(smp.t)) : '') + ' (not now)';
+  else if (tn && tn.rate) now = (TD.mode === 'table' ? 'Table' : 'Manual') + ' tide ' + deg(tn.set) + ' ' + tn.rate.toFixed(1) + 'kn, the same everywhere';
+  else now = 'No tide applied';
+  setText($('ctNow'), now);
+  let legTxt = '';
+  if (leg && kn(leg) >= 0.05) {
+    legTxt = (W.mark && from ? 'Leg to Mark 1: ' : 'Tide: ') + fmt(leg);
+    const wd = windRef();
+    if (wd != null && !smp.sample) {
+      const A = tackAng(), vb = RC.vb || 2.5, eff = hd => { const g = {x:vb*Math.sin(hd*D2R) + leg.x, y:vb*Math.cos(hd*D2R) + leg.y}; return Math.abs(norm180(hd - wd)) - Math.abs(norm180(brgOf(g.x, g.y) - wd)); };
+      const es = eff(wd - A/2), ep = eff(wd + A/2), one = (n, e) => n + (Math.abs(e) < 1 ? ' about the same' : e > 0 ? ' lifted ' + Math.round(e) + '°' : ' headed ' + Math.round(-e) + '°');
+      legTxt += ' · ' + one('Stbd', es) + ', ' + one('port', ep) + (Math.abs(es - ep) >= 2 ? ' · tide favours ' + (es > ep ? 'starboard' : 'port') : '');
+    } else if (wd == null) legTxt += ' · set the wind to see what it does to each tack';
+    if (smp.live && from && W.mark) {   // when it turns, at the middle of the leg
+      const d = streamDoc(), mid = {lat:(from.lat + W.mark.lat)/2, lon:(from.lon + W.mark.lon)/2}, X0 = stX(), v0 = leg, t0 = Date.now();
+      for (let t = t0 + 900000; t < t0 + 8*3600000; t += 900000) {
+        const v = stAdjust(streamAt(d, mid.lat, mid.lon, t), mid.lat, mid.lon, t, X0); if (!v) break;
+        if (v.x*v0.x + v.y*v0.y < 0) { legTxt += ' · turns about ' + hhmmLocal(t); break; }
+      }
+    }
+  } else if (smp && !smp.uniform && W.mark && from) legTxt = 'Leg to Mark 1: slack';
+  else if (!W.mark) legTxt = 'Set Mark 1 to see the stream along the leg';
+  setText($('ctLeg'), legTxt);
+  const pro = smp && smp.live;
+  $('ctGo').hidden = pro;
+  setText($('ctGo'), !proTok() ? 'LIVE STREAM ON YOUR COURSE · TIDE AUTO (PRO)' : 'SWITCH TO TIDE AUTO');
+}
+$('ctGo').onclick = () => {
+  if (!streamVenueId()) return toast('Tide AUTO needs a venue map: pick one above', 3500);
+  if (!proTok()) return openStreamPro();
+  TD.mode = 'auto'; TD.on = true; TD.adjSet = 0; TD.adjRate = 0; saveTD(); streamLoad(true); tideUI(); renderNow(); drawCourseTide(true);
+};
 
 /* ---------------- coast maps anywhere (free): UK and Ireland coast in ~10 km squares ----------------
    Built weekly by .github/workflows/coast.yml into R2, served by api.sailhack.com/data/coast/. SAVE MAP FOR HERE
@@ -3893,7 +4037,7 @@ function drawVenuePreview(){
   let [lo0, la0, lo1, la1] = d.bbox;
   const hc = !!S.contrast, cl = Math.cos((la0 + la1)/2*D2R);
   if (pv.area && d.demo) {    // race area: about 3 km around the sample course
-    const R = Math.max(1500, Math.min(1852, d.demo.r*0.85)*1.4)/111195;
+    const R = Math.max(1000, Math.min(1852, d.demo.r*0.85)*1.2)/111195;
     la0 = d.demo.lat - R; la1 = d.demo.lat + R; lo0 = d.demo.lon - R/cl; lo1 = d.demo.lon + R/cl;
   }
   const k = Math.min((w - 16)/((lo1 - lo0)*cl), (h - 16)/(la1 - la0));
@@ -3917,22 +4061,18 @@ function drawVenuePreview(){
       else U = null;
     }
     const PX = pv.live && st.hours ? {doc:st, dia:DM.v[st.id] || [], learn:LR.v[st.id] || null} : null;
-    if (U) {
-      ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle = '#b48cff';
-      st.pts.forEach(([lat, lon], i) => {
-        const m = stAdjust({x:U[i]/100, y:V[i]/100}, lat, lon, Date.now(), PX), u = m.x, v = m.y, kn = Math.hypot(u, v)*1.943844; if (kn < 0.05) return;
-        const x = X(lon), y = Y(lat), ex = u/Math.hypot(u, v), ey = -v/Math.hypot(u, v), len = Math.min(26, 6 + kn*11);
-        ctx.globalAlpha = st.q && st.q[i] === 0 ? 0.35 : 0.85;
-        ctx.beginPath(); ctx.moveTo(x - ex*len/2, y - ey*len/2); ctx.lineTo(x + ex*(len/2 - 4), y + ey*(len/2 - 4)); ctx.stroke();
-        arrowHead(ctx, x + ex*len/2, y + ey*len/2, ex, ey, 5);
-      });
-      ctx.globalAlpha = 0.4;
-      for (const [lat, lon] of stHoles(st, d.land, 'pv' + pv.id)) {   // gaps in the model: from the neighbours
+    if (U) {   // arrows on an even screen grid (not every model point), none on land
+      const S = 46, sample = (lat, lon) => {
         let ws = 0, u = 0, v = 0;
-        st.pts.forEach(([la, lo], i) => { const dd = stDist(lat, lon, la, lo); if (dd < 2500) { const wt = 1/Math.max(dd, 50)**2; ws += wt; u += wt*U[i]; v += wt*V[i]; } });
-        if (!ws) continue;
-        const m = stAdjust({x:u/ws/100, y:v/ws/100}, lat, lon, Date.now(), PX), kn = Math.hypot(m.x, m.y)*1.943844; if (kn < 0.05) continue;
-        const x = X(lon), y = Y(lat), ex = m.x/Math.hypot(m.x, m.y), ey = -m.y/Math.hypot(m.x, m.y), len = Math.min(26, 6 + kn*11);
+        st.pts.forEach(([la, lo], i) => { const dd = stDist(lat, lon, la, lo); if (dd < 2500) { const wt = (st.q && st.q[i] === 0 ? 0.3 : 1)/Math.max(dd, 50)**2; ws += wt; u += wt*U[i]; v += wt*V[i]; } });
+        return stAdjust(ws ? {x:u/ws/100, y:v/ws/100} : null, lat, lon, Date.now(), PX);
+      };
+      ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle = '#b48cff'; ctx.globalAlpha = 0.8;
+      for (let y = S*0.75; y < h - 18; y += S) for (let x = S*0.6; x < w - 8; x += S) {
+        const p = pvInv(x, y); if (landAt(d, p.lon, p.lat)) continue;
+        const m = sample(p.lat, p.lon); if (!m) continue;
+        const kn = Math.hypot(m.x, m.y)*1.943844; if (kn < 0.05) continue;
+        const ex = m.x/Math.hypot(m.x, m.y), ey = -m.y/Math.hypot(m.x, m.y), len = Math.min(26, 8 + kn*10);
         ctx.beginPath(); ctx.moveTo(x - ex*len/2, y - ey*len/2); ctx.lineTo(x + ex*(len/2 - 4), y + ey*(len/2 - 4)); ctx.stroke();
         arrowHead(ctx, x + ex*len/2, y + ey*len/2, ex, ey, 5);
       }
