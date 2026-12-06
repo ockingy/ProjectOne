@@ -1,0 +1,36 @@
+# Builds the free UK and Ireland coast map squares from OpenStreetMap and uploads them to the R2 bucket
+# (served free by api.sailhack.com/data/coast/...). Weekly, by hand, and when the builder changes.
+name: Build coast maps
+on:
+  schedule: [{cron: '0 4 * * 1'}]
+  workflow_dispatch:
+  push:
+    paths: ['data/build_coast.py', '.github/workflows/coast.yml']
+permissions:
+  contents: read
+concurrency:
+  group: coast-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install shapely pyogrio requests boto3
+      - name: Week number for the land-polygon cache
+        id: week
+        run: echo "w=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: land.zip
+          key: land-${{ steps.week.outputs.w }}
+      - run: test -s land.zip || curl -fL --retry 3 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
+      - name: Build and upload
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+        run: python data/build_coast.py "$PWD/land.zip"

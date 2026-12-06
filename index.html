@@ -409,7 +409,9 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <div style="text-align:center"><span class="vn-chip" id="vnChip" hidden></span></div>
     <button id="vnSave" class="wide-btn vn-go">SAVE FOR OFFLINE</button>
     <button id="vnPick" class="wide-btn">CHANGE VENUE ▾</button>
-    <p class="hint help">Saves the shoreline and buoys for your sailing area on this phone, so the race map shows them with no signal. Tap a buoy on the race map to use it as Mark 1 or save it as a club mark. Buoy positions come from OpenStreetMap volunteers (OpenSeaMap): check them against your sailing instructions. Turn the layers off in SETTINGS → Map layers. Map data © OpenStreetMap contributors.</p>
+    <button id="coastSave" class="wide-btn">SAVE MAP FOR HERE · ANY UK COAST</button>
+    <div class="hint" id="coastInfo" style="text-align:center;margin:4px 0 0"></div>
+    <p class="hint help">Saves the shoreline and buoys for your sailing area on this phone, so the race map shows them with no signal. Tap a buoy on the race map to use it as Mark 1 or save it as a club mark. Buoy positions come from OpenStreetMap volunteers (OpenSeaMap): check them against your sailing instructions. SAVE MAP FOR HERE works anywhere on the UK and Ireland coast: it saves about 30 km around you, and with signal the map follows you as you sail. Turn the layers off in SETTINGS → Map layers. Map data © OpenStreetMap contributors.</p>
   </div>
 
   <div class="card" id="lineBox">
@@ -768,7 +770,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.15.0';
+const VERSION = '1.16.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1628,7 +1630,7 @@ function renderView(c, rem, up){
   }
 
   // venue map: shoreline and buoys under everything else
-  if (venue) drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen});
+  if (venue || coastN()) drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen});
   if (TD.on && TD.mode === 'auto' && lay('stream')) drawStream({ctx, w, h, S2, ref, vec, onScreen});
 
   // wind ladder: rungs square to the wind now, every 100 m (or the grid step), upwind only
@@ -3104,7 +3106,7 @@ async function vGet(f, fresh){
 const inBox = (b, p) => p.lon >= b[0] && p.lon <= b[2] && p.lat >= b[1] && p.lat <= b[3];
 function venueAt(p){ return venueIdx && p ? venueIdx.venues.find(v => inBox(v.bbox, p)) || null : null; }
 function venueDist(v, p){ const c = {lat:(v.bbox[1] + v.bbox[3])/2, lon:(v.bbox[0] + v.bbox[2])/2}, d = toXY(c, p); return Math.hypot(d.x, d.y); }
-function setVenue(doc){ venue = doc; venue.paths = {}; renderVenueUI(); renderNow(); streamLoad(false); }
+function setVenue(doc){ venue = doc; landVer++; renderVenueUI(); renderNow(); streamLoad(false); }
 async function venueInit(){
   try { venueIdx = await vGet('index.json', false); } catch (e) {}
   if (!venueIdx) try { venueIdx = await vGet('index.json', true); } catch (e) {}
@@ -3138,8 +3140,10 @@ async function saveVenue(id){
   venueBusy = false; renderVenueUI();
 }
 function venueOnFix(){
-  if (!venueIdx || !fix || Date.now() - venueLastCheck < 10000) return;
+  if (!fix || Date.now() - venueLastCheck < 10000) return;
   venueLastCheck = Date.now();
+  coastAuto();
+  if (!venueIdx) return;
   const here = venueAt(fix);
   if ((here && here.id) !== (venueHere && venueHere.id)) { venueHere = here; renderVenueUI(); streamLoad(false); }
 }
@@ -3155,6 +3159,9 @@ function renderVenueUI(){
   const sv = $('vnSave'), want = !saved && shown;
   sv.hidden = !want; sv.disabled = venueBusy;
   if (want) setText(sv, venueBusy ? 'SAVING…' : 'SAVE FOR OFFLINE' + (shown.kb ? ' · ' + (shown.kb >= 1000 ? (shown.kb/1024).toFixed(1) + ' MB' : shown.kb + ' KB') : ''));
+  const cn = Object.keys(CS.t).length;
+  setText($('coastInfo'), coastBusy ? 'Saving the coast map…' : cn ? 'Coast map: ' + cn + ' squares saved (about ' + cn*100 + ' km²), works offline' : '');
+  $('coastSave').disabled = coastBusy;
   // race-map banner: a mapped venue you're in but haven't saved, before the start only
   const b = venueHere, show = !!b && (!venue || venue.id !== b.id) && !(VN.dismissed || []).includes(b.id) && RC.leg === 'PRE' && !T.running;
   $('venueBanner').hidden = !show;
@@ -3180,10 +3187,16 @@ async function openVenueSheet(){
     u.onclick = () => { closeVenueSheet(); saveVenue(v.id); };
     li.append(s, u); ul.append(li);
   });
+  if (Object.keys(CS.t).length) {
+    const li = document.createElement('li'), s = document.createElement('span'), u = document.createElement('button');
+    s.innerHTML = '<span class="hint">Remove the saved coast map squares</span>'; u.textContent = 'REMOVE';
+    u.onclick = () => { coastClear(); closeVenueSheet(); toast('Coast map removed'); };
+    li.append(s, u); ul.append(li);
+  }
   if (venue) {
     const li = document.createElement('li'), s = document.createElement('span'), u = document.createElement('button');
     s.innerHTML = '<span class="hint">Remove the saved map from this phone</span>'; u.textContent = 'REMOVE';
-    u.onclick = async () => { try { (await caches.open(VDATA)).delete(vUrl(venue.id + '.json')); } catch (e) {} VN.id = null; VN.v = null; saveVN(); venue = null; closeVenueSheet(); renderVenueUI(); renderNow(); };
+    u.onclick = async () => { try { (await caches.open(VDATA)).delete(vUrl(venue.id + '.json')); } catch (e) {} VN.id = null; VN.v = null; saveVN(); venue = null; landVer++; closeVenueSheet(); renderVenueUI(); renderNow(); };
     li.append(s, u); ul.append(li);
   }
 }
@@ -3191,18 +3204,6 @@ function closeVenueSheet(){ $('venueSheet').hidden = true; }
 $('vnClose').onclick = closeVenueSheet;
 $('venueSheet').addEventListener('click', e => { if (e.target.id === 'venueSheet') closeVenueSheet(); });
 
-// land as one Path2D in metres around the current world reference, built once per reference
-function venuePath(ref){
-  const key = ref.lat.toFixed(6) + ',' + ref.lon.toFixed(6);
-  if (venue.paths[key]) return venue.paths[key];
-  const p = new Path2D();
-  for (const poly of venue.land) for (const ring of poly) {
-    ring.forEach(([lon, lat], i) => { const q = toXY({lat, lon}, ref); i ? p.lineTo(q.x, q.y) : p.moveTo(q.x, q.y); });
-    p.closePath();
-  }
-  venue.paths = {[key]:p};
-  return p;
-}
 const BUOY_KIND = {lat:'Lateral', card:'Cardinal', spec:'Special mark', isol:'Isolated danger', safe:'Safe water'};
 function buoyDesc(b){
   if (b.k === 'lat') return /starboard/.test(b.c || '') ? 'Starboard lateral' : /port/.test(b.c || '') ? 'Port lateral' : 'Lateral';
@@ -3233,7 +3234,7 @@ function drawBuoy(ctx, b, X, Y, hc, small){
   }
 }
 function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen}){
-  if (lay('land') && venue.land && venue.land.length) {
+  if (lay('land')) {
     // world metres -> screen, the same mapping as S2(), so the shore rotates and zooms with the race map
     const a = k*ux.x, c = k*ux.y, e = w/2 - k*(ux.x*O.x + ux.y*O.y + cx);
     const b = -k*uy.x, d = -k*uy.y, f = h/2 + k*(uy.x*O.x + uy.y*O.y + cy);
@@ -3241,12 +3242,12 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
     ctx.setTransform(dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f);
     ctx.fillStyle = hc ? 'rgba(60,90,60,.16)' : 'rgba(95,138,108,.24)';
     ctx.strokeStyle = hc ? 'rgba(30,60,30,.7)' : 'rgba(140,180,150,.55)'; ctx.lineWidth = 1.2/k;
-    const p = venuePath(ref); ctx.fill(p, 'evenodd'); ctx.stroke(p);
+    const lp = landPaths(ref); ctx.fill(lp.fill, 'nonzero'); ctx.stroke(lp.edge);
     ctx.restore();
   }
-  if (lay('buoys') && venue.buoys) {
+  if (lay('buoys')) {
     const vis = [];
-    for (const bu of venue.buoys) { const P = S2(toXY(bu, ref)); if (onScreen(P, -10)) vis.push([bu, P]); }
+    for (const bu of allBuoys()) { const P = S2(toXY(bu, ref)); if (onScreen(P, -10)) vis.push([bu, P]); }
     const names = vis.length <= 14;
     for (const [bu, P] of vis) {
       drawBuoy(ctx, bu, P.x, P.y, hc, vis.length > 20);
@@ -3372,6 +3373,122 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
   ctx.restore();
 }
 
+/* ---------------- coast maps anywhere (free): UK and Ireland coast in ~10 km squares ----------------
+   Built weekly by .github/workflows/coast.yml into R2, served by api.sailhack.com/data/coast/. SAVE MAP FOR HERE
+   keeps the squares around you in the 'sailhack-data' cache; with signal, the squares you sail into are saved too. */
+const CAPI = 'https://api.sailhack.com/data/coast/';
+const CS = load('sl.coast', {t:{}});            // saved square id -> time saved
+const saveCS = () => save('sl.coast', CS);
+const COAST_MAX = 400;                          // about 10-20 MB at most; the oldest squares go first
+let coastIdx = null, coastBusy = false, landVer = 0;
+const coastCells = {};
+async function cGet(f, fresh){
+  const url = CAPI + f, c = 'caches' in window ? await caches.open(VDATA) : null;
+  if (!fresh && c) { const r = await c.match(url); if (r) return r.json(); }
+  const r = await fetch(url, {cache:'no-store'}); if (!r.ok) throw new Error('HTTP ' + r.status);
+  if (c) await c.put(url, r.clone());
+  return r.json();
+}
+const coastN = () => Object.keys(coastCells).length;
+function coastIdAt(p){
+  if (!coastIdx || !p) return null;
+  const [s, w, dla, dlo] = coastIdx.g;
+  return Math.floor((p.lat - s)/dla) + '_' + Math.floor((p.lon - w)/dlo);
+}
+function coastIdsAround(p, r){
+  const id = coastIdAt(p); if (!id) return [];
+  const [i, j] = id.split('_').map(Number), out = [];
+  for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const k = (i + a) + '_' + (j + b); if (coastIdx.c[k]) out.push(k); }
+  return out;
+}
+function coastAdd(doc){ coastCells[doc.id] = doc; landVer++; }
+async function coastInit(){
+  try { coastIdx = await cGet('index.json', false); } catch (e) {}
+  for (const id of Object.keys(CS.t)) { try { coastAdd(await cGet(id + '.json', false)); } catch (e) {} }
+  if (navigator.onLine) try { coastIdx = await cGet('index.json', true); } catch (e) {}
+  renderVenueUI(); renderNow();
+}
+async function coastSave(p, r, quiet){
+  if (coastBusy) return;
+  if (!coastIdx) { try { coastIdx = await cGet('index.json', true); } catch (e) { if (!quiet) toast(navigator.onLine ? 'Could not reach the coast maps' : 'No signal: save the map on shore'); return; } }
+  const ids = coastIdsAround(p, r);
+  if (!ids.length) { if (!quiet) toast('No coastline or buoys near here'); return; }
+  coastBusy = true; renderVenueUI();
+  let got = 0;
+  try {
+    for (const id of ids) {
+      const fresh = !coastCells[id] || coastCells[id]._v !== coastIdx.c[id][1];
+      const d = await cGet(id + '.json', fresh); d._v = coastIdx.c[id][1]; coastAdd(d);
+      CS.t[id] = Date.now(); got++;
+    }
+  } catch (e) { if (!quiet) toast(navigator.onLine ? 'Could not download all of the map' : 'No signal: save the map on shore'); }
+  // keep the newest COAST_MAX squares
+  const ids2 = Object.keys(CS.t).sort((a, b) => CS.t[b] - CS.t[a]);
+  if (ids2.length > COAST_MAX) {
+    const c = 'caches' in window ? await caches.open(VDATA).catch(() => null) : null;
+    for (const id of ids2.slice(COAST_MAX)) { delete CS.t[id]; delete coastCells[id]; landVer++; if (c) c.delete(CAPI + id + '.json'); }
+  }
+  saveCS(); coastBusy = false;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if (!quiet && got) { buzz(60); toast('Coast map saved for offline (' + got + ' squares, about ' + (ids.length*10) + ' km around)'); }
+  renderVenueUI(); renderNow();
+}
+// with signal, quietly save the square you're in and its neighbours
+function coastAuto(){
+  if (!navigator.onLine || !coastIdx || !fix || coastBusy) return;
+  const id = coastIdAt(fix);
+  if (id && coastIdx.c[id] && !CS.t[id]) coastSave(fix, 1, true);
+}
+async function coastClear(){
+  const c = 'caches' in window ? await caches.open(VDATA).catch(() => null) : null;
+  for (const id of Object.keys(CS.t)) { if (c) c.delete(CAPI + id + '.json'); delete coastCells[id]; }
+  CS.t = {}; saveCS(); landVer++; renderVenueUI(); renderNow();
+}
+$('coastSave').onclick = () => {
+  const p = fixFresh() ? fix : fix || L.boat || W.mark;
+  if (!p) { toast('Needs a GPS fix first'); return; }
+  coastSave(p, 1, false);
+};
+
+/* Land from the saved venue and coast squares as one fill path (rings oriented so overlaps fill once) and one
+   shoreline path (skipping the square edges, so no grid lines through the land), in metres around ref. */
+const ringArea = r => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] - r[i][0])*(r[j][1] + r[i][1]); return a; };
+let landCache = null;
+function landSources(){
+  const out = [];
+  if (venue && venue.land) out.push({land:venue.land, bbox:venue.bbox});
+  for (const d of Object.values(coastCells)) out.push({land:d.land, bbox:d.bbox});
+  return out;
+}
+function landPaths(ref){
+  const key = ref.lat.toFixed(6) + ',' + ref.lon.toFixed(6) + '|' + landVer + '|' + (venue ? venue.id : '');
+  if (landCache && landCache.key === key) return landCache;
+  const fill = new Path2D(), edge = new Path2D(), E = 2e-5;
+  const onEdge = (p, b) => Math.abs(p[0] - b[0]) < E && 1 || Math.abs(p[0] - b[2]) < E && 2 || Math.abs(p[1] - b[1]) < E && 3 || Math.abs(p[1] - b[3]) < E && 4 || 0;
+  for (const {land, bbox} of landSources()) for (const poly of land) poly.forEach((ring0, ri) => {
+    const pos = ringArea(ring0) > 0, ring = (ri === 0) === pos ? ring0 : ring0.slice().reverse();
+    let prev = null, prevE = 0;
+    ring.forEach((pt, i) => {
+      const q = toXY({lat:pt[1], lon:pt[0]}, ref), e = bbox ? onEdge(pt, bbox) : 0;
+      i ? fill.lineTo(q.x, q.y) : fill.moveTo(q.x, q.y);
+      if (prev && !(e && e === prevE)) edge.lineTo(q.x, q.y); else edge.moveTo(q.x, q.y);
+      prev = q; prevE = e;
+    });
+    fill.closePath();
+  });
+  return landCache = {key, fill, edge};
+}
+let buoyCache = null;
+function allBuoys(){
+  const key = landVer + '|' + (venue ? venue.id : '');
+  if (buoyCache && buoyCache.key === key) return buoyCache.list;
+  const seen = new Set(), list = [];
+  for (const b of [...(venue && venue.buoys || []), ...Object.values(coastCells).flatMap(d => d.buoys || [])]) {
+    const k = b.lat + ',' + b.lon; if (!seen.has(k)) { seen.add(k); list.push(b); }
+  }
+  buoyCache = {key, list}; return list;
+}
+
 /* Tide map: the venue's stream over the next 24 hours, north up, for planning ashore or before the start. */
 let tmStart = 0;
 function openTideMap(){
@@ -3392,10 +3509,13 @@ function drawTideMap(){
   const cl = P.cl, sx = (lo1 - lo0)*cl, sy = la1 - la0, k = Math.min((w - 30)/sx, (h - 30)/sy);
   const X = lon => w/2 + (lon - (lo0 + lo1)/2)*cl*k, Y = lat => h/2 - (lat - (la0 + la1)/2)*k;
   const hc = !!S.contrast;
-  if (venue && venue.id === d.id && venue.land) {
+  {
     ctx.fillStyle = hc ? 'rgba(60,90,60,.25)' : 'rgba(95,138,108,.3)'; ctx.beginPath();
-    for (const poly of venue.land) for (const ring of poly) { ring.forEach(([lon, lat], i) => i ? ctx.lineTo(X(lon), Y(lat)) : ctx.moveTo(X(lon), Y(lat))); ctx.closePath(); }
-    ctx.fill('evenodd');
+    for (const {land} of landSources()) for (const poly of land) poly.forEach((ring0, ri) => {
+      const ring = (ri === 0) === (ringArea(ring0) > 0) ? ring0 : ring0.slice().reverse();
+      ring.forEach(([lon, lat], i) => i ? ctx.lineTo(X(lon), Y(lat)) : ctx.moveTo(X(lon), Y(lat))); ctx.closePath();
+    });
+    ctx.fill('nonzero');
   }
   const f = (stModelT(P, t) - P.t0)/P.step;
   if (f >= 0 && f <= P.hours - 1) {
@@ -3428,6 +3548,7 @@ $('tideMap').addEventListener('click', e => { if (e.target.id === 'tideMap') $('
 applyTheme();
 buildLayers();
 venueInit();
+coastInit();
 document.body.classList.add('tab-view'); sizeRace();
 $('windSlider').value = W.dir ?? 0;
 $('verInfo').textContent = 'SailHack v' + VERSION + ' · settings and pings are saved on this phone only.';
