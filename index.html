@@ -581,6 +581,18 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   </div>
 
   <div class="card">
+    <h2>Chart diamonds for tide AUTO<button class="q" aria-label="Help">?</button></h2>
+    <div class="hint" id="diaFor"></div>
+    <ul class="marks" id="diaList"></ul>
+    <div class="grid2"><button id="diaAdd">ADD DIAMOND</button><button id="diaShare" hidden>SHARE WITH CLUB</button></div>
+    <p class="hint help">Copy the tidal diamonds around your race area from your own chart or tide atlas. In AUTO (Pro) the stream at a diamond is the diamond, fading back to the model 1.5 km away, timed from the venue’s corrected high water. Springs and neaps come from the moon, so there’s nothing to set. SHARE WITH CLUB sends a link that adds them to another phone.</p>
+    <h2 style="margin-top:12px">Stream learned on this phone</h2>
+    <div class="hint" id="lrnInfo"></div>
+    <button id="lrnClear" class="wide-btn" style="margin-top:6px" hidden>CLEAR WHAT IT LEARNED HERE</button>
+    <p class="hint help">With tide AUTO on and the wind set, every tack is a measurement: your speed through the water is the same on both tacks, so the difference between the two GPS tracks shows the stream. Readings are kept per ~500 m square and hour of tide. Once a square has 8 readings from 3 different days that agree within 0.3 kn, AUTO starts to lean towards them, more as readings build up. Nothing leaves your phone.</p>
+  </div>
+
+  <div class="card">
     <h2>On the water</h2>
     <label class="sw">Keep screen awake<input type="checkbox" id="optWake"></label>
     <label class="sw">Sunlight high-contrast (also ☀︎ at the top)<input type="checkbox" id="optContrast"></label>
@@ -650,7 +662,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <div class="bname" id="pvName" style="font-size:22px;font-weight:800;margin:0 0 4px"></div>
     <canvas id="pvCanvas" style="width:100%;height:50vh;display:block;border-radius:12px;background:var(--bg)"></canvas>
     <p class="hint" id="pvNote" style="margin:6px 0"></p>
-    <p class="hint" style="margin:0 0 6px">The start line and Mark 1 are a sample. On the day, ping the real ends as you sail past them and pick Mark 1 from the buoys.</p>
+    <p class="hint" style="margin:0 0 6px">Tap the map to add a tidal diamond, or the stream you know for a spot. The start line and Mark 1 are a sample. On the day, ping the real ends as you sail past them and pick Mark 1 from the buoys.</p>
     <div class="grid3"><button id="pvZoom">WHOLE VENUE</button><button id="pvSave" class="vn-go">SAVE</button><button id="pvClose">CLOSE</button></div>
   </div>
 </div>
@@ -661,7 +673,24 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <div class="mid-read" id="tmLabel" style="font-size:18px;margin:6px 0 2px"></div>
     <input type="range" id="tmTime" min="0" max="96" value="0" aria-label="Time" style="width:100%">
     <div class="grid2" style="margin-top:6px"><button id="tmNow">NOW</button><button id="tmClose">CLOSE</button></div>
-    <p class="hint" style="margin:8px 0 0">Model forecast, corrected to the tide tables. Drag to see the next 24 hours. Generated using E.U. Copernicus Marine Service Information.</p>
+    <p class="hint" style="margin:8px 0 0">Model forecast, corrected to the tide tables. Drag to see the next 24 hours. Tap the map to add a diamond or the stream you know for that spot (◆, amber). Generated using E.U. Copernicus Marine Service Information.</p>
+  </div>
+</div>
+<div id="diaSheet" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2>Tidal diamond <span class="hint" id="dsFor"></span></h2>
+    <input type="text" id="dsName" placeholder="Letter, e.g. A" maxlength="12">
+    <div class="grid2" style="margin-top:6px"><input type="text" id="dsLat" placeholder="Lat 51 47.50N"><input type="text" id="dsLon" placeholder="Lon 1 00.20E"></div>
+    <button id="dsHere" class="wide-btn" style="margin-top:6px">USE MY POSITION</button>
+    <div class="field"><span>Times are relative to a HW later than <span id="dsRef"></span> by (min, minus if earlier)</span><input type="text" inputmode="decimal" id="dsOff" value="0"></div>
+    <details style="margin-top:6px"><summary class="hint" style="font-size:15px">No chart diamond? Quick fill from what you know</summary>
+      <div class="grid2" style="margin-top:6px"><input type="text" inputmode="decimal" id="dsFlood" placeholder="Flood runs to °T"><input type="text" inputmode="decimal" id="dsEbb" placeholder="Ebb runs to °T"></div>
+      <div class="grid2" style="margin-top:6px"><input type="text" inputmode="decimal" id="dsSp" placeholder="Spring kn"><input type="text" inputmode="decimal" id="dsNp" placeholder="Neap kn (optional)"></div>
+      <button id="dsFill" class="wide-btn" style="margin-top:6px">FILL THE TABLE</button>
+      <p class="hint" style="margin:4px 0 0">Flood before HW, ebb after, strongest at HW−3 and HW+3, slack at HW. If the turn comes earlier or later than HW, put the difference in the box above.</p>
+    </details>
+    <table class="tdt" id="dsTable"></table>
+    <div class="grid3" style="margin-top:6px"><button id="dsSave" class="vn-go">SAVE</button><button id="dsDel">DELETE</button><button id="dsClose">CLOSE</button></div>
   </div>
 </div>
 <div id="streamPro" class="overlay" hidden>
@@ -780,7 +809,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -804,6 +833,10 @@ const roleOffset = () => +S[ROLE_KEY[S.role] || 'offHelm'] || 0;
 const TD = load('sl.tide', {on:false, mode:'manual', set:0, rate:0, hw:'', range:'spring', rows:[], adjSet:0, adjRate:0});
 while (TD.rows.length < 13) TD.rows.push({dir:'', sp:'', np:''});
 const saveTD = () => save('sl.tide', TD);
+const DM = load('sl.diamonds', {v:{}});   // venue id -> [{n, lat, lon, o, r:[[dir, sp, np] x13]}]
+const saveDM = () => save('sl.diamonds', DM);
+const LR = load('sl.learn', {v:{}});      // venue id -> {square_hour: [[t s, obs x, y, expected x, y] cm/s]}
+const saveLR = () => save('sl.learn', LR);
 if (S.headerThresh === 5 && !S.hdr7) { S.headerThresh = 7; S.hdr7 = true; }
 const saveS=()=>save(K.s,S), saveL=()=>save(K.l,L), saveW=()=>save(K.w,W), saveT=()=>save(K.t,T);
 
@@ -1020,9 +1053,9 @@ const tideAdjusting = () => TD.mode === 'table' || (TD.mode === 'auto' && !tideB
 function autoTide(){
   const d = streamDoc(), p = fix || L.boat;
   if (!d || !p) return null;
-  const now = Date.now(), v = streamAt(d, p.lat, p.lon, now); if (!v) return null;
+  const now = Date.now(), X = stX(), v = stAdjust(streamAt(d, p.lat, p.lon, now), p.lat, p.lon, now, X); if (!v) return null;
   const hw = stHw(d, now);
-  return {set:brgOf(v.x, v.y), rate:Math.hypot(v.x, v.y)*1.943844, hrs:hw ? hw.hrs : null, hwT:hw ? hw.t : null};
+  return {set:brgOf(v.x, v.y), rate:Math.hypot(v.x, v.y)*1.943844, hrs:hw ? hw.hrs : null, hwT:hw ? hw.t : null, why:stWhy(p.lat, p.lon, now, X)};
 }
 /* Ashore or away from the venue: the stream at the middle of the venue, for display only (not applied). */
 function stCentre(d){
@@ -1033,14 +1066,14 @@ function stCentre(d){
 }
 function autoPreview(){
   const d = streamDoc(); if (!d) return null;
-  const c = stCentre(d), now = Date.now(), v = streamAt(d, c.lat, c.lon, now); if (!v) return null;
+  const c = stCentre(d), now = Date.now(), v = stAdjust(streamAt(d, c.lat, c.lon, now), c.lat, c.lon, now, stX()); if (!v) return null;
   const hw = stHw(d, now), e = venueIdx && venueIdx.venues.find(x => x.id === d.id);
   return {set:brgOf(v.x, v.y), rate:Math.hypot(v.x, v.y)*1.943844, hwT:hw ? hw.t : null, where:(e ? e.name : 'the venue') + ' centre'};
 }
 /* Tide for laylines: in AUTO, the stream averaged along the leg from the boat to the mark, with your nudges. */
 function tideVecLeg(a, b){
   const d = TD.on && TD.mode === 'auto' && streamDoc();
-  const v = d && a && b ? streamLeg(d, a, b, Date.now()) : null;
+  const v = d && a && b ? streamLeg(d, a, b, Date.now(), 5, stX()) : null;
   if (!v) return tideVec();
   const rate = Math.max(0, Math.hypot(v.x, v.y) + TD.adjRate*0.514444), dir = (brgOf(v.x, v.y) + TD.adjSet)*D2R;
   return {x:rate*Math.sin(dir), y:rate*Math.cos(dir)};
@@ -1092,10 +1125,10 @@ function streamAt(doc, lat, lon, t){
   return {x:u/ws/100, y:v/ws/100};
 }
 /* Average stream along a leg (5 points from a to b), so laylines allow for the tide you'll actually sail through. */
-function streamLeg(doc, a, b, t, n = 5){
+function streamLeg(doc, a, b, t, n = 5, X = null){
   let x = 0, y = 0, c = 0;
   for (let i = 0; i < n; i++) {
-    const f = i/(n - 1), s = streamAt(doc, a.lat + (b.lat - a.lat)*f, a.lon + (b.lon - a.lon)*f, t);
+    const f = i/(n - 1), la = a.lat + (b.lat - a.lat)*f, lo = a.lon + (b.lon - a.lon)*f, s = stAdjust(streamAt(doc, la, lo, t), la, lo, t, X);
     if (s) { x += s.x; y += s.y; c++; }
   }
   return c ? {x:x/c, y:y/c} : null;
@@ -1108,6 +1141,73 @@ function stHw(doc, t){
 }
 const stEnd = doc => { const P = stPrep(doc); return P.t0 + (P.hours - 1)*P.step; };
 const hhmmLocal = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+/* Spring/neap factor from the moon's age: 1 at springs (about 1.5 days after new or full moon), 0 at neaps. */
+const ST_NEW = Date.parse('2000-01-06T18:14:00Z'), ST_SYN = 29.530588*86400000;
+function moonSpring(t){
+  const age = (((t - ST_NEW) % ST_SYN) + ST_SYN) % ST_SYN/86400000;
+  return (1 + Math.cos(2*Math.PI*(age - 1.5)/(ST_SYN/86400000/2)))/2;
+}
+const stDist = (la1, lo1, la2, lo2) => Math.hypot((lo2 - lo1)*Math.cos(la1*Math.PI/180)*ST_M, (la2 - la1)*ST_M);
+/* A chart diamond {n, lat, lon, o: chart HW minus venue HW in minutes, r: 13 rows [dir °T, spring kn, neap kn] from HW−6 to HW+6}
+   at hrs from HW and spring factor f: {x, y} m/s, or null if those rows are blank. */
+function diamondVec(dm, hrs, f){
+  const h = Math.max(-6, Math.min(6, hrs - (dm.o || 0)/60)), i0 = Math.min(12, Math.floor(h) + 6), i1 = Math.min(12, i0 + 1), fr = h - Math.floor(h);
+  const row = r => {
+    if (!r || !isFinite(r[0]) || !isFinite(r[1]) || r[0] === null || r[1] === null) return null;
+    const n = isFinite(r[2]) && r[2] !== null ? r[2] : r[1]/2, kn = n + f*(r[1] - n), a = r[0]*Math.PI/180;
+    return {x:kn*0.514444*Math.sin(a), y:kn*0.514444*Math.cos(a)};
+  };
+  const a = row(dm.r[i0]), b = row(dm.r[i1]) || a; if (!a) return null;
+  return {x:a.x + (b.x - a.x)*fr, y:a.y + (b.y - a.y)*fr};
+}
+const DIA_R = 1500;   // a diamond counts fully at its position, fading back to the model 1.5 km away
+/* Stream learned on the phone, in ~500 m squares and hours from HW. A sample is [t s, observed x, y, expected x, y] in cm/s. */
+const LRN_M = 500, LRN_MIN = 8, LRN_DAYS = 3, LRN_SPREAD = 0.3*0.514444;
+function lrnKey(lat, lon, hrs){
+  const cl = Math.cos(Math.round(lat)*Math.PI/180);
+  return Math.round(lat*ST_M/LRN_M) + '_' + Math.round(lon*cl*ST_M/LRN_M) + '_' + Math.max(-6, Math.min(6, Math.round(hrs)));
+}
+/* How far the readings in one square sit from what was expected: {x, y} m/s, n, days, spread, w (0 until trusted, then up to 1). */
+function lrnStats(sm){
+  if (!sm || !sm.length) return null;
+  let x = 0, y = 0; const days = new Set();
+  for (const s of sm) { x += (s[1] - s[3])/100; y += (s[2] - s[4])/100; days.add(Math.floor(s[0]/86400)); }
+  x /= sm.length; y /= sm.length;
+  let v = 0; for (const s of sm) v += ((s[1] - s[3])/100 - x)**2 + ((s[2] - s[4])/100 - y)**2;
+  const spread = Math.sqrt(v/sm.length), ok = sm.length >= LRN_MIN && days.size >= LRN_DAYS && spread <= LRN_SPREAD;
+  return {x, y, n:sm.length, days:days.size, spread, w:ok ? Math.min(1, (sm.length - LRN_MIN + 4)/12) : 0};
+}
+/* The model stream v (or null) with the club's diamonds and what the phone has learned blended in.
+   X = {doc, dia: [diamonds], learn: {key: [samples]}, noLearn}. Without X, v comes back as it is. */
+function stAdjust(v, lat, lon, t, X){
+  if (!X || !X.doc) return v;
+  const hw = stHw(X.doc, t); if (!hw || Math.abs(hw.hrs) > 7) return v;
+  let out = v;
+  if (X.dia && X.dia.length) {
+    const f = moonSpring(t); let ws = 0, wm = 0, x = 0, y = 0;
+    for (const dm of X.dia) {
+      const d = stDist(lat, lon, dm.lat, dm.lon); if (d >= DIA_R) continue;
+      const dv = diamondVec(dm, hw.hrs, f); if (!dv) continue;
+      const w = 1 - d/DIA_R; ws += w; wm = Math.max(wm, w); x += w*dv.x; y += w*dv.y;
+    }
+    if (ws) { x /= ws; y /= ws; out = out ? {x:out.x + (x - out.x)*wm, y:out.y + (y - out.y)*wm} : {x, y}; }
+  }
+  if (out && X.learn && !X.noLearn) {
+    const c = lrnStats(X.learn[lrnKey(lat, lon, hw.hrs)]);
+    if (c && c.w) out = {x:out.x + c.x*c.w, y:out.y + c.y*c.w};
+  }
+  return out;
+}
+/* Tide from one tack: steady ground velocities {x, y} m/s on port (gP) and starboard (gS), and the tacking angle A (degrees,
+   through the water). Boat speed through the water is the same on both tacks and the headings sit either side of the wind,
+   so the difference of the two velocities gives the wind axis and boat speed, and what's left over is the stream.
+   Returns {s: stream {x, y} m/s, vb: boat speed m/s, w: wind from °T}, or null. */
+function tackStream(gP, gS, A){
+  const dx = gP.x - gS.x, dy = gP.y - gS.y, D = Math.hypot(dx, dy), h = A*Math.PI/360;
+  if (D < 0.3 || !(A > 30 && A < 150)) return null;
+  const w = ((Math.atan2(dx, dy)*180/Math.PI - 90) % 360 + 360) % 360, vb = D/(2*Math.sin(h)), wr = w*Math.PI/180;
+  return {w, vb, s:{x:(gP.x + gS.x)/2 - vb*Math.cos(h)*Math.sin(wr), y:(gP.y + gS.y)/2 - vb*Math.cos(h)*Math.cos(wr)}};
+}
 /* tide-auto:end */
 
 /* ---------------- line geometry ---------------- */
@@ -1275,7 +1375,7 @@ function raceUpdate(){
   if (now - lastRace < 1000) return;
   lastRace = now;
   const wv = waterVel(), s = Math.hypot(wv.x, wv.y), c = s > 0.3 ? brgOf(wv.x, wv.y) : null;   // through the water
-  if (c != null && fixFresh()) hist.push({t:now, cog:c, sog:s});
+  if (c != null && fixFresh()) { const g = now - velT < 3000; hist.push({t:now, cog:c, sog:s, gx:g ? vel.x : null, gy:g ? vel.y : null}); }   // gx, gy: over the ground, for learning the stream
   hist = hist.filter(h => now - h.t < 15000);
   // steady = 12 s of COG within ±5° of its mean, faster than 2 kn
   const win = hist.filter(h => now - h.t <= 12000);
@@ -1296,6 +1396,7 @@ function raceUpdate(){
       RC.vb = RC.vb ? RC.vb*0.95 + s*0.05 : s;            // boat speed through the water, close-hauled
     }
   }
+  learnTick(now);
   if (RC.leg === 'PRE') { hs = {state:'OFF'}; return; }
   if (RC.leg === 'UP') {
     const av = tackAvgs(now), sinceGun = now - (RC.t0 || now);
@@ -2284,7 +2385,7 @@ function autoSub(b){
   if (!b.fallback) {
     const age = Date.now() - Date.parse(d.t0), day = new Date(Date.parse(d.t0)).toLocaleDateString([], {weekday:'short', day:'numeric'});
     const qy = venueIdx && (venueIdx.venues.find(v => v.id === d.id) || {}).quality;
-    return (qy && qy !== 'good' ? 'Model is rough here, check your chart · ' : '') + (b.hwT ? 'HW ' + d.ref + ' ' + hhmmLocal(b.hwT) + ' (HW' + (b.hrs >= 0 ? '+' : '−') + Math.abs(b.hrs).toFixed(1) + 'h)' : 'model stream') +
+    return (qy && qy !== 'good' && !b.why ? 'Model is rough here, check your chart · ' : '') + (b.why ? b.why + ' · ' : '') + (b.hwT ? 'HW ' + d.ref + ' ' + hhmmLocal(b.hwT) + ' (HW' + (b.hrs >= 0 ? '+' : '−') + Math.abs(b.hrs).toFixed(1) + 'h)' : 'model stream') +
       adj + (age > 36*3600000 ? ' · forecast from ' + day + ', connect to update' : '');
   }
   const why = !streamVenueId() ? 'needs a venue map' : sInfo.state === 'pro' ? 'is Pro: tap AUTO' :
@@ -2467,6 +2568,7 @@ $('mkSave').onclick = () => {
 
 // setup
 function fillSetup(){
+  renderDiamonds(); learnUI();
   $('optLen').value = S.boatLen; $('optOffHelm').value = S.offHelm; $('optOffTrim').value = S.offTrim; $('optOffBow').value = S.offBow; $('optUnits').value = S.units;
   $('optWake').checked = S.wake; $('optContrast').checked = S.contrast; $('optVoice').checked = S.voice;
   $('optVibe').checked = S.vibe; $('optAutoLock').checked = S.autoLock;
@@ -2956,8 +3058,17 @@ $('clShare').onclick = async () => {
   if (navigator.share) { try { await navigator.share({title:'SailHack club lines', text:'Club start lines for SailHack', url}); } catch(e){} }
   else copy(url);
 };
-let pendingImport = null;
+let pendingImport = null, pendingDia = null;
 function checkImport(){
+  const dmm = location.hash.match(/^#dm=([A-Za-z0-9_-]+)/);
+  if (dmm) {
+    try { pendingDia = diaUnpack(JSON.parse(b64d(dmm[1]))); } catch(e){ pendingDia = null; }
+    history.replaceState(null, '', location.pathname + location.search);
+    if (!pendingDia) return;
+    const e = venueIdx && venueIdx.venues.find(v => v.id === pendingDia.v);
+    setText($('importTxt'), 'Add ' + pendingDia.d.length + ' tidal diamond' + (pendingDia.d.length > 1 ? 's' : '') + ' for ' + (e ? e.name : pendingDia.v) + ': ' + pendingDia.d.map(x => x.n).join(', ') + '?');
+    $('importBar').hidden = false; return;
+  }
   const m = location.hash.match(/^#cl=([A-Za-z0-9_-]+)/); if (!m) return;
   try { pendingImport = clUnpack(JSON.parse(b64d(m[1]))); } catch(e){ pendingImport = null; }
   history.replaceState(null, '', location.pathname + location.search);
@@ -2966,10 +3077,15 @@ function checkImport(){
   $('importBar').hidden = false;
 }
 $('importYes').onclick = () => {
+  if (pendingDia) {
+    const list = DM.v[pendingDia.v] = DM.v[pendingDia.v] || [];
+    for (const x of pendingDia.d) { const i = list.findIndex(y => y.n === x.n); if (i >= 0) list[i] = x; else list.push(x); }
+    saveDM(); toast('Diamonds added'); $('importBar').hidden = true; pendingDia = null; renderDiamonds(); renderNow(); return;
+  }
   for (const l of pendingImport || []) { const i = CL.lines.findIndex(x => x.name === l.name); if (i >= 0) CL.lines[i] = l; else CL.lines.push(l); }
   saveCL(); toast('Club lines imported'); $('importBar').hidden = true; pendingImport = null; renderNow();
 };
-$('importNo').onclick = () => { $('importBar').hidden = true; pendingImport = null; };
+$('importNo').onclick = () => { $('importBar').hidden = true; pendingImport = pendingDia = null; };
 fillCE();
 
 /* ---------------- QR code (byte mode, EC level M, versions 1-10) ---------------- */
@@ -3159,6 +3275,7 @@ function venueOnFix(){
   if ((here && here.id) !== (venueHere && venueHere.id)) { venueHere = here; renderVenueUI(); streamLoad(false); }
 }
 function renderVenueUI(){
+  renderDiamonds(); learnUI();
   const shown = venue ? venueIdx && venueIdx.venues.find(v => v.id === venue.id) || venue : venueHere;
   setText($('vnName'), shown ? shown.name : 'No venue map');
   setText($('vnSub'), shown ? (shown.area || '') + (venueHere && shown.id === venueHere.id ? ' · you are here' : '') :
@@ -3366,15 +3483,20 @@ const PRO_API_BASE = 'https://api.sailhack.com';
 /* Stream arrows on the race map (tide AUTO): one per model point, length by rate. */
 function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
   const d = streamDoc(); if (!d) return;
-  const P = stPrep(d), now = Date.now(), f = (stModelT(P, now) - P.t0)/P.step;
+  const P = stPrep(d), now = Date.now(), f = (stModelT(P, now) - P.t0)/P.step, X = stX();
   if (!(f >= 0) || f > P.hours - 1) return;
   const h0 = Math.floor(f), h1 = Math.min(P.hours - 1, h0 + 1), fr = f - h0;
-  const pts = [];
+  const pts = [], dias = [];
   d.pts.forEach(([lat, lon], i) => {
     const S = S2(toXY({lat, lon}, ref)); if (!onScreen(S, 6)) return;
-    const a = h0*P.n + i, b = h1*P.n + i, u = (d.u[a] + (d.u[b] - d.u[a])*fr)/100, v = (d.v[a] + (d.v[b] - d.v[a])*fr)/100;
-    pts.push([S, u, v, d.q && d.q[i] === 0]);
+    const a = h0*P.n + i, b = h1*P.n + i, m = stAdjust({x:(d.u[a] + (d.u[b] - d.u[a])*fr)/100, y:(d.v[a] + (d.v[b] - d.v[a])*fr)/100}, lat, lon, now, X);
+    pts.push([S, m.x, m.y, d.q && d.q[i] === 0]);
   });
+  for (const [lat, lon] of stHoles(d, landSources().flatMap(x => x.land), 'v' + landVer + (venue ? venue.id : ''))) {
+    const S = S2(toXY({lat, lon}, ref)); if (!onScreen(S, 6)) continue;
+    const m = stAdjust(streamAt(d, lat, lon, now), lat, lon, now, X); if (m) pts.push([S, m.x, m.y, true]);
+  }
+  for (const dm of X.dia) { const S = S2(toXY(dm, ref)); if (onScreen(S, 6)) dias.push([S, stAdjust(null, dm.lat, dm.lon, now, {...X, learn:null}), dm.n]); }
   const label = pts.length <= 25;
   ctx.save(); ctx.lineWidth = 2; ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (const [S, u, v, weak] of pts) {
@@ -3385,9 +3507,184 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
     arrowHead(ctx, S.x + ex*len/2, S.y + ey*len/2, ex, ey, 6);
     if (label) ctx.fillText(kn.toFixed(1), S.x, S.y + 8);
   }
-  ctx.globalAlpha = 1; ctx.fillStyle = '#b48cff'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.globalAlpha = 1;
+  for (const [S, dv, name] of dias) drawDiamond(ctx, S, dv, name, vec);
+  ctx.fillStyle = '#b48cff'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   ctx.fillText('Stream: E.U. Copernicus Marine Service', w - 8, h - 26);
   ctx.restore();
+}
+
+/* ---------------- chart diamonds and stream learned on this phone (tide AUTO) ----------------
+   Diamonds are typed in by the club from its own chart (not bundled), per venue, and shared with a link.
+   Learning: each tack gives a reading of the stream from GPS alone (tackStream); after 8 readings over 3 days
+   that agree within 0.3 kn in a ~500 m square at the same hour of tide, AUTO starts to lean towards them. */
+function stX(){ const d = streamDoc(); return d ? {doc:d, dia:DM.v[d.id] || [], learn:LR.v[d.id] || null} : null; }
+/* What shaped the AUTO reading here: 'diamond Name', 'learned', both, or '' */
+function stWhy(lat, lon, t, X){
+  if (!X) return '';
+  const out = [], dm = X.dia.map(x => [x, stDist(lat, lon, x.lat, x.lon)]).filter(x => x[1] < DIA_R).sort((a, b) => a[1] - b[1])[0];
+  if (dm) out.push('diamond ' + dm[0].n + ' ' + Math.round(100*(1 - dm[1]/DIA_R)) + '%');
+  const hw = stHw(X.doc, t), st = hw && X.learn && lrnStats(X.learn[lrnKey(lat, lon, hw.hrs)]);
+  if (st && st.w) {
+    const base = stAdjust(streamAt(X.doc, lat, lon, t), lat, lon, t, {...X, noLearn:true});
+    if (base) { const kn = Math.hypot(base.x + st.x*st.w, base.y + st.y*st.w)/0.514444 - Math.hypot(base.x, base.y)/0.514444; out.push('learned ' + (kn >= 0 ? '+' : '−') + Math.abs(kn).toFixed(1) + 'kn vs model'); }
+  }
+  return out.join(' · ');
+}
+function drawDiamond(ctx, S, dv, name, vec){
+  ctx.save(); ctx.fillStyle = ctx.strokeStyle = '#ffb547'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(S.x, S.y - 8); ctx.lineTo(S.x + 6, S.y); ctx.lineTo(S.x, S.y + 8); ctx.lineTo(S.x - 6, S.y); ctx.closePath(); ctx.stroke();
+  ctx.font = '800 9px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(name).slice(0, 2), S.x, S.y + 0.5);
+  if (dv) {
+    const kn = Math.hypot(dv.x, dv.y)/0.514444;
+    if (kn >= 0.05) {
+      const dir = vec(dv), l = Math.hypot(dir.x, dir.y) || 1, ex = dir.x/l, ey = dir.y/l, len = Math.min(34, 8 + kn*14), x0 = S.x + ex*10, y0 = S.y + ey*10;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + ex*(len - 4), y0 + ey*(len - 4)); ctx.stroke(); arrowHead(ctx, x0 + ex*len, y0 + ey*len, ex, ey, 6);
+    }
+    ctx.font = '700 10px system-ui,sans-serif'; ctx.textBaseline = 'bottom'; ctx.fillText(kn.toFixed(1), S.x, S.y - 9);
+  }
+  ctx.restore();
+}
+
+/* learning from tacks: ground velocity averaged over the steady 12 s before and after the tack */
+let lrnLast = null;
+function groundMean(now){
+  const g = hist.filter(h => now - h.t <= 12000 && h.gx != null);
+  if (g.length < 8) return null;
+  const x = g.reduce((a, h) => a + h.gx, 0)/g.length, y = g.reduce((a, h) => a + h.gy, 0)/g.length;
+  return g.every(h => Math.hypot(h.gx - x, h.gy - y) < 0.5) ? {x, y} : null;
+}
+function learnTick(now){
+  if (!cur || !fixFresh()) return;
+  const g = groundMean(now); if (!g) return;
+  const me = {tack:cur.tack, g, t:now, lat:fix.lat, lon:fix.lon, w:windRef()};
+  const prev = lrnLast; lrnLast = me;
+  if (!prev || prev.tack === me.tack || now - prev.t > 120000) return;
+  const X = stX(); if (!X) return;                                 // needs the venue's forecast for the hour of tide
+  const P = me.tack === 'PORT' ? me : prev, Sb = me.tack === 'PORT' ? prev : me, A = tackAng(), o = tackStream(P.g, Sb.g, A);
+  if (!o || o.vb < 0.8 || o.vb > 6 || Math.hypot(o.s.x, o.s.y) > 2.6) return;
+  if (me.w != null && Math.abs(norm180(o.w - me.w)) > 25) return;   // the wind shifted across the tack, or the tack angle is off
+  const t = (prev.t + now)/2, lat = (prev.lat + me.lat)/2, lon = (prev.lon + me.lon)/2;
+  const e = stAdjust(streamAt(X.doc, lat, lon, t), lat, lon, t, {...X, noLearn:true}); if (!e) return;
+  const hw = stHw(X.doc, t); if (!hw || Math.abs(hw.hrs) > 7) return;
+  const v = LR.v[X.doc.id] = LR.v[X.doc.id] || {}, k = lrnKey(lat, lon, hw.hrs), c = Math.round;
+  (v[k] = v[k] || []).push([c(t/1000), c(o.s.x*100), c(o.s.y*100), c(e.x*100), c(e.y*100)]);
+  if (v[k].length > 40) v[k].shift();
+  const keys = Object.keys(v); if (keys.length > 600) delete v[keys.sort((a, b) => v[a][v[a].length - 1][0] - v[b][v[b].length - 1][0])[0]];
+  saveLR(); learnUI();
+}
+function learnUI(){
+  const id = streamVenueId(), v = (id && LR.v[id]) || {}, keys = Object.keys(v);
+  const n = keys.reduce((a, k) => a + v[k].length, 0), ok = keys.filter(k => (lrnStats(v[k]) || {}).w).length;
+  setText($('lrnInfo'), !id ? 'Choose a venue on the COURSE tab first.' : !n ? 'No readings yet at ' + streamVenueName() + '. Each tack adds one (tide AUTO, wind set).' :
+    n + ' reading' + (n > 1 ? 's' : '') + ' at ' + streamVenueName() + ' in ' + keys.length + ' square' + (keys.length > 1 ? 's' : '') + ' and hours of tide · ' + (ok ? ok + ' in use' : 'none trusted yet (8 readings over 3 days that agree)'));
+  $('lrnClear').hidden = !n;
+}
+$('lrnClear').onclick = () => { const id = streamVenueId(); if (id && confirmTap($('lrnClear'))) { delete LR.v[id]; saveLR(); learnUI(); renderNow(); } };
+
+/* Water squares the model treats as land (it is 1.5 km across, so narrow channels like the Colne mouth drop out):
+   grid points with model water on at least 3 of the 8 sides that are water on the map. Drawn from the neighbours, faded. */
+function inRing(lon, lat, r){ let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > lat) !== (yj > lat) && lon < (xj - xi)*(lat - yi)/(yj - yi) + xi) c = !c; } return c; }
+function onLand(lon, lat, polys){ return polys.some(poly => poly.length && inRing(lon, lat, poly[0]) && !poly.slice(1).some(h => inRing(lon, lat, h))); }
+function stHoles(d, polys, key){
+  if (d._holes && d._holes.key === key) return d._holes.list;
+  const diffs = a => { const u = [...new Set(a.map(x => Math.round(x*1e5)))].sort((x, y) => x - y); let m = Infinity; for (let i = 1; i < u.length; i++) m = Math.min(m, u[i] - u[i - 1]); return m/1e5; };
+  const dla = diffs(d.pts.map(p => p[0])), dlo = diffs(d.pts.map(p => p[1])), list = [];
+  if (isFinite(dla) && isFinite(dlo) && d.pts.length < 5000) {
+    const la0 = Math.min(...d.pts.map(p => p[0])), lo0 = Math.min(...d.pts.map(p => p[1])), have = new Set(), ij = p => [Math.round((p[0] - la0)/dla), Math.round((p[1] - lo0)/dlo)];
+    let im = 0, jm = 0;
+    for (const p of d.pts) { const [i, j] = ij(p); have.add(i + '_' + j); im = Math.max(im, i); jm = Math.max(jm, j); }
+    const seen = new Set();
+    for (const p of d.pts) { const [i, j] = ij(p); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const k = (i + a) + '_' + (j + b); if (have.has(k) || seen.has(k) || i + a < 0 || j + b < 0 || i + a > im || j + b > jm) continue; seen.add(k);
+      let n = 0; for (let c = -1; c <= 1; c++) for (let e = -1; e <= 1; e++) if ((c || e) && have.has((i + a + c) + '_' + (j + b + e))) n++;
+      const lat = la0 + (i + a)*dla, lon = lo0 + (j + b)*dlo;
+      if (n >= 3 && !onLand(lon, lat, polys)) list.push([lat, lon]);
+    } }
+  }
+  d._holes = {key, list}; return list;
+}
+/* destructive buttons need a second tap within 3 s */
+function confirmTap(b){
+  if (b.dataset.sure && Date.now() - +b.dataset.sure < 3000) { delete b.dataset.sure; return true; }
+  const was = b.textContent; b.dataset.sure = Date.now(); b.textContent = 'SURE?';
+  setTimeout(() => { b.textContent = was; delete b.dataset.sure; }, 3000);
+  return false;
+}
+/* diamond list and editor (SETTINGS) */
+let diaEdit = null;
+function renderDiamonds(){
+  const id = streamVenueId(), ul = $('diaList'), list = (id && DM.v[id]) || [];
+  setText($('diaFor'), id ? 'For ' + streamVenueName() : 'Choose a venue on the COURSE tab first');
+  $('diaAdd').disabled = !id; $('diaShare').hidden = !list.length;
+  ul.innerHTML = '';
+  if (id && !list.length) ul.innerHTML = '<li class="hint">No diamonds yet.</li>';
+  list.forEach((dm, i) => {
+    const li = document.createElement('li'), s = document.createElement('span');
+    s.textContent = '◆ ' + dm.n + ' (' + fmtCoord(dm.lat, true) + ' ' + fmtCoord(dm.lon, false) + ')';
+    const ed = document.createElement('button'); ed.textContent = 'EDIT'; ed.onclick = () => openDiamond(i);
+    const del = document.createElement('button'); del.textContent = '✕'; del.onclick = () => { if (confirmTap(del)) { list.splice(i, 1); saveDM(); renderDiamonds(); renderNow(); } };
+    li.append(s, ed, del); ul.append(li);
+  });
+}
+function openDiamond(i, vid, at){
+  const id = vid || streamVenueId(); if (!id) return;
+  const list = DM.v[id] || [], dm = i != null ? list[i] : {n:String.fromCharCode(65 + list.length % 26), lat:at ? at.lat : null, lon:at ? at.lon : null, o:0, r:Array.from({length:13}, () => [null, null, null])};
+  diaEdit = {i, vid:id, dm:JSON.parse(JSON.stringify(dm))};
+  const e = venueIdx && venueIdx.venues.find(v => v.id === id); setText($('dsFor'), e ? e.name : id);
+  ['dsFlood', 'dsEbb', 'dsSp', 'dsNp'].forEach(k => { $(k).value = ''; });
+  $('dsName').value = dm.n; $('dsLat').value = dm.lat != null ? fmtCoord(dm.lat, true) : ''; $('dsLon').value = dm.lon != null ? fmtCoord(dm.lon, false) : '';
+  $('dsOff').value = dm.o || 0; setText($('dsRef'), streamDoc() ? 'HW ' + streamDoc().ref : 'HW at the venue');
+  let html = '<tr><th>HW</th><th>Dir °T</th><th>Spring kn</th><th>Neap kn</th></tr>';
+  for (let r = 0; r < 13; r++) {
+    const h = r - 6;
+    html += '<tr><td>' + (h === 0 ? 'HW' : (h > 0 ? '+' : '−') + Math.abs(h)) + '</td>' +
+      [0, 1, 2].map(k => '<td><input type="text" inputmode="decimal" data-r="' + r + '" data-k="' + k + '" value="' + (dm.r[r][k] ?? '') + '"></td>').join('') + '</tr>';
+  }
+  $('dsTable').innerHTML = html; $('dsDel').hidden = i == null; $('diaSheet').hidden = false;
+}
+$('dsHere').onclick = () => { if (!fixFresh()) return toast('No GPS fix yet'); $('dsLat').value = fmtCoord(fix.lat, true); $('dsLon').value = fmtCoord(fix.lon, false); };
+$('dsSave').onclick = () => {
+  const id = diaEdit && diaEdit.vid; if (!id) return;
+  const lat = parseCoord($('dsLat').value, true), lon = parseCoord($('dsLon').value, false);
+  if (isNaN(lat) || isNaN(lon)) return toast('Enter lat / lon, e.g. 51 47.50N and 1 00.20E');
+  const num = s => { const v = parseFloat(String(s).replace(',', '.')); return isFinite(v) ? v : null; };
+  const r = Array.from({length:13}, () => [null, null, null]);
+  $('dsTable').querySelectorAll('input').forEach(inp => { r[+inp.dataset.r][+inp.dataset.k] = num(inp.value); });
+  if (!r.some(x => x[0] != null && x[1] != null)) return toast('Fill in at least the direction and spring rate');
+  const dm = {n:$('dsName').value.trim().slice(0, 12) || 'A', lat:Math.round(lat*1e6)/1e6, lon:Math.round(lon*1e6)/1e6, o:num($('dsOff').value) || 0, r};
+  const list = DM.v[id] = DM.v[id] || [];
+  if (diaEdit.i != null) list[diaEdit.i] = dm; else list.push(dm);
+  saveDM(); $('diaSheet').hidden = true; diaEdit = null; toast('Diamond ' + dm.n + ' saved'); renderDiamonds(); renderNow(); drawTideMap(); drawVenuePreview();
+};
+/* local stream without a chart: flood one way, ebb the other, fastest 3 h either side of HW, slack at HW and HW±6 */
+$('dsFill').onclick = () => {
+  const num = id => { const v = parseFloat(String($(id).value).replace(',', '.')); return isFinite(v) ? v : null; };
+  const fl = num('dsFlood'), eb = num('dsEbb'), sp = num('dsSp'), np = num('dsNp');
+  if (fl == null || eb == null || sp == null) return toast('Enter flood and ebb directions and the spring rate');
+  const ins = $('dsTable').querySelectorAll('input'), r1 = x => Math.round(x*10)/10;
+  for (let r = 0; r < 13; r++) {
+    const h = r - 6, f = Math.abs(Math.sin(Math.PI*h/6)), dir = h < 0 ? fl : eb;
+    ins[r*3].value = norm360(dir); ins[r*3 + 1].value = r1(sp*f); ins[r*3 + 2].value = r1((np != null ? np : sp/2)*f);
+  }
+  toast('Table filled: check it, then SAVE');
+};
+$('dsDel').onclick = () => { const id = diaEdit && diaEdit.vid; if (id && diaEdit && diaEdit.i != null && confirmTap($('dsDel'))) { DM.v[id].splice(diaEdit.i, 1); saveDM(); $('diaSheet').hidden = true; renderDiamonds(); renderNow(); } };
+$('dsClose').onclick = () => { $('diaSheet').hidden = true; diaEdit = null; };
+$('diaAdd').onclick = () => openDiamond(null);
+$('diaShare').onclick = async () => {
+  const id = streamVenueId(), list = (id && DM.v[id]) || []; if (!list.length) return;
+  const url = appUrl() + '#dm=' + b64e(JSON.stringify({v:id, d:list}));
+  if (navigator.share) { try { await navigator.share({title:'SailHack tidal diamonds', text:'Tidal diamonds for ' + streamVenueName(), url}); } catch(e){} }
+  else copy(url);
+};
+function diaUnpack(o){
+  if (!o || typeof o.v !== 'string' || !/^[a-z0-9-]+$/.test(o.v) || !Array.isArray(o.d)) return null;
+  const n = x => x == null || x === '' ? null : isFinite(+x) ? +x : null;
+  const d = o.d.slice(0, 30).map(x => ({n:String(x.n || 'A').slice(0, 12), lat:+x.lat, lon:+x.lon, o:n(x.o) || 0,
+    r:Array.from({length:13}, (_, i) => [0, 1, 2].map(k => n(((x.r || [])[i] || [])[k])))}))
+    .filter(x => Math.abs(x.lat) <= 90 && Math.abs(x.lon) <= 180 && isFinite(x.lat) && isFinite(x.lon));
+  return d.length ? {v:o.v, d} : null;
 }
 
 /* ---------------- coast maps anywhere (free): UK and Ireland coast in ~10 km squares ----------------
@@ -3408,7 +3705,7 @@ async function cGet(f, fresh){
 }
 const coastN = () => Object.keys(coastCells).length;
 function coastIdAt(p){
-  if (!coastIdx || !p) return null;
+  if (!coastIdx || !Array.isArray(coastIdx.g) || !p) return null;
   const [s, w, dla, dlo] = coastIdx.g;
   return Math.floor((p.lat - s)/dla) + '_' + Math.floor((p.lon - w)/dlo);
 }
@@ -3541,6 +3838,7 @@ function drawVenuePreview(){
   }
   const k = Math.min((w - 16)/((lo1 - lo0)*cl), (h - 16)/(la1 - la0));
   const X = lon => w/2 + (lon - (lo0 + lo1)/2)*cl*k, Y = lat => h/2 - (lat - (la0 + la1)/2)*k;
+  pvInv = (x, y) => ({lat:(la0 + la1)/2 - (y - h/2)/k, lon:(lo0 + lo1)/2 + (x - w/2)/(cl*k)});
   const M = 1/111195;   // degrees of latitude per metre
   ctx.fillStyle = hc ? 'rgba(60,90,60,.25)' : 'rgba(95,138,108,.3)'; ctx.beginPath();
   for (const poly of d.land) poly.forEach((ring0, ri) => {
@@ -3558,20 +3856,33 @@ function drawVenuePreview(){
         U = st.pts.map((_, i) => st.u[h0*P.n + i] + (st.u[h1*P.n + i] - st.u[h0*P.n + i])*fr); V = st.pts.map((_, i) => st.v[h0*P.n + i] + (st.v[h1*P.n + i] - st.v[h0*P.n + i])*fr); when = Date.now(); }
       else U = null;
     }
+    const PX = pv.live && st.hours ? {doc:st, dia:DM.v[st.id] || [], learn:LR.v[st.id] || null} : null;
     if (U) {
       ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle = '#b48cff';
       st.pts.forEach(([lat, lon], i) => {
-        const u = U[i]/100, v = V[i]/100, kn = Math.hypot(u, v)*1.943844; if (kn < 0.05) return;
+        const m = stAdjust({x:U[i]/100, y:V[i]/100}, lat, lon, Date.now(), PX), u = m.x, v = m.y, kn = Math.hypot(u, v)*1.943844; if (kn < 0.05) return;
         const x = X(lon), y = Y(lat), ex = u/Math.hypot(u, v), ey = -v/Math.hypot(u, v), len = Math.min(26, 6 + kn*11);
         ctx.globalAlpha = st.q && st.q[i] === 0 ? 0.35 : 0.85;
         ctx.beginPath(); ctx.moveTo(x - ex*len/2, y - ey*len/2); ctx.lineTo(x + ex*(len/2 - 4), y + ey*(len/2 - 4)); ctx.stroke();
         arrowHead(ctx, x + ex*len/2, y + ey*len/2, ex, ey, 5);
       });
+      ctx.globalAlpha = 0.4;
+      for (const [lat, lon] of stHoles(st, d.land, 'pv' + pv.id)) {   // gaps in the model: from the neighbours
+        let ws = 0, u = 0, v = 0;
+        st.pts.forEach(([la, lo], i) => { const dd = stDist(lat, lon, la, lo); if (dd < 2500) { const wt = 1/Math.max(dd, 50)**2; ws += wt; u += wt*U[i]; v += wt*V[i]; } });
+        if (!ws) continue;
+        const m = stAdjust({x:u/ws/100, y:v/ws/100}, lat, lon, Date.now(), PX), kn = Math.hypot(m.x, m.y)*1.943844; if (kn < 0.05) continue;
+        const x = X(lon), y = Y(lat), ex = m.x/Math.hypot(m.x, m.y), ey = -m.y/Math.hypot(m.x, m.y), len = Math.min(26, 6 + kn*11);
+        ctx.beginPath(); ctx.moveTo(x - ex*len/2, y - ey*len/2); ctx.lineTo(x + ex*(len/2 - 4), y + ey*(len/2 - 4)); ctx.stroke();
+        arrowHead(ctx, x + ex*len/2, y + ey*len/2, ex, ey, 5);
+      }
       ctx.globalAlpha = 1;
       setText($('pvNote'), pv.live ? 'Tidal stream now (tide AUTO). On the water it follows you and the clock.' :
         'Tidal stream for ' + (when ? new Date(when).toLocaleDateString([], {weekday:'short'}) + ' ' + hhmmLocal(when) : 'one sample hour') + '. Live stream at your position, through the race, is SailHack Pro.');
     }
   } else setText($('pvNote'), navigator.onLine ? 'No tide model here yet: the map, buoys and line work everywhere.' : 'Connect once to load the preview.');
+  { const st = pv.st, PX = st && pv.live && st.hours ? {doc:st, dia:DM.v[pv.id] || [], learn:null} : null;
+    for (const dm of DM.v[pv.id] || []) drawDiamond(ctx, {x:X(dm.lon), y:Y(dm.lat)}, PX ? stAdjust(null, dm.lat, dm.lon, Date.now(), PX) : null, dm.n, v => ({x:v.x, y:-v.y})); }
   // buoys
   const small = d.buoys.length > 30;
   for (const b of d.buoys) drawBuoy(ctx, b, X(b.lon), Y(b.lat), hc, small);
@@ -3606,7 +3917,14 @@ $('pvbGo').onclick = () => openVenueSheet();
 $('pvbNo').onclick = () => { localStorage.setItem('sl.pvSeen', '1'); renderVenueUI(); };
 
 /* Tide map: the venue's stream over the next 24 hours, north up, for planning ashore or before the start. */
-let tmStart = 0;
+let tmStart = 0, tmInv = null, pvInv = null;
+function canvasTap(cv, inv, vid){
+  cv.addEventListener('click', e => {
+    if (!inv() || !vid()) return;
+    const r = cv.getBoundingClientRect(), p = inv()(e.clientX - r.left, e.clientY - r.top);
+    openDiamond(null, vid(), {lat:Math.round(p.lat*1e5)/1e5, lon:Math.round(p.lon*1e5)/1e5});
+  });
+}
 function openTideMap(){
   const d = streamDoc(); if (!d) return;
   tmStart = Math.floor(Date.now()/900000)*900000;
@@ -3624,6 +3942,7 @@ function drawTideMap(){
   for (const [la, lo] of d.pts) { la0 = Math.min(la0, la); la1 = Math.max(la1, la); lo0 = Math.min(lo0, lo); lo1 = Math.max(lo1, lo); }
   const cl = P.cl, sx = (lo1 - lo0)*cl, sy = la1 - la0, k = Math.min((w - 30)/sx, (h - 30)/sy);
   const X = lon => w/2 + (lon - (lo0 + lo1)/2)*cl*k, Y = lat => h/2 - (lat - (la0 + la1)/2)*k;
+  tmInv = (x, y) => ({lat:(la0 + la1)/2 - (y - h/2)/k, lon:(lo0 + lo1)/2 + (x - w/2)/(cl*k)});
   const hc = !!S.contrast;
   {
     ctx.fillStyle = hc ? 'rgba(60,90,60,.25)' : 'rgba(95,138,108,.3)'; ctx.beginPath();
@@ -3637,8 +3956,9 @@ function drawTideMap(){
   if (f >= 0 && f <= P.hours - 1) {
     const h0 = Math.floor(f), h1 = Math.min(P.hours - 1, h0 + 1), fr = f - h0, big = d.pts.length <= 60;
     ctx.lineWidth = 2; ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    const XX = stX();
     d.pts.forEach(([lat, lon], i) => {
-      const a = h0*P.n + i, b = h1*P.n + i, u = (d.u[a] + (d.u[b] - d.u[a])*fr)/100, v = (d.v[a] + (d.v[b] - d.v[a])*fr)/100;
+      const a = h0*P.n + i, b = h1*P.n + i, m = stAdjust({x:(d.u[a] + (d.u[b] - d.u[a])*fr)/100, y:(d.v[a] + (d.v[b] - d.v[a])*fr)/100}, lat, lon, t, XX), u = m.x, v = m.y;
       const kn = Math.hypot(u, v)*1.943844, x = X(lon), y = Y(lat); if (kn < 0.05) return;
       const ex = u/Math.hypot(u, v), ey = -v/Math.hypot(u, v), len = Math.min(30, 6 + kn*12);
       ctx.globalAlpha = d.q && d.q[i] === 0 ? 0.35 : 0.9; ctx.strokeStyle = ctx.fillStyle = '#b48cff';
@@ -3646,7 +3966,16 @@ function drawTideMap(){
       arrowHead(ctx, x + ex*len/2, y + ey*len/2, ex, ey, 6);
       if (big) ctx.fillText(kn.toFixed(1), x, y + 7);
     });
+    ctx.globalAlpha = 0.45;
+    for (const [lat, lon] of stHoles(d, landSources().flatMap(x => x.land), 'v' + landVer + (venue ? venue.id : ''))) {
+      const m = stAdjust(streamAt(d, lat, lon, t), lat, lon, t, XX); if (!m) continue;
+      const kn = Math.hypot(m.x, m.y)*1.943844, x = X(lon), y = Y(lat); if (kn < 0.05) continue;
+      const ex = m.x/Math.hypot(m.x, m.y), ey = -m.y/Math.hypot(m.x, m.y), len = Math.min(30, 6 + kn*12);
+      ctx.beginPath(); ctx.moveTo(x - ex*len/2, y - ey*len/2); ctx.lineTo(x + ex*(len/2 - 4), y + ey*(len/2 - 4)); ctx.stroke();
+      arrowHead(ctx, x + ex*len/2, y + ey*len/2, ex, ey, 6);
+    }
     ctx.globalAlpha = 1;
+    for (const dm of XX.dia) drawDiamond(ctx, {x:X(dm.lon), y:Y(dm.lat)}, stAdjust(null, dm.lat, dm.lon, t, {...XX, learn:null}), dm.n, v => ({x:v.x, y:-v.y}));
   }
   if (fix) { const x = X(fix.lon), y = Y(fix.lat); if (x > 0 && x < w && y > 0 && y < h) { ctx.fillStyle = '#2ee86a'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 2*Math.PI); ctx.fill(); } }
   ctx.fillStyle = '#8aa0b8'; ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('N ↑', 8, 8);
@@ -3655,6 +3984,8 @@ function drawTideMap(){
     day + ' ' + hhmmLocal(t) + (hw ? ' · HW ' + d.ref + (hw.hrs >= 0 ? ' +' : ' −') + Math.abs(hw.hrs).toFixed(1) + 'h' : ''));
 }
 $('tdMapBtn').onclick = openTideMap;
+canvasTap($('tmCanvas'), () => tmInv, () => streamDoc() && streamDoc().id);
+canvasTap($('pvCanvas'), () => pvInv, () => pv.id);
 $('tmTime').addEventListener('input', drawTideMap);
 $('tmNow').onclick = () => { tmStart = Math.floor(Date.now()/900000)*900000; $('tmTime').value = 0; drawTideMap(); };
 $('tmClose').onclick = () => { $('tideMap').hidden = true; };
