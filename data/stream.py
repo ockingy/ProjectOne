@@ -265,6 +265,18 @@ def write_report(rep, venue, doc, lats, lons, U, V, wet, cells):
                 rep.append(f"| {k:+d} | {st:03.0f}° | {rt:.1f} |")
 
 
+def preview(doc):
+    """The strongest hour of the first day: a single snapshot the free venue preview shows as a Pro teaser."""
+    n, best, bh = len(doc['pts']), -1, 0
+    for h in range(min(24, doc['hours'])):
+        sp = sum(math.hypot(doc['u'][h * n + i], doc['v'][h * n + i]) for i in range(n))
+        if sp > best:
+            best, bh = sp, h
+    t0 = parse_iso(doc['t0'])
+    return {'id': doc['id'], 't': iso(t0 + 3600 * bh), 'pts': doc['pts'], 'q': doc['q'],
+            'u': doc['u'][bh * n:(bh + 1) * n], 'v': doc['v'][bh * n:(bh + 1) * n], 'credit': CREDIT}
+
+
 def upload(files):
     need = ('R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_ENDPOINT')
     if not all(os.environ.get(k) for k in need):
@@ -321,6 +333,9 @@ def main():
             path = os.path.join(d, name)
             open(path, 'w').write(text)
             files.append((f"stream/{v['id']}/{name}", path))
+        path = os.path.join(d, 'preview.json')      # free teaser: one hour of stream, for the venue preview
+        json.dump(preview(doc), open(path, 'w'), separators=(',', ':'))
+        files.append((f"stream/{v['id']}/preview.json", path))
         index.append({'id': v['id'], 'date': date, 'hours': doc['hours'], 'pts': len(doc['pts']), 'kb': len(text) // 1024 + 1})
         log(f"  {len(doc['pts'])} points, {doc['hours']} hours, {len(doc['hw'])} HW/LW, {len(text) // 1024} KB")
     ipath = os.path.join(OUT, 'stream', 'index.json')

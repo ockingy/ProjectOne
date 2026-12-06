@@ -52,11 +52,31 @@ def land_for(zip_path, bbox):
     return out
 
 
-def buoys_for(bbox):
+def demo_spot(land, bbox, at=None):
+    """Deepest open-water point in the venue (farthest from land), for the app's venue preview:
+    a sample start line and Mark 1 are drawn around it. r = metres to the nearest land."""
+    import math
+    from shapely.geometry import Polygon
+    from shapely.ops import polylabel, unary_union
+    geom = unary_union([Polygon(p[0], p[1:]).buffer(0) for p in land]) if land else None
+    water = box(*bbox) if geom is None else box(*bbox).difference(geom)
+    parts = [water] if isinstance(water, Polygon) else list(getattr(water, 'geoms', []))
+    parts = [p for p in parts if isinstance(p, Polygon)]
+    if not parts:
+        return None
+    big = max(parts, key=lambda p: p.area)
+    from shapely.geometry import Point
+    pt = Point(at[1], at[0]) if at else polylabel(big, tolerance=0.0005)   # at = [lat, lon] from venues.json "demo"
+    d = big.exterior.distance(pt) if geom is None else geom.distance(pt)
+    r = d * 111195 * math.cos(math.radians(pt.y))      # conservative: east-west degrees are the short ones
+    return {'lat': r5(pt.y), 'lon': r5(pt.x), 'r': int(r)}
+
+
+def buoys_for(bbox, attempts=6):
     w, s, e, n = bbox
     q = ('[out:json][timeout:90];(node["seamark:type"~"^(buoy|beacon)_(lateral|cardinal|special_purpose|isolated_danger|safe_water)$"]'
          f'({s},{w},{n},{e}););out;')
-    for attempt in range(6):
+    for attempt in range(attempts):
         try:
             r = requests.post(OVERPASS[attempt % len(OVERPASS)], data={'data': q}, headers=UA, timeout=120)
             r.raise_for_status()
@@ -105,13 +125,13 @@ def main():
             buoys = json.load(open(old)).get('buoys', []) if os.path.exists(old) else []
             print('  Overpass unavailable: kept', len(buoys), 'buoys from the last build')
         doc = {'id': v['id'], 'name': v['name'], 'area': v.get('area', ''), 'bbox': v['bbox'], 'ref': v['ref'],
-               'land': land, 'buoys': buoys, 'credit': '© OpenStreetMap contributors'}
+               'land': land, 'buoys': buoys, 'demo': demo_spot(land, v['bbox'], v.get('demo')), 'credit': '© OpenStreetMap contributors'}
         text = json.dumps(doc, separators=(',', ':'))
         with open(os.path.join(OUT, v['id'] + '.json'), 'w') as f:
             f.write(text)
         pts = sum(len(r) for p in land for r in p)
         print(f'  {len(land)} land polygons, {pts} points, {len(buoys)} buoys, {len(text) // 1024} KB')
-        index.append({k: v[k] for k in ('id', 'name', 'area', 'bbox', 'ref')} | {'kb': len(text) // 1024 + 1, 'v': hashlib.sha1(text.encode()).hexdigest()[:10]})
+        index.append({k: v[k] for k in ('id', 'name', 'area', 'bbox', 'ref')} | {'quality': v.get('quality', 'good')} | {'kb': len(text) // 1024 + 1, 'v': hashlib.sha1(text.encode()).hexdigest()[:10]})
         time.sleep(5)   # be gentle with Overpass
     with open(os.path.join(OUT, 'index.json'), 'w') as f:
         json.dump({'venues': index}, f, separators=(',', ':'))

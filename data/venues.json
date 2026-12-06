@@ -1,10 +1,19 @@
 {
-  "_note": "Racing venues SailHack builds map and tide files for. bbox = [west, south, east, north] in degrees. ref = port named in the high-water line. channels = narrow water the 1.5 km tide model can't see (filled in by hand, phase 3). refPos = [lat, lon] of the high-water reference port. checks = optional [{name, lat, lon}] spots (e.g. your chart's tidal diamonds) that the stream job reports hour by hour for comparison. fix = minutes added to the model's high (hw) and low (lw) water times so they match the published tide tables (checked against Nov-Dec 2026 tables); the stream is time-stretched between them. hwFrom = take high water from another venue (Poole: the model can't see inside the harbour, so its stream is timed from HW Portsmouth).",
-  "venues": [
-    {"id": "brightlingsea", "name": "Brightlingsea", "area": "Colne and Blackwater", "bbox": [0.8, 51.7, 1.1, 51.84], "ref": "Brightlingsea", "refPos": [51.795, 1.015], "fix": {"hw": 17, "lw": 6}},
-    {"id": "medway", "name": "Medway", "area": "Sheerness to Rochester", "bbox": [0.45, 51.36, 0.85, 51.5], "ref": "Sheerness", "refPos": [51.446, 0.743], "fix": {"hw": 21, "lw": -6}},
-    {"id": "solent", "name": "Solent", "area": "Hurst to Selsey", "bbox": [-1.6, 50.7, -1.0, 50.86], "ref": "Portsmouth", "refPos": [50.795, -1.108]},
-    {"id": "weymouth", "name": "Weymouth", "area": "Weymouth Bay and Portland Harbour", "bbox": [-2.55, 50.52, -2.3, 50.65], "ref": "Weymouth", "refPos": [50.607, -2.445]},
-    {"id": "poole", "name": "Poole", "area": "Poole Bay and Harbour", "bbox": [-2.05, 50.6, -1.75, 50.73], "ref": "Poole Entrance", "refPos": [50.677, -1.947], "hwFrom": "solent"}
-  ]
+ "_note": "Racing venues SailHack builds map and tide files for. bbox = [west, south, east, north] in degrees. ref = port named in the high-water line. channels = narrow water the 1.5 km tide model can't see (filled in by hand, phase 3). refPos = [lat, lon] of the high-water reference port. checks = optional [{name, lat, lon}] spots (e.g. your chart's tidal diamonds) that the stream job reports hour by hour for comparison. fix = minutes added to the model's high (hw) and low (lw) water times so they match the published tide tables (checked against Nov-Dec 2026 tables); the stream is time-stretched between them. hwFrom = take high water from another venue (Poole: the model can't see inside the harbour, so its stream is timed from HW Portsmouth). quality = how well the 1.5 km model sees this water: fair (open parts fine, narrow channels not) or poor (mostly narrower than the model grid); the app says so in tide AUTO. Venues without fix are not yet checked against tide tables.",
+ "venues": [
+  {"id": "brightlingsea", "name": "Brightlingsea", "area": "Colne and Blackwater", "bbox": [0.8, 51.7, 1.1, 51.84], "ref": "Brightlingsea", "refPos": [51.795, 1.015], "fix": {"hw": 17, "lw": 6}},
+  {"id": "medway", "name": "Medway", "area": "Sheerness to Rochester", "bbox": [0.45, 51.36, 0.85, 51.5], "ref": "Sheerness", "refPos": [51.446, 0.743], "fix": {"hw": 21, "lw": -6}},
+  {"id": "solent", "name": "Solent", "area": "Hurst to Selsey", "bbox": [-1.6, 50.7, -1.0, 50.86], "ref": "Portsmouth", "refPos": [50.795, -1.108], "demo": [50.785, -1.27]},
+  {"id": "weymouth", "name": "Weymouth", "area": "Weymouth Bay and Portland Harbour", "bbox": [-2.55, 50.52, -2.3, 50.65], "ref": "Weymouth", "refPos": [50.607, -2.445]},
+  {"id": "poole", "name": "Poole", "area": "Poole Bay and Harbour", "bbox": [-2.05, 50.6, -1.75, 50.73], "ref": "Poole Entrance", "refPos": [50.677, -1.947], "hwFrom": "solent"},
+  {"id": "torbay", "name": "Torbay", "area": "Torquay to Brixham", "bbox": [-3.58, 50.36, -3.42, 50.49], "ref": "Torquay", "refPos": [50.46, -3.525]},
+  {"id": "plymouth", "name": "Plymouth", "area": "Plymouth Sound", "bbox": [-4.25, 50.29, -4.05, 50.38], "ref": "Plymouth (Devonport)", "refPos": [50.36, -4.17]},
+  {"id": "falmouth", "name": "Falmouth", "area": "Falmouth Bay and Carrick Roads", "bbox": [-5.12, 50.08, -4.95, 50.22], "ref": "Falmouth", "refPos": [50.15, -5.05]},
+  {"id": "hayling", "name": "Hayling Bay", "area": "Hayling Island to Selsey", "bbox": [-1.0, 50.68, -0.82, 50.785], "ref": "Chichester Harbour entrance", "refPos": [50.775, -0.94]},
+  {"id": "chichester", "name": "Chichester Harbour", "area": "Itchenor, Bosham and Emsworth channels", "bbox": [-0.98, 50.785, -0.77, 50.86], "ref": "Chichester Harbour entrance", "refPos": [50.785, -0.94], "quality": "fair"},
+  {"id": "pwllheli", "name": "Pwllheli and Abersoch", "area": "Tremadog Bay", "bbox": [-4.56, 52.74, -4.33, 52.9], "ref": "Pwllheli", "refPos": [52.875, -4.39]},
+  {"id": "clyde", "name": "Largs and Cumbrae", "area": "Firth of Clyde", "bbox": [-4.99, 55.7, -4.82, 55.86], "ref": "Millport", "refPos": [55.75, -4.91]},
+  {"id": "strangford", "name": "Strangford Lough", "area": "Strangford Lough and the narrows", "bbox": [-5.74, 54.34, -5.5, 54.6], "ref": "Strangford", "refPos": [54.37, -5.55], "quality": "fair"},
+  {"id": "burnham", "name": "Burnham-on-Crouch", "area": "River Crouch and the Whitaker Channel", "bbox": [0.74, 51.57, 1.0, 51.67], "ref": "Burnham-on-Crouch", "refPos": [51.62, 0.81], "quality": "poor"}
+ ]
 }

@@ -5,7 +5,7 @@ For each venue it loads the 15-minute model sea level around the reference port,
 nearby. It also prints the UKHO EasyTide predictions for the reference ports (when reachable), so the
 two can be compared cell by cell. Output goes to the log; nothing is uploaded.
 
-Env: CMEMS_USERNAME / CMEMS_PASSWORD, optional START (YYYY-MM-DD, default 35 days ago).
+Env: CMEMS_USERNAME / CMEMS_PASSWORD, optional START (YYYY-MM-DD, default 2 days ago).
 """
 import json, math, os, sys, urllib.request, datetime as dt
 import numpy as np
@@ -15,8 +15,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SSH15 = 'cmems_mod_nws_phy-ssh_anfc_1.5km-2D_PT15M-i'
 DETIDED = 'cmems_mod_nws_phy-ssh_anfc_1.5km-2D-detided_PT1H-i'
 DLAT, DLON = 0.05, 0.08
-STATIONS = {'brightlingsea': 'Brightlingsea', 'medway': 'Sheerness', 'solent': 'Portsmouth',
-            'weymouth': 'Weymouth', 'poole': 'Poole'}
+STATIONS = {'brightlingsea': 'Brightlingsea', 'medway': 'Sheerness', 'solent': 'Portsmouth', 'weymouth': 'Weymouth',
+            'poole': 'Poole', 'torbay': 'Torquay', 'plymouth': 'Plymouth', 'falmouth': 'Falmouth',
+            'hayling': 'Chichester Harbour', 'chichester': 'Chichester Harbour', 'pwllheli': 'Pwllheli',
+            'clyde': 'Millport', 'strangford': 'Strangford', 'burnham': 'Burnham-on-Crouch'}
 
 
 def log(*a):
@@ -63,22 +65,60 @@ def fmt(ev, base):
     return ' '.join(f"{k}{int(round((t - base) / 60))}:{int(round(h * 100))}" for k, t, h in ev)
 
 
+def gk(d, *names):
+    """Case-insensitive key lookup (EasyTide's JSON has changed case before)."""
+    low = {k.lower(): v for k, v in d.items()} if isinstance(d, dict) else {}
+    for n in names:
+        if n.lower() in low:
+            return low[n.lower()]
+    return None
+
+
 def easytide():
+    """{venue id: [(kind 'H'|'L', epoch s)]} from UKHO EasyTide's free 7-day predictions (times in UTC)."""
+    out = {}
     try:
         req = lambda u: json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=30))
         st = req('https://easytide.admiralty.co.uk/Home/GetStations')
-        feats = st.get('features', st) if isinstance(st, dict) else st
+        feats = gk(st, 'features') or st if isinstance(st, dict) else st
+        props = lambda f: gk(f, 'properties') or f
+        name_of = lambda f: str(gk(props(f), 'Name') or '')
         for vid, name in STATIONS.items():
-            hits = [f for f in feats if f.get('properties', {}).get('Name', '').lower() == name.lower()]
+            hits = [f for f in feats if name_of(f).lower() == name.lower()] or [f for f in feats if name.lower() in name_of(f).lower()]
             if not hits:
-                hits = [f for f in feats if name.lower() in f.get('properties', {}).get('Name', '').lower()]
-            for f in hits[:2]:
-                sid = f['properties'].get('Id')
-                d = req(f'https://easytide.admiralty.co.uk/Home/GetPredictionData?stationId={sid}')
-                ev = ' '.join(f"{e['EventType'][0]}{e['DateTime'][:16]}:{e.get('Height')}" for e in d.get('tidalEventList', []))
-                log(f"ET {vid} {sid} {f['properties'].get('Name')} | {ev}")
+                log(f'ET {vid}: no station named {name}')
+                continue
+            f = hits[0]
+            sid = gk(props(f), 'Id')
+            d = req(f'https://easytide.admiralty.co.uk/Home/GetPredictionData?stationId={sid}')
+            evs = gk(d, 'tidalEventList') or []
+            if not evs:
+                log(f'ET {vid}: unexpected reply {json.dumps(d)[:400]}')
+                continue
+            pairs = []
+            for e in evs:
+                kind, when = str(gk(e, 'EventType') or ''), str(gk(e, 'DateTime') or '')
+                if not kind or not when:
+                    continue
+                t = dt.datetime.fromisoformat(when.replace('Z', '+00:00'))
+                t = t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+                pairs.append(('H' if kind.lower().startswith('high') or kind == '0' else 'L', t.timestamp()))
+            out[vid] = pairs
+            log(f"ET {vid} {sid} {name_of(f)} | " + ' '.join(f"{k}{dt.datetime.fromtimestamp(t, dt.timezone.utc):%m-%dT%H:%M}" for k, t in pairs))
     except Exception as ex:
         log('EasyTide not reachable:', str(ex)[:300])
+    return out
+
+
+def compare(vid, model, table):
+    """Mean minutes model minus table for HW and LW, matching each table event to the nearest model one within 2 h."""
+    res = {'H': [], 'L': []}
+    for k, t in table:
+        c = [(mt - t) / 60 for mk, mt, _ in model if mk == k and abs(mt - t) < 7200]
+        if c:
+            res[k].append(min(c, key=abs))
+    txt = ' '.join(f"{k}W n{len(v)} mean {np.mean(v):+.0f} sd {np.std(v):.0f} min" for k, v in res.items() if v)
+    log(f'CMP {vid} | model minus EasyTide: {txt or "no matches"}')
 
 
 def main():
@@ -86,11 +126,11 @@ def main():
         sys.exit('no Copernicus login')
     now = dt.datetime.now(dt.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     t0 = dt.datetime.strptime(os.environ['START'], '%Y-%m-%d').replace(tzinfo=dt.timezone.utc) if os.environ.get('START') \
-        else now - dt.timedelta(days=35)
+        else now - dt.timedelta(days=2)
     t1 = now + dt.timedelta(days=7)
     base = t0.timestamp()
     log(f'BASE {t0:%Y-%m-%dT%H:%MZ} (times below are minutes after this; heights cm vs model mean sea level)')
-    easytide()
+    et = easytide()
     cfg = json.load(open(os.path.join(ROOT, 'data', 'venues.json')))
     for v in cfg['venues']:
         lat, lon = v['refPos']
@@ -114,6 +154,7 @@ def main():
             td = d['time'].values.astype('datetime64[s]').astype('int64').astype(float)
             D = d.values
         lats, lons = z['latitude'].values, z['longitude'].values
+        best = (1e9, [])
         for j, la in enumerate(lats):
             for i, lo in enumerate(lons):
                 s = Z[:, j, i]
@@ -126,6 +167,10 @@ def main():
                     log(f"T {v['id']} {la:.4f} {lon_fmt(lo)} {dist:.1f}km | {fmt(extremes(tide, tz), base)}")
                 if dist < 1.2:
                     log(f"A {v['id']} {la:.4f} {lon_fmt(lo)} {dist:.1f}km | {fmt(extremes(s, tz), base)}")
+                if dist < best[0]:
+                    best = (dist, extremes(tide, tz))
+        if et.get(v['id']):
+            compare(v['id'], best[1], et[v['id']])
 
 
 def lon_fmt(x):

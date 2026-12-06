@@ -11,6 +11,7 @@
      POST /redeem          {code, email, device}            -> {session, token}  free (comp) codes, no payment
      GET  /data/stream/index.json                           -> which venues have tide files (public)
      GET  /data/stream/<venue>/latest.json                  -> 7 days of tidal stream + HW (Pro: Authorization: Bearer <licence token>)
+     GET  /data/coast/index.json, /data/coast/<i>_<j>.json   -> free UK and Ireland coast map squares (.github/workflows/coast.yml)
 
    Bindings: DB (D1), DATA (R2 bucket sailhack-data, filled daily by .github/workflows/stream.yml)
    Secrets (wrangler secret put ...): PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK (ECDSA P-256 private JWK), RESEND_API_KEY
@@ -256,9 +257,9 @@ async function proToken(req, env) {
 // stream/index.json is public; per-venue stream files are Pro (tide AUTO). Venue maps are free and served
 // by GitHub Pages from sailhack.com/venues/, not from here.
 async function data(req, env, key) {
-  const m = /^stream\/(index\.json|[a-z0-9-]+\/(latest|\d{4}-\d{2}-\d{2})\.json)$/.exec(key);
+  const m = /^(stream\/(index\.json|[a-z0-9-]+\/(latest|preview|\d{4}-\d{2}-\d{2})\.json)|coast\/(index\.json|\d{1,3}_\d{1,3}\.json))$/.exec(key);
   if (!m) return json({error: 'not found'}, 404);
-  const pro = key !== 'stream/index.json';
+  const pro = key.startsWith('stream/') && key !== 'stream/index.json' && !key.endsWith('/preview.json');   // coast squares and the one-hour preview are free
   if (pro && !await proToken(req, env)) return json({error: 'pro'}, 402);
   const cache = caches.default, ck = new Request('https://cache.sailhack.internal/' + key);
   let res = await cache.match(ck);
