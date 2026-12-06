@@ -44,11 +44,14 @@ def open_vars(ds_id, variables, bbox, t0, t1):
     w, s, e, n = bbox
     kw = dict(dataset_id=ds_id, variables=variables, minimum_longitude=w - PAD, maximum_longitude=e + PAD,
               minimum_latitude=s - PAD, maximum_latitude=n + PAD,
-              start_datetime=t0.strftime('%Y-%m-%dT%H:%M:%S'), end_datetime=t1.strftime('%Y-%m-%dT%H:%M:%S'))
+              start_datetime=t0.strftime('%Y-%m-%dT%H:%M:%S'), end_datetime=t1.strftime('%Y-%m-%dT%H:%M:%S'),
+              username=os.environ['COPERNICUSMARINE_SERVICE_USERNAME'], password=os.environ['COPERNICUSMARINE_SERVICE_PASSWORD'])
     try:
         ds = cm.open_dataset(**kw, minimum_depth=0, maximum_depth=1)
     except Exception:
         ds = cm.open_dataset(**kw)
+    if ds is None:
+        raise RuntimeError('no data returned (check the Copernicus login)')
     if 'depth' in ds.dims:
         ds = ds.isel(depth=0)
     return ds.load()
