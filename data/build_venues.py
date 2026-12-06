@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'venues')
 TOL = 0.00008          # simplify tolerance in degrees (~9 m north-south, ~5 m east-west)
 MIN_AREA = 2e-7        # drop specks of land under ~1,500 m2
-OVERPASS = 'https://overpass-api.de/api/interpreter'
+OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
 UA = {'User-Agent': 'SailHack-venue-builder/1.0 (sailing race app; weekly job)'}
 
 # OSM seamark:type -> short kind used by the app
@@ -56,9 +56,9 @@ def buoys_for(bbox):
     w, s, e, n = bbox
     q = ('[out:json][timeout:90];(node["seamark:type"~"^(buoy|beacon)_(lateral|cardinal|special_purpose|isolated_danger|safe_water)$"]'
          f'({s},{w},{n},{e}););out;')
-    for attempt in range(4):
+    for attempt in range(6):
         try:
-            r = requests.post(OVERPASS, data={'data': q}, headers=UA, timeout=120)
+            r = requests.post(OVERPASS[attempt % len(OVERPASS)], data={'data': q}, headers=UA, timeout=120)
             r.raise_for_status()
             js = r.json()
             if js.get('remark'):          # Overpass reports timeouts and overload here, with a partial (often empty) result
@@ -66,7 +66,7 @@ def buoys_for(bbox):
             break
         except Exception as ex:
             print('  overpass retry', attempt + 1, ex)
-            time.sleep(20 * (attempt + 1))
+            time.sleep(10 * (attempt + 1))
     else:
         raise RuntimeError('Overpass failed')
     out = []
@@ -98,7 +98,12 @@ def main():
     for v in cfg['venues']:
         print('venue', v['id'])
         land = land_for(zip_path, v['bbox'])
-        buoys = buoys_for(v['bbox'])
+        try:
+            buoys = buoys_for(v['bbox'])
+        except RuntimeError:
+            old = os.path.join(OUT, v['id'] + '.json')     # all Overpass servers busy: keep last week's buoys
+            buoys = json.load(open(old)).get('buoys', []) if os.path.exists(old) else []
+            print('  Overpass unavailable: kept', len(buoys), 'buoys from the last build')
         doc = {'id': v['id'], 'name': v['name'], 'area': v.get('area', ''), 'bbox': v['bbox'], 'ref': v['ref'],
                'land': land, 'buoys': buoys, 'credit': '© OpenStreetMap contributors'}
         text = json.dumps(doc, separators=(',', ':'))
