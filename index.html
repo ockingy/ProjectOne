@@ -496,7 +496,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
       <button data-tide="set" data-d="-10">−10°</button><button id="tideNone">NONE</button><button data-tide="set" data-d="10">+10°</button>
       <button data-tide="rate" data-d="-0.1">−0.1kn</button><button id="tideMode">MANUAL</button><button data-tide="rate" data-d="0.1">+0.1kn</button>
     </div>
-    <p class="hint help">Direction is where the tide flows <b>to</b> (°True). Adjust as you go: changes apply straight away to shift tracking, laylines and the start-line drift. TABLE uses the tidal diamond you entered in SETTINGS; the buttons then nudge it for local effects.</p>
+    <p class="hint help">Direction is where the tide flows <b>to</b> (°True). Adjust as you go: changes apply straight away to shift tracking, laylines and the start-line drift. TABLE uses the tidal diamond you entered in SETTINGS. AUTO (Pro) uses the model stream for your venue at your position, timed to the tide tables; the buttons then nudge it for local effects. Times show in your phone’s clock, so BST is automatic.</p>
   </div>
 </section>
 
@@ -641,6 +641,17 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <p class="hint" style="margin:8px 0 0">Position from OpenStreetMap volunteers. Check it against the sailing instructions.</p>
   </div>
 </div>
+<div id="streamPro" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2>Tide AUTO <span class="hint">SailHack Pro</span></h2>
+    <p class="mid-read" style="text-align:left;font-size:16px;margin:0 0 8px">Tidal stream from the Copernicus Marine forecast for your venue, updated daily and saved for offline. It moves with you and the clock, and the laylines allow for the tide along the leg.</p>
+    <p class="hint" style="margin:0 0 8px">Generated using E.U. Copernicus Marine Service Information. A model, not a guarantee: check it against your chart.</p>
+    <input type="text" inputmode="email" id="spEmail" placeholder="Email" autocomplete="email" autocapitalize="off">
+    <input type="text" id="spCode" placeholder="Pro code" autocapitalize="characters" style="margin-top:6px">
+    <div class="grid2" style="margin-top:6px"><button id="spGo" class="vn-go">UNLOCK</button><button id="spClose">CLOSE</button></div>
+    <p class="hint" id="spMsg" style="margin:8px 0 0"></p>
+  </div>
+</div>
 <div id="markSheet" class="overlay" hidden>
   <div class="sheet-in">
     <h2>Mark 1</h2>
@@ -746,7 +757,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.13.0';
+const VERSION = '1.14.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -964,6 +975,7 @@ function tideRow(i, f){
   return {x:rate*Math.sin(dir*D2R), y:rate*Math.cos(dir*D2R)};
 }
 function tideBase(){
+  if (TD.mode === 'auto') return autoTide() || {set:TD.set, rate:TD.rate, fallback:true};
   if (TD.mode !== 'table') return {set:TD.set, rate:TD.rate};
   const hw = hwTime(); if (hw == null) return null;
   const hrs = (Date.now() - hw)/3600000, h = Math.max(-6, Math.min(6, hrs));
@@ -977,12 +989,90 @@ function tideBase(){
 function tideNow(){
   if (!TD.on) return null;
   const b = tideBase(); if (!b) return null;
-  if (TD.mode === 'table') return {set:norm360(b.set + TD.adjSet), rate:Math.max(0, b.rate + TD.adjRate), hrs:b.hrs};
+  if (TD.mode === 'table' || (TD.mode === 'auto' && !b.fallback)) return {set:norm360(b.set + TD.adjSet), rate:Math.max(0, b.rate + TD.adjRate), hrs:b.hrs};
   return b;
+}
+const tideAdjusting = () => TD.mode === 'table' || (TD.mode === 'auto' && !tideBase().fallback);
+/* Tide AUTO at the boat (or the boat end before the first fix): model stream for now, null if there's none. */
+function autoTide(){
+  const d = streamDoc(), p = fix || L.boat;
+  if (!d || !p) return null;
+  const now = Date.now(), v = streamAt(d, p.lat, p.lon, now); if (!v) return null;
+  const hw = stHw(d, now);
+  return {set:brgOf(v.x, v.y), rate:Math.hypot(v.x, v.y)*1.943844, hrs:hw ? hw.hrs : null, hwT:hw ? hw.t : null};
+}
+/* Tide for laylines: in AUTO, the stream averaged along the leg from the boat to the mark, with your nudges. */
+function tideVecLeg(a, b){
+  const d = TD.on && TD.mode === 'auto' && streamDoc();
+  const v = d && a && b ? streamLeg(d, a, b, Date.now()) : null;
+  if (!v) return tideVec();
+  const rate = Math.max(0, Math.hypot(v.x, v.y) + TD.adjRate*0.514444), dir = (brgOf(v.x, v.y) + TD.adjSet)*D2R;
+  return {x:rate*Math.sin(dir), y:rate*Math.cos(dir)};
 }
 function tideVec(){ const t = tideNow(); if (!t || !t.rate) return {x:0, y:0}; const r = t.rate*0.514444; return {x:r*Math.sin(t.set*D2R), y:r*Math.cos(t.set*D2R)}; }
 function waterVel(){ const v = (Date.now() - velT) < 6000 ? vel : {x:0, y:0}, t = tideVec(); return {x:v.x - t.x, y:v.y - t.y}; }
 function waterCourse(){ const w = waterVel(); return Math.hypot(w.x, w.y) > 0.3 ? brgOf(w.x, w.y) : null; }
+
+/* tide-auto:begin. Tide AUTO maths, no page access (tested by tests/tide.test.mjs).
+   Everything is UTC epoch milliseconds; only hhmmLocal() turns a time into the phone's clock (GMT or BST). */
+const ST_M = 111195;   // metres per degree of latitude
+function stPrep(doc){
+  if (doc._p) return doc._p;
+  const lat0 = doc.pts.reduce((a, p) => a + p[0], 0)/doc.pts.length, cl = Math.cos(lat0*Math.PI/180);
+  return doc._p = {
+    t0:Date.parse(doc.t0), n:doc.pts.length, hours:doc.hours, step:(doc.step || 3600)*1000, cl,
+    xy:doc.pts.map(p => [p[1]*cl*ST_M, p[0]*ST_M]),
+    warp:(doc.warp || []).map(([m, t]) => [m*1000, t*1000]),
+    hw:(doc.hw || []).map(x => ({k:x.k, t:Date.parse(x.t), h:x.h}))
+  };
+}
+// clock time -> model time: stretched between the corrected high and low waters (see data/stream.py apply_fix)
+function stModelT(P, t){
+  const w = P.warp; if (!w.length) return t;
+  if (t <= w[0][1]) return t - (w[0][1] - w[0][0]);
+  for (let i = 0; i < w.length - 1; i++) { const a = w[i], b = w[i + 1]; if (t <= b[1]) return a[0] + (t - a[1])*(b[0] - a[0])/(b[1] - a[1]); }
+  const z = w[w.length - 1]; return t - (z[1] - z[0]);
+}
+function stNearest(P, lat, lon, k){
+  const x = lon*P.cl*ST_M, y = lat*ST_M, best = [];
+  P.xy.forEach(([px, py], i) => {
+    const d = Math.hypot(px - x, py - y);
+    if (best.length < k || d < best[best.length - 1].d) { best.push({i, d}); best.sort((a, b) => a.d - b.d); if (best.length > k) best.pop(); }
+  });
+  return best;
+}
+/* Stream at a place and time: {x, y} in m/s flowing to east/north, or null (outside the model area or time). */
+function streamAt(doc, lat, lon, t){
+  const P = stPrep(doc), f = (stModelT(P, t) - P.t0)/P.step;
+  if (!(f >= 0) || f > P.hours - 1) return null;
+  const near = stNearest(P, lat, lon, 3).filter(p => p.d < 4000);
+  if (!near.length) return null;
+  const h0 = Math.floor(f), h1 = Math.min(P.hours - 1, h0 + 1), fr = f - h0;
+  let ws = 0, u = 0, v = 0;
+  for (const {i, d} of near) {
+    const wt = (doc.q && doc.q[i] === 0 ? 0.3 : 1)/Math.max(d, 50)**2, a = h0*P.n + i, b = h1*P.n + i;
+    u += wt*(doc.u[a] + (doc.u[b] - doc.u[a])*fr); v += wt*(doc.v[a] + (doc.v[b] - doc.v[a])*fr); ws += wt;
+  }
+  return {x:u/ws/100, y:v/ws/100};
+}
+/* Average stream along a leg (5 points from a to b), so laylines allow for the tide you'll actually sail through. */
+function streamLeg(doc, a, b, t, n = 5){
+  let x = 0, y = 0, c = 0;
+  for (let i = 0; i < n; i++) {
+    const f = i/(n - 1), s = streamAt(doc, a.lat + (b.lat - a.lat)*f, a.lon + (b.lon - a.lon)*f, t);
+    if (s) { x += s.x; y += s.y; c++; }
+  }
+  return c ? {x:x/c, y:y/c} : null;
+}
+/* Nearest high water to t: {t, hrs since HW (negative = before)}. */
+function stHw(doc, t){
+  let best = null;
+  for (const x of stPrep(doc).hw) if (x.k === 'HW' && (!best || Math.abs(x.t - t) < Math.abs(best.t - t))) best = x;
+  return best && {t:best.t, hrs:(t - best.t)/3600000};
+}
+const stEnd = doc => { const P = stPrep(doc); return P.t0 + (P.hours - 1)*P.step; };
+const hhmmLocal = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+/* tide-auto:end */
 
 /* ---------------- line geometry ---------------- */
 function lineGeom(){
@@ -1260,7 +1350,7 @@ function raceUpdate(){
 /* Layline directions from the mark = reverse of the ground track on each tack (close-hauled through the water + tide). */
 function layDirs(){
   const w = windRef(); if (w == null) return null;
-  const A = tackAng(), vb = RC.vb || 2.5, t = tideVec();
+  const A = tackAng(), vb = RC.vb || 2.5, t = W.mark && fix ? tideVecLeg(fix, W.mark) : tideVec();
   const gt = hdg => { const g = {x:vb*Math.sin(hdg*D2R) + t.x, y:vb*Math.cos(hdg*D2R) + t.y}, l = Math.hypot(g.x, g.y) || 1; return {x:g.x/l, y:g.y/l}; };
   const gs = gt(w - A/2), gp = gt(w + A/2);                 // ground tracks on starboard / port
   return {w, A, gs, gp, sd:brgOf(-gs.x, -gs.y), pd:brgOf(-gp.x, -gp.y), es:{x:-gs.x, y:-gs.y}, ep:{x:-gp.x, y:-gp.y}};
@@ -1515,6 +1605,7 @@ function renderView(c, rem, up){
 
   // venue map: shoreline and buoys under everything else
   if (venue) drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen});
+  if (TD.on && TD.mode === 'auto' && lay('stream')) drawStream({ctx, w, h, S2, ref, vec, onScreen});
 
   // wind ladder: rungs square to the wind now, every 100 m (or the grid step), upwind only
   const wNow = implNow() ?? wr;
@@ -1724,7 +1815,7 @@ function renderView(c, rem, up){
     ctx.strokeStyle = '#b48cff'; ctx.fillStyle = '#b48cff'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(ax - td.x*14, ay - td.y*14); ctx.lineTo(ax + td.x*8, ay + td.y*8); ctx.stroke();
     arrowHead(ctx, ax + td.x*16, ay + td.y*16, td.x, td.y, 9);
-    ctx.font = '700 10px system-ui,sans-serif'; ctx.fillText('TIDE ' + tn.rate.toFixed(1), ax + 6, ay + 26);
+    ctx.font = '700 10px system-ui,sans-serif'; ctx.fillText('TIDE ' + (TD.mode === 'auto' ? (tideBase().fallback ? 'MANUAL ' : 'AUTO ') : '') + tn.rate.toFixed(1), ax + 6, ay + 26);
   }
 
   // wind arrows (top left): grey = mean wind, coloured = the wind now
@@ -1942,7 +2033,7 @@ function raceReadouts(){
 }
 const shortName = n => n.length > 18 ? n.slice(0, 17) + '…' : n;
 
-const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)'], ['land', 'Shoreline (venue map)'], ['buoys', 'Buoys (venue map)']];
+const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)'], ['land', 'Shoreline (venue map)'], ['buoys', 'Buoys (venue map)'], ['stream', 'Tidal stream arrows (tide AUTO)']];
 function buildLayers(){
   $$('.layers').forEach(box => {
     box.innerHTML = LAYERS.map(([k, t]) => '<label class="sw">' + t + '<input type="checkbox" data-layer="' + k + '"></label>').join('');
@@ -2127,9 +2218,10 @@ function tideUI(){
   $('tideArrow').style.transform = 'rotate(' + (t ? t.set : 0) + 'deg)';
   $('tideArrow').style.visibility = t && t.rate ? 'visible' : 'hidden';
   setText($('tideRead'), !TD.on ? 'OFF' : !t ? '--' : deg(t.set) + ' ' + t.rate.toFixed(1) + 'kn');
-  setText($('tideMode'), TD.mode === 'table' ? 'TABLE' : 'MANUAL');
+  setText($('tideMode'), TD.mode === 'table' ? 'TABLE' : TD.mode === 'auto' ? 'AUTO' : 'MANUAL');
   let sub = '';
-  if (TD.mode === 'table') {
+  if (TD.mode === 'auto') sub = autoSub(b);
+  else if (TD.mode === 'table') {
     if (!b) sub = 'table needs HW time and rows';
     else sub = 'HW' + (b.hrs >= 0 ? '+' : '−') + Math.abs(b.hrs).toFixed(1) + 'h · table ' + deg(b.set) + ' ' + b.rate.toFixed(1) + 'kn' +
       (TD.adjSet || TD.adjRate ? ' · adjusted ' + signed(TD.adjSet, '°') + ' ' + (TD.adjRate >= 0 ? '+' : '−') + Math.abs(TD.adjRate).toFixed(1) + 'kn' : '');
@@ -2148,14 +2240,37 @@ function buildTideTable(){
   tb.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => { TD.rows[+inp.dataset.row][inp.dataset.k] = inp.value.trim().replace(',', '.'); saveTD(); tideUI(); }));
   $('tdHw').value = TD.hw; $('tdRange').value = TD.range;
 }
+function autoSub(b){
+  const d = streamDoc(), adj = TD.adjSet || TD.adjRate ? ' · adjusted ' + signed(TD.adjSet, '°') + ' ' + (TD.adjRate >= 0 ? '+' : '−') + Math.abs(TD.adjRate).toFixed(1) + 'kn' : '';
+  if (!TD.on) return 'not applied';
+  if (!b.fallback) {
+    const age = Date.now() - Date.parse(d.t0), day = new Date(Date.parse(d.t0)).toLocaleDateString([], {weekday:'short', day:'numeric'});
+    return (b.hwT ? 'HW ' + d.ref + ' ' + hhmmLocal(b.hwT) + ' (HW' + (b.hrs >= 0 ? '+' : '−') + Math.abs(b.hrs).toFixed(1) + 'h)' : 'model stream') +
+      adj + (age > 36*3600000 ? ' · forecast from ' + day + ', connect to update' : '');
+  }
+  const why = !streamVenueId() ? 'needs a venue map' : sInfo.state === 'pro' ? 'is Pro: tap AUTO' :
+    !d ? (!navigator.onLine ? 'connect once to download the forecast' : sInfo.state === 'error' ? 'could not download the forecast' : 'loading the forecast…') :
+    Date.now() > stEnd(d) ? 'forecast ran out, connect to update' : 'you are outside the tide model';
+  return 'AUTO ' + why + ' · using MANUAL';
+}
 $$('[data-tide]').forEach(b => b.addEventListener('click', () => {
   const d = +b.dataset.d, k = b.dataset.tide;
-  if (TD.mode === 'table') { if (k === 'set') TD.adjSet += d; else TD.adjRate = Math.round((TD.adjRate + d)*10)/10; }
+  if (tideAdjusting()) { if (k === 'set') TD.adjSet += d; else TD.adjRate = Math.round((TD.adjRate + d)*10)/10; }
   else if (k === 'set') TD.set = norm360(TD.set + d); else TD.rate = Math.max(0, Math.round((TD.rate + d)*10)/10);
   TD.on = true; saveTD(); buzz(30); tideUI(); renderNow();
 }));
 $('tideNone').onclick = () => { TD.on = false; TD.adjSet = 0; TD.adjRate = 0; saveTD(); toast('Tide off'); tideUI(); renderNow(); };
-$('tideMode').onclick = () => { TD.mode = TD.mode === 'table' ? 'manual' : 'table'; TD.adjSet = 0; TD.adjRate = 0; TD.on = true; saveTD(); toast(TD.mode === 'table' ? 'Tide from table' : 'Manual tide'); tideUI(); renderNow(); };
+// MANUAL -> TABLE -> AUTO (Pro, needs a venue) -> MANUAL
+$('tideMode').onclick = () => {
+  let next = TD.mode === 'manual' ? 'table' : TD.mode === 'table' ? 'auto' : 'manual';
+  if (next === 'auto' && !streamVenueId()) { toast('Tide AUTO needs a venue map: pick one on the WIND tab', 3500); next = 'manual'; }
+  else if (next === 'auto' && !proTok()) { openStreamPro(); next = 'manual'; }
+  const sheet = !$('streamPro').hidden;
+  TD.mode = next; TD.adjSet = 0; TD.adjRate = 0; TD.on = true; saveTD();
+  if (!sheet) toast(next === 'table' ? 'Tide from table' : next === 'auto' ? 'Tide AUTO: model stream for ' + (streamVenueName() || 'this venue') : 'Manual tide');
+  if (next === 'auto') streamLoad(true);
+  tideUI(); renderNow();
+};
 $('tdHw').addEventListener('change', e => { TD.hw = e.target.value; saveTD(); tideUI(); });
 $('tdRange').addEventListener('change', e => { TD.range = e.target.value; saveTD(); tideUI(); });
 buildTideTable();
@@ -2963,7 +3078,7 @@ async function vGet(f, fresh){
 const inBox = (b, p) => p.lon >= b[0] && p.lon <= b[2] && p.lat >= b[1] && p.lat <= b[3];
 function venueAt(p){ return venueIdx && p ? venueIdx.venues.find(v => inBox(v.bbox, p)) || null : null; }
 function venueDist(v, p){ const c = {lat:(v.bbox[1] + v.bbox[3])/2, lon:(v.bbox[0] + v.bbox[2])/2}, d = toXY(c, p); return Math.hypot(d.x, d.y); }
-function setVenue(doc){ venue = doc; venue.paths = {}; renderVenueUI(); renderNow(); }
+function setVenue(doc){ venue = doc; venue.paths = {}; renderVenueUI(); renderNow(); streamLoad(false); }
 async function venueInit(){
   try { venueIdx = await vGet('index.json', false); } catch (e) {}
   if (!venueIdx) try { venueIdx = await vGet('index.json', true); } catch (e) {}
@@ -2971,6 +3086,7 @@ async function venueInit(){
   if (VN.id) { try { setVenue(await vGet(VN.id + '.json', false)); } catch (e) {} }
   renderVenueUI();
   venueRefresh();
+  streamLoad(false);
 }
 // quietly pick up a newer weekly build when online (never mid-race)
 async function venueRefresh(){
@@ -2999,7 +3115,7 @@ function venueOnFix(){
   if (!venueIdx || !fix || Date.now() - venueLastCheck < 10000) return;
   venueLastCheck = Date.now();
   const here = venueAt(fix);
-  if ((here && here.id) !== (venueHere && venueHere.id)) { venueHere = here; renderVenueUI(); }
+  if ((here && here.id) !== (venueHere && venueHere.id)) { venueHere = here; renderVenueUI(); streamLoad(false); }
 }
 function renderVenueUI(){
   const shown = venue ? venueIdx && venueIdx.venues.find(v => v.id === venue.id) || venue : venueHere;
@@ -3139,6 +3255,96 @@ $('bsClub').onclick = () => {
   if (!W.marks.some(m => m.lat === b.lat && m.lon === b.lon)) { W.marks.push({lat:b.lat, lon:b.lon, name, club:true}); saveW(); marksKey = ''; }
   buzz(40); toast(name + ' saved as a club mark'); closeBuoy(); renderNow();
 };
+
+/* ---------------- tide AUTO (Pro): model stream for the venue ----------------
+   Built daily by .github/workflows/stream.yml into R2 and served by api.sailhack.com with the Pro licence token.
+   The last download is kept in the 'sailhack-data' cache so AUTO works offline until the forecast runs out (7 days). */
+const SAPI = 'https://api.sailhack.com/data/stream/';
+let sdoc = null, sBusy = false;
+const sInfo = {state:'', at:0};
+const proTok = () => load('sl.pro', {token:null}).token;
+const streamVenueId = () => (venueHere && venueHere.id) || (venue && venue.id) || null;   // where you are beats the saved map
+const streamVenueName = () => (venueHere && venueHere.name) || (venue && venue.name) || '';
+function streamDoc(){ return sdoc && sdoc.id === streamVenueId() ? sdoc : null; }
+async function streamLoad(force){
+  const id = streamVenueId();
+  if (!id) { tideUI(); return; }
+  const url = SAPI + id + '/latest.json';
+  let c = null; try { c = 'caches' in window ? await caches.open(VDATA) : null; } catch (e) {}
+  if (!streamDoc() && c) { try { const r = await c.match(url); if (r) { sdoc = await r.json(); sInfo.at = +(r.headers.get('x-got') || 0); renderNow(); } } catch (e) {} }
+  const tok = proTok();
+  if (!tok) { sInfo.state = 'pro'; tideUI(); return; }
+  if (!navigator.onLine || sBusy || (!force && streamDoc() && Date.now() - sInfo.at < 3*3600000)) { tideUI(); return; }
+  sBusy = true;
+  try {
+    const r = await fetch(url, {headers:{authorization:'Bearer ' + tok}, cache:'no-store'});
+    if (r.status === 402) sInfo.state = 'pro';
+    else if (r.ok) {
+      const d = await r.json(); sdoc = d; sInfo.at = Date.now(); sInfo.state = 'ok';
+      if (c) c.put(url, new Response(JSON.stringify(d), {headers:{'content-type':'application/json', 'x-got':String(sInfo.at)}})).catch(() => {});
+    } else sInfo.state = 'error';
+  } catch (e) { sInfo.state = 'error'; }
+  sBusy = false; tideUI(); renderNow();
+}
+window.addEventListener('online', () => { if (TD.mode === 'auto') streamLoad(false); });
+setInterval(() => { if (TD.mode === 'auto') streamLoad(false); }, 15*60000);
+
+/* Pro unlock for tide AUTO. Until checkout is live this takes a free Pro code (POST /redeem); the token is kept
+   in 'sl.pro', the same place the full paywall (paywall/pro.js) uses. */
+function openStreamPro(){
+  $('spMsg').textContent = navigator.onLine ? '' : 'You are offline. Unlock when you have signal.';
+  $('spEmail').value = load('sl.pro', {email:''}).email || '';
+  $('streamPro').hidden = false;
+}
+$('spClose').onclick = () => { $('streamPro').hidden = true; };
+$('streamPro').addEventListener('click', e => { if (e.target.id === 'streamPro') $('streamPro').hidden = true; });
+$('spGo').onclick = async () => {
+  const email = $('spEmail').value.trim(), code = $('spCode').value.trim();
+  if (!email || !code) { $('spMsg').textContent = 'Enter your email and the code.'; return; }
+  $('spGo').disabled = true; $('spMsg').textContent = 'Checking…';
+  try {
+    const r = await fetch(PRO_API_BASE + '/redeem', {method:'POST', headers:{'content-type':'application/json'},
+      body:JSON.stringify({code, email, device:navigator.userAgent.slice(0, 64)})});
+    const out = r.ok ? await r.json() : null;
+    if (!out) $('spMsg').textContent = 'Code not recognised or used up.';
+    else if (out.signin || !out.token) $('spMsg').textContent = 'This email already has an account. Use a different email for now.';
+    else {
+      const st = load('sl.pro', {token:null, session:null, email:''}); st.token = out.token; st.session = out.session; st.email = email; save('sl.pro', st);
+      $('streamPro').hidden = true; toast('Pro is on for this phone'); buzz(60);
+      if (streamVenueId()) { TD.mode = 'auto'; TD.on = true; TD.adjSet = 0; TD.adjRate = 0; saveTD(); }
+      streamLoad(true);
+    }
+  } catch (e) { $('spMsg').textContent = 'No connection. Try again with signal.'; }
+  $('spGo').disabled = false;
+};
+const PRO_API_BASE = 'https://api.sailhack.com';
+
+/* Stream arrows on the race map (tide AUTO): one per model point, length by rate. */
+function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
+  const d = streamDoc(); if (!d) return;
+  const P = stPrep(d), now = Date.now(), f = (stModelT(P, now) - P.t0)/P.step;
+  if (!(f >= 0) || f > P.hours - 1) return;
+  const h0 = Math.floor(f), h1 = Math.min(P.hours - 1, h0 + 1), fr = f - h0;
+  const pts = [];
+  d.pts.forEach(([lat, lon], i) => {
+    const S = S2(toXY({lat, lon}, ref)); if (!onScreen(S, 6)) return;
+    const a = h0*P.n + i, b = h1*P.n + i, u = (d.u[a] + (d.u[b] - d.u[a])*fr)/100, v = (d.v[a] + (d.v[b] - d.v[a])*fr)/100;
+    pts.push([S, u, v, d.q && d.q[i] === 0]);
+  });
+  const label = pts.length <= 25;
+  ctx.save(); ctx.lineWidth = 2; ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (const [S, u, v, weak] of pts) {
+    const kn = Math.hypot(u, v)*1.943844; if (kn < 0.05) continue;
+    const dir = vec({x:u, y:v}), l = Math.hypot(dir.x, dir.y) || 1, ex = dir.x/l, ey = dir.y/l, len = Math.min(34, 8 + kn*14);
+    ctx.globalAlpha = weak ? 0.35 : 0.75; ctx.strokeStyle = ctx.fillStyle = '#b48cff';
+    ctx.beginPath(); ctx.moveTo(S.x - ex*len/2, S.y - ey*len/2); ctx.lineTo(S.x + ex*(len/2 - 4), S.y + ey*(len/2 - 4)); ctx.stroke();
+    arrowHead(ctx, S.x + ex*len/2, S.y + ey*len/2, ex, ey, 6);
+    if (label) ctx.fillText(kn.toFixed(1), S.x, S.y + 8);
+  }
+  ctx.globalAlpha = 1; ctx.fillStyle = '#b48cff'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.fillText('Stream: E.U. Copernicus Marine Service', w - 8, h - 26);
+  ctx.restore();
+}
 
 /* ---------------- boot ---------------- */
 applyTheme();

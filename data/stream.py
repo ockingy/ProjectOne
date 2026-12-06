@@ -12,7 +12,10 @@ Licence: free incl. commercial use; credit "Generated using E.U. Copernicus Mari
 """
 import json, math, os, re, sys, traceback, datetime as dt
 import numpy as np
-import copernicusmarine as cm
+try:
+    import copernicusmarine as cm
+except ImportError:   # tests import the pure helpers without the toolbox
+    cm = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'out')
@@ -20,6 +23,7 @@ PRODUCT = 'NWSHELF_ANALYSISFORECAST_PHY_004_013'
 CREDIT = 'Generated using E.U. Copernicus Marine Service Information'
 HOURS = 168
 PAD = 0.03   # degrees of margin around each venue box
+SSH15 = 'cmems_mod_nws_phy-ssh_anfc_1.5km-2D_PT15M-i'   # 15-minute sea level: sharper high/low water times
 
 
 def log(*a):
@@ -95,16 +99,58 @@ def extremes(series, times):
             h = b - 0.25 * (a - c) * off
             out.append({'t': dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime('%Y-%m-%dT%H:%MZ'),
                         'h': round(float(h), 2), 'k': 'HW' if b > a else 'LW'})
-    # drop tiny wiggles (e.g. Solent/Poole double highs) closer than 2 h to a bigger neighbour of the same kind
+    return tidy(out)
+
+
+def tidy(out, min_dh=0.10):
+    """Drop shallow wiggles: a high and low water pair less than min_dh metres apart (e.g. the stand of a
+    double low water), then keep only the bigger of two same-kind neighbours, so HW and LW alternate."""
+    out = list(out)
+    while True:
+        out = merge_same(out)
+        i = next((i for i in range(len(out) - 1) if abs(out[i]['h'] - out[i + 1]['h']) < min_dh), None)
+        if i is None:
+            return out
+        del out[i:i + 2]
+
+
+def merge_same(out):
     clean = []
     for x in out:
         if clean and clean[-1]['k'] == x['k']:
-            keep_new = (x['h'] > clean[-1]['h']) == (x['k'] == 'HW')
-            if keep_new:
+            if (x['h'] > clean[-1]['h']) == (x['k'] == 'HW'):
                 clean[-1] = x
             continue
         clean.append(x)
     return clean
+
+
+def iso(t):
+    return dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime('%Y-%m-%dT%H:%MZ')
+
+
+def parse_iso(s):
+    return dt.datetime.strptime(s, '%Y-%m-%dT%H:%MZ').replace(tzinfo=dt.timezone.utc).timestamp()
+
+
+def apply_fix(hw, fix):
+    """Correct model high/low water times to the tide tables. All in UTC.
+
+    hw: [{'t': ISO UTC, 'h', 'k': 'HW'|'LW'}] from the model. fix: {'hw': minutes, 'lw': minutes} (None = no change).
+    Returns (corrected list, warp) where warp = [[model epoch s, table epoch s], ...] at each high and low water.
+    The app maps clock time to model time through warp, so the stream is stretched between high and low water
+    (a fixed shift can't be right at both when they need different corrections)."""
+    if not fix:
+        return hw, []
+    out, warp = [], []
+    for x in hw:
+        m = parse_iso(x['t'])
+        t = m + 60 * (fix.get('hw', 0) if x['k'] == 'HW' else fix.get('lw', 0))
+        if warp and t <= warp[-1][1]:      # never let corrected times cross
+            continue
+        out.append({**x, 't': iso(t)})
+        warp.append([int(m), int(t)])
+    return out, warp
 
 
 def nearest_wet(lats, lons, wet, lat, lon):
@@ -162,8 +208,21 @@ def build(venue, uv_id, ssh_id, t0, report):
     rj, ri = nearest_wet(zl, zo, zwet, *venue['refPos'])
     zt = z['time'].values.astype('datetime64[s]').astype('int64').astype(float)
     hw = extremes(z.values[:, rj, ri], zt)
+    try:   # 15-minute sea level at the same cell, when available, for sharper times
+        lat, lon = float(zl[rj]), float(zo[ri])
+        z15 = open_vars(SSH15, ['zos'], [lon - 0.01, lat - 0.01, lon + 0.01, lat + 0.01], t0, t1)['zos']
+        a = z15.sel(latitude=lat, longitude=lon, method='nearest').values
+        if np.isnan(a).mean() < 0.2:
+            hw = extremes(a, z15['time'].values.astype('datetime64[s]').astype('int64').astype(float))
+    except Exception as ex:
+        log('  15-minute sea level not used:', str(ex)[:200])
+    hw_model = hw
+    hw, warp = apply_fix(hw, venue.get('fix'))
+    if venue.get('hwFromDoc'):
+        hw, hw_model, warp = venue['hwFromDoc']['hw'], venue['hwFromDoc']['hwModel'], []
     doc = {'id': venue['id'], 't0': t0.strftime('%Y-%m-%dT%H:%MZ'), 'step': 3600, 'hours': nh,
-           'pts': pts, 'q': qq, 'u': uu, 'v': vv, 'hw': hw, 'ref': venue['ref'],
+           'pts': pts, 'q': qq, 'u': uu, 'v': vv, 'hw': hw, 'hwModel': hw_model, 'warp': warp,
+           'fix': venue.get('fix'), 'hwFrom': venue.get('hwFrom'), 'ref': venue['ref'],
            'refCell': [round(float(zl[rj]), 4), round(float(zo[ri]), 4)],
            'credit': CREDIT, 'model': PRODUCT, 'datasets': [uv_id, ssh_id]}
     write_report(report, venue, doc, lats, lons, U, V, wet, cells)
@@ -175,9 +234,15 @@ def write_report(rep, venue, doc, lats, lons, U, V, wet, cells):
     rep.append(f"\n## {venue['name']}\n")
     rep.append(f"{n} model points in the box ({low} marked low quality: the model can barely see that water). "
                f"High and low water at the model cell nearest {venue['ref']} ({doc['refCell'][0]}, {doc['refCell'][1]}).\n")
-    rep.append('| Tide | Time (UTC) | Height vs model mean sea level |\n|---|---|---|')
-    for x in doc['hw'][:6]:
-        rep.append(f"| {x['k']} | {x['t'].replace('T', ' ')} | {x['h']:+.2f} m |")
+    if doc.get('fix'):
+        rep.append(f"Times corrected to the tide tables: HW {doc['fix'].get('hw', 0):+d} min, LW {doc['fix'].get('lw', 0):+d} min.\n")
+    if doc.get('hwFrom'):
+        rep.append(f"High water is taken from {doc['ref']} (the model can't see this port well).\n")
+    rep.append('| Tide | Time (UTC) | Model time | Height vs model mean sea level |\n|---|---|---|---|')
+    raw = doc.get('hwModel') or []
+    same = len(raw) == len(doc['hw'])
+    for i, x in enumerate(doc['hw'][:6]):
+        rep.append(f"| {x['k']} | {x['t'].replace('T', ' ')} | {raw[i]['t'][11:16] if same else ''} | {x['h']:+.2f} m |")
     hws = [x for x in doc['hw'] if x['k'] == 'HW']
     if not hws:
         return
@@ -235,11 +300,15 @@ def main():
     uv_id = find_dataset('STREAM_DATASET', ['uo', 'vo'], first, t0, t0, cands)
     ssh_id = find_dataset('SSH_DATASET', ['zos'], first, t0, t0, [uv_id] + cands)
     report = [f'# Tide model check, {date}\n', f'Model: Copernicus Marine {PRODUCT}. Stream datasets: `{uv_id}`, sea level: `{ssh_id}`.']
-    files, index, failed = [], [], []
+    files, index, failed, done = [], [], [], {}
     for v in cfg['venues']:
         log('venue', v['id'])
         try:
+            src = done.get(v.get('hwFrom'))
+            if src:   # time this venue's stream from another port's high water (warp only applies to its own times)
+                v = {**v, 'ref': src['ref'], 'hwFromDoc': src}
             doc = build(v, uv_id, ssh_id, t0, report)
+            done[v['id']] = doc
         except Exception as ex:
             log('  FAILED', ex)
             failed.append(v['id'])
