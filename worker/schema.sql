@@ -1,0 +1,15 @@
+-- SailHack licence database (Cloudflare D1). DRAFT for the paywall plan.
+-- Personal data held: email address only. No names, cards or locations.
+CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS subs (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, status TEXT NOT NULL, paid_until INTEGER NOT NULL, updated INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS logins (link TEXT PRIMARY KEY, account_id TEXT NOT NULL, code TEXT NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS devices (session TEXT PRIMARY KEY, account_id TEXT NOT NULL, device TEXT, last_seen INTEGER NOT NULL, pending_tx TEXT);
+-- Promo codes. kind: 'discount' (Paddle discount), 'trial' (first month free), 'comp' (free Pro, no payment).
+-- plan: 'year', 'month' or NULL for either. grant_days: comp length in days, NULL = never ends.
+CREATE TABLE IF NOT EXISTS promos (code TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL, plan TEXT,
+  paddle_discount_id TEXT, grant_days INTEGER, max_uses INTEGER, uses INTEGER NOT NULL DEFAULT 0, expires INTEGER,
+  active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS grants (account_id TEXT NOT NULL, promo TEXT NOT NULL, until INTEGER, created INTEGER NOT NULL,
+  revoked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (account_id, promo));
+CREATE INDEX IF NOT EXISTS subs_acc ON subs (account_id);
+CREATE INDEX IF NOT EXISTS dev_acc ON devices (account_id);

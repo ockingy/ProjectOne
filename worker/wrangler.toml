@@ -1,0 +1,21 @@
+# DRAFT for the paywall plan: not deployed.
+name = "sailhack-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+routes = [{ pattern = "api.sailhack.com", custom_domain = true }]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sailhack"
+database_id = "REPLACE_AFTER_wrangler_d1_create"
+
+[vars]
+PADDLE_API = "https://sandbox-api.paddle.com"   # switch to https://api.paddle.com for live
+PRICE_YEAR = "pri_REPLACE_year_1999_gbp"
+PRICE_MONTH = "pri_REPLACE_month_299_gbp"
+PRICE_MONTH_TRIAL = "pri_REPLACE_month_299_gbp_1_month_trial"
+APP_URL = "https://sailhack.com/"
+GRACE_DAYS = "14"
+MAX_DEVICES = "3"
+# Secrets, set with `wrangler secret put NAME`:
+#   PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK, RESEND_API_KEY
