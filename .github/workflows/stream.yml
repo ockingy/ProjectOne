@@ -1,0 +1,46 @@
+# Daily tidal stream + high water files from the Copernicus Marine NW Shelf model (Pro: tide AUTO).
+# Needs secrets CMEMS_USERNAME, CMEMS_PASSWORD (Copernicus Marine account) and, to publish,
+# R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT. Without the R2 secrets it still runs and
+# leaves the files and a model-check report in the run (Summary tab + "stream" artifact).
+name: Build tide stream
+on:
+  schedule: [{cron: '0 5 * * *'}]
+  workflow_dispatch:
+  push:
+    paths: ['data/stream.py', '.github/workflows/stream.yml']
+permissions:
+  contents: read
+concurrency:
+  group: stream-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install copernicusmarine numpy xarray boto3
+      - name: Build stream files
+        env:
+          CMEMS_USERNAME: ${{ secrets.CMEMS_USERNAME }}
+          CMEMS_PASSWORD: ${{ secrets.CMEMS_PASSWORD }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          STREAM_DATASET: ${{ vars.STREAM_DATASET }}
+          SSH_DATASET: ${{ vars.SSH_DATASET }}
+        run: |
+          if [ -z "$CMEMS_USERNAME" ]; then
+            echo '::warning::Add the CMEMS_USERNAME and CMEMS_PASSWORD secrets (Copernicus Marine account) to build the tide files.'
+            echo 'Waiting for the Copernicus Marine account: add the CMEMS_USERNAME and CMEMS_PASSWORD repository secrets, then run this workflow again.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python data/stream.py
+      - name: Model check report
+        if: always()
+        run: test -f out/report.md && cat out/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: stream, path: out/, if-no-files-found: ignore, retention-days: 14}

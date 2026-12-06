@@ -1,0 +1,113 @@
+"""Build the free venue map files: venues/<id>.json + venues/index.json.
+
+Land comes from the OpenStreetMap land polygons (osmdata.openstreetmap.de), buoys and beacons
+from OpenStreetMap seamark tags (the data OpenSeaMap draws) via the Overpass API.
+Both are ODbL: the app shows "(c) OpenStreetMap contributors".
+
+Usage: python data/build_venues.py <path to land-polygons-split-4326.zip>
+Runs weekly in .github/workflows/venues.yml. Needs: shapely, pyogrio, requests.
+"""
+import json, os, sys, time, hashlib
+import requests, pyogrio
+from shapely.geometry import box, Polygon, MultiPolygon
+from shapely.ops import unary_union
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'venues')
+TOL = 0.00008          # simplify tolerance in degrees (~9 m north-south, ~5 m east-west)
+MIN_AREA = 2e-7        # drop specks of land under ~1,500 m2
+OVERPASS = 'https://overpass-api.de/api/interpreter'
+UA = {'User-Agent': 'SailHack-venue-builder/1.0 (sailing race app; weekly job)'}
+
+# OSM seamark:type -> short kind used by the app
+KINDS = {
+    'buoy_lateral': 'lat', 'beacon_lateral': 'lat',
+    'buoy_cardinal': 'card', 'beacon_cardinal': 'card',
+    'buoy_special_purpose': 'spec', 'beacon_special_purpose': 'spec',
+    'buoy_isolated_danger': 'isol', 'beacon_isolated_danger': 'isol',
+    'buoy_safe_water': 'safe', 'beacon_safe_water': 'safe',
+}
+
+
+def r5(v):
+    return round(v, 5)
+
+
+def ring(coords):
+    return [[r5(x), r5(y)] for x, y in coords]
+
+
+def land_for(zip_path, bbox):
+    w, s, e, n = bbox
+    df = pyogrio.read_dataframe('/vsizip/' + zip_path + '/land-polygons-split-4326/land_polygons.shp', bbox=(w, s, e, n))
+    clip = box(w, s, e, n)
+    geom = unary_union([g.intersection(clip) for g in df.geometry if g is not None])   # merges the split tiles
+    geom = geom.simplify(TOL, preserve_topology=True)
+    polys = [geom] if isinstance(geom, Polygon) else list(getattr(geom, 'geoms', []))
+    out = []
+    for p in polys:
+        if not isinstance(p, Polygon) or p.area < MIN_AREA:
+            continue
+        out.append([ring(p.exterior.coords)] + [ring(i.coords) for i in p.interiors if Polygon(i).area >= MIN_AREA])
+    return out
+
+
+def buoys_for(bbox):
+    w, s, e, n = bbox
+    q = ('[out:json][timeout:90];(node["seamark:type"~"^(buoy|beacon)_(lateral|cardinal|special_purpose|isolated_danger|safe_water)$"]'
+         f'({s},{w},{n},{e}););out;')
+    for attempt in range(4):
+        try:
+            r = requests.post(OVERPASS, data={'data': q}, headers=UA, timeout=120)
+            r.raise_for_status()
+            break
+        except Exception as ex:
+            print('  overpass retry', attempt + 1, ex)
+            time.sleep(20 * (attempt + 1))
+    else:
+        raise RuntimeError('Overpass failed')
+    out = []
+    for el in r.json().get('elements', []):
+        t = el.get('tags', {})
+        st = t.get('seamark:type', '')
+        kind = KINDS.get(st)
+        if not kind:
+            continue
+        b = {'n': t.get('seamark:name') or t.get('name') or '', 'k': kind, 'lat': r5(el['lat']), 'lon': r5(el['lon'])}
+        cat = t.get(f'seamark:{st}:category')
+        if cat:
+            b['c'] = cat
+        colour = t.get(f'seamark:{st}:colour')
+        if colour:
+            b['col'] = colour
+        if st.startswith('beacon'):
+            b['bcn'] = 1
+        out.append(b)
+    out.sort(key=lambda b: (b['n'] == '', b['n']))
+    return out
+
+
+def main():
+    zip_path = sys.argv[1]
+    cfg = json.load(open(os.path.join(ROOT, 'data', 'venues.json')))
+    os.makedirs(OUT, exist_ok=True)
+    index = []
+    for v in cfg['venues']:
+        print('venue', v['id'])
+        land = land_for(zip_path, v['bbox'])
+        buoys = buoys_for(v['bbox'])
+        doc = {'id': v['id'], 'name': v['name'], 'area': v.get('area', ''), 'bbox': v['bbox'], 'ref': v['ref'],
+               'land': land, 'buoys': buoys, 'credit': '© OpenStreetMap contributors'}
+        text = json.dumps(doc, separators=(',', ':'))
+        with open(os.path.join(OUT, v['id'] + '.json'), 'w') as f:
+            f.write(text)
+        pts = sum(len(r) for p in land for r in p)
+        print(f'  {len(land)} land polygons, {pts} points, {len(buoys)} buoys, {len(text) // 1024} KB')
+        index.append({k: v[k] for k in ('id', 'name', 'area', 'bbox', 'ref')} | {'kb': len(text) // 1024 + 1, 'v': hashlib.sha1(text.encode()).hexdigest()[:10]})
+        time.sleep(5)   # be gentle with Overpass
+    with open(os.path.join(OUT, 'index.json'), 'w') as f:
+        json.dump({'venues': index}, f, separators=(',', ':'))
+
+
+if __name__ == '__main__':
+    main()

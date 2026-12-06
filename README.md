@@ -13,6 +13,10 @@ Single-page Progressive Web App for timing and distance to a sailing start line.
 2. **Course** – start line (ping, ±2 m nudge, ⇄ swap, lock, LOAD CLUB LINE), wind direction, line bias, mark 1 (ping, or bearing and distance from the committee boat in nm/m/km/mi), tide.
 3. **Settings** – boat and crew positions, phone mounting, heading source, magnetic variation, header threshold, units, club start lines (fixed or transit, shareable by link), saved club marks, tide table, on-the-water options, race map layers, share link + QR code. Saved in `localStorage`.
 
+## Venue maps and tide data
+- **Venue maps (free):** `.github/workflows/venues.yml` builds `venues/<id>.json` weekly from OpenStreetMap (land polygons + OpenSeaMap seamark buoys) for the venues in `data/venues.json`, and commits them so GitHub Pages serves them next to the app. COURSE → Venue map → SAVE FOR OFFLINE keeps the file in the `sailhack-data` cache, which app updates never delete. The race map draws the shoreline and buoys under everything else; tap a buoy to use it as Mark 1 or save it as a club mark. Layers: SETTINGS → Map layers.
+- **Tide stream (Pro, in progress):** `.github/workflows/stream.yml` runs `data/stream.py` daily against the Copernicus Marine NW Shelf model (secrets `CMEMS_USERNAME`, `CMEMS_PASSWORD`), writes a model-check report to the run's Summary tab, and uploads files to the R2 bucket `sailhack-data` when the R2 secrets are set. The Worker serves them at `api.sailhack.com/data/stream/...` to Pro licence holders.
+
 ## Test locally (Termux)
 ```sh
 cd ProjectOne
