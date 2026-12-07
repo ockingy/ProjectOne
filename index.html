@@ -852,7 +852,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.22.0';
+const VERSION = '1.23.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1251,21 +1251,175 @@ function lrnStats(sm){
   const spread = Math.sqrt(v/sm.length), ok = sm.length >= LRN_MIN && days.size >= LRN_DAYS && spread <= LRN_SPREAD;
   return {x, y, n:sm.length, days:days.size, spread, w:ok ? Math.min(1, (sm.length - LRN_MIN + 4)/12) : 0};
 }
+/* ---- Admiralty as the truth (Pro) ----
+   1. admFit: at each Admiralty stream station, the one gain, turn and time shift that best maps the model onto the
+      station's series (least squares over the whole download, so slack doesn't throw it).
+   2. waterGrid / waterDist: distances measured through water on a ~250 m grid, so a station's correction doesn't jump
+      across a spit or a sea wall.
+   3. admField: every point takes those fits weighted by water distance (an exact copy at the station), then the
+      station's leftover (Admiralty minus the fitted model) fades out over DIA_R through water.
+   4. shoreFlow: near the shore the part of the stream heading into land is taken off, fully at the waterline and
+      none from SHORE_M out, so arrows run along the coast. */
+const SHORE_M = 300, ADM_FAR = 10000;   // beyond ~10 km through water from every station the model is left as it is
+function admFit(doc, st){
+  const T = st.t; if (!T || T.length < 4) return null;
+  const a = T.map((s, k) => { const r = st.d[k]*Math.PI/180, kn = st.r[k]*0.514444; return {x:kn*Math.sin(r), y:kn*Math.cos(r)}; });
+  let best = null;
+  for (let tau = -5400; tau <= 5400; tau += 600) {          // ±90 min in 10 min steps
+    let sr = 0, si = 0, mm = 0, aa = 0, n = 0;
+    for (let k = 0; k < T.length; k++) {
+      const m = streamAt(doc, st.lat, st.lon, (T[k] + tau)*1000); if (!m) continue;
+      sr += a[k].x*m.x + a[k].y*m.y; si += a[k].y*m.x - a[k].x*m.y; mm += m.x*m.x + m.y*m.y; aa += a[k].x*a[k].x + a[k].y*a[k].y; n++;
+    }
+    if (n < 4 || mm < 1e-4) continue;
+    let gr = sr/mm, gi = si/mm; const gm = Math.hypot(gr, gi);
+    if (gm > 4) { gr *= 4/gm; gi *= 4/gm; } else if (gm < 0.25 && gm > 0) { gr *= 0.25/gm; gi *= 0.25/gm; }
+    // what's left over after the fit, from the actual sums (the gain may have been clamped)
+    const res = Math.max(0, aa - 2*(gr*sr + gi*si) + (gr*gr + gi*gi)*mm)/n;
+    if (!best || res < best.res - 1e-9 || (Math.abs(res - best.res) <= 1e-9 && Math.abs(tau) < Math.abs(best.tau))) best = {tau, gr, gi, res, aa:aa/n, n};
+  }
+  if (!best) return null;
+  return {n:st.n, lat:st.lat, lon:st.lon, g:[best.gr, best.gi], tau:best.tau, rms:Math.sqrt(best.res), skill:best.aa ? 1 - best.res/best.aa : 0, samples:best.n};
+}
+const cmul = (g, v) => ({x:g[0]*v.x - g[1]*v.y, y:g[1]*v.x + g[0]*v.y});   // complex gain on x + iy: scale and turn
+/* A water/land grid over bbox [w, s, e, n]: wet(lat, lon) -> true for water, or a list of land polygon lists. Cells about `cell` m (coarser for big boxes).
+   Also the distance to the shore in each wet cell and the unit direction away from land. */
+function waterGrid(bbox, wet, cell = 150){
+  const [w, s, e, n] = bbox, cl = Math.cos((s + n)/2*Math.PI/180);
+  let c = cell; while (((e - w)*cl*ST_M/c)*((n - s)*ST_M/c) > 60000) c *= 1.25;
+  const nx = Math.max(2, Math.ceil((e - w)*cl*ST_M/c)), ny = Math.max(2, Math.ceil((n - s)*ST_M/c)), dlo = (e - w)/nx, dla = (n - s)/ny;
+  let W = new Uint8Array(nx*ny);
+  if (typeof wet === 'function') { for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) W[j*nx + i] = wet(s + (j + 0.5)*dla, w + (i + 0.5)*dlo) ? 1 : 0; }
+  else { const L = landMask(wet, w, s, dlo, dla, nx, ny); for (let k = 0; k < W.length; k++) W[k] = L[k] ? 0 : 1; }
+  const G = {w, s, nx, ny, dlo, dla, c, W};
+  const land = []; for (let k = 0; k < nx*ny; k++) if (!W[k]) land.push(k);
+  G.shore = gridDijkstra(G, land, true);
+  return G;
+}
+/* Land polygons ([[outer ring, holes...], ...] lists, rings of [lon, lat]) filled onto the grid row by row:
+   a cell is land when its centre is inside a polygon (the same rule as inRing). Much faster than testing every cell. */
+function landMask(lands, w, s, dlo, dla, nx, ny){
+  const M = new Uint8Array(nx*ny), rows = [];
+  for (const land of lands) for (const poly of land) {
+    const hit = new Map();
+    for (const r of poly) for (let a = 0, b = r.length - 1; a < r.length; b = a++) {
+      const [x1, y1] = r[a], [x2, y2] = r[b]; if (y1 === y2) continue;
+      const lo = Math.min(y1, y2), hi = Math.max(y1, y2);
+      const j0 = Math.max(0, Math.ceil((lo - s)/dla - 0.5)), j1 = Math.min(ny - 1, Math.floor((hi - s)/dla - 0.5));
+      for (let j = j0; j <= j1; j++) {
+        const yc = s + (j + 0.5)*dla; if ((y1 > yc) === (y2 > yc)) continue;
+        const x = x1 + (yc - y1)*(x2 - x1)/(y2 - y1); let l = hit.get(j); if (!l) hit.set(j, l = []); l.push(x);
+      }
+    }
+    for (const [j, xs] of hit) {
+      xs.sort((a, b) => a - b);
+      for (let q = 0; q + 1 < xs.length; q += 2) {
+        const i0 = Math.max(0, Math.ceil((xs[q] - w)/dlo - 0.5)), i1 = Math.min(nx - 1, Math.ceil((xs[q + 1] - w)/dlo - 0.5) - 1);
+        for (let i = i0; i <= i1; i++) M[j*nx + i] = 1;
+      }
+    }
+  }
+  return M;
+}
+// distances (m) from the seed cells; through water only, unless toWater (shore distance: seeds are land, spread into water)
+function gridDijkstra(G, seeds, toWater){
+  const {nx, ny, W, c} = G, D = new Float64Array(nx*ny).fill(Infinity), heap = [];
+  const push = (d, k) => { heap.push([d, k]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2*i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  for (const k of seeds) { D[k] = 0; push(0, k); }
+  const nb = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+  while (heap.length) {
+    const [d, k] = pop(); if (d > D[k]) continue;
+    const i = k % nx, j = (k - i)/nx;
+    for (const [a, b, f] of nb) {
+      const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
+      const kk = jj*nx + ii; if (!W[kk]) continue;   // never through land
+      const nd = d + f*c; if (nd < D[kk]) { D[kk] = nd; push(nd, kk); }
+    }
+  }
+  return D;
+}
+function gridCell(G, lat, lon){
+  const i = Math.floor((lon - G.w)/G.dlo), j = Math.floor((lat - G.s)/G.dla);
+  return i < 0 || j < 0 || i >= G.nx || j >= G.ny ? -1 : j*G.nx + i;
+}
+// the nearest wet cell to a point (a station or a point just inside the shoreline can fall in a land cell)
+function gridWetCell(G, lat, lon){
+  const k = gridCell(G, lat, lon); if (k < 0) return -1; if (G.W[k]) return k;
+  const i0 = k % G.nx, j0 = (k - i0)/G.nx;
+  for (let r = 1; r <= 4; r++) for (let j = j0 - r; j <= j0 + r; j++) for (let i = i0 - r; i <= i0 + r; i++) {
+    if (i < 0 || j < 0 || i >= G.nx || j >= G.ny || (Math.abs(i - i0) < r && Math.abs(j - j0) < r)) continue;
+    if (G.W[j*G.nx + i]) return j*G.nx + i;
+  }
+  return -1;
+}
+function waterDist(G, lat, lon){ const k = gridWetCell(G, lat, lon); return k < 0 ? null : gridDijkstra(G, [k], false); }
+/* Fits plus their water-distance fields for a set of Admiralty stations: {fits: [fit], D: [Float32Array | null]} */
+function admPrep(doc, stations, G){
+  const fits = [], D = [];
+  for (const st of stations || []) { if (!st.t) continue; const f = admFit(doc, st); if (!f) continue; f.st = st; fits.push(f); D.push(G ? waterDist(G, st.lat, st.lon) : null); }
+  return {fits, D};
+}
+function admDistTo(A, G, k, i, lat, lon){
+  if (G && A.D[i]) { const c = gridCell(G, lat, lon), d = c >= 0 ? A.D[i][c] : Infinity; if (isFinite(d)) return d; const w = gridWetCell(G, lat, lon); return w >= 0 ? A.D[i][w] : Infinity; }
+  return stDist(lat, lon, A.fits[i].lat, A.fits[i].lon);
+}
+/* The model at a point and time with the Admiralty fits applied (no leftover yet): weights 1/(d + 300 m)² through water,
+   with the plain model weighted as if a station sat ADM_FAR away. */
+function admModel(doc, A, G, lat, lon, t, ds){
+  let ws = 1/(ADM_FAR + 300)**2, gr = ws, gi = 0, tau = 0;
+  A.fits.forEach((f, i) => { const d = ds[i]; if (!isFinite(d)) return; const w = 1/(d + 300)**2; ws += w; gr += w*f.g[0]; gi += w*f.g[1]; tau += w*f.tau; });
+  const m = streamAt(doc, lat, lon, t + tau/ws*1000); if (!m) return null;
+  return cmul([gr/ws, gi/ws], m);
+}
+function admField(doc, A, G, lat, lon, t){
+  if (!A || !A.fits.length) return undefined;
+  const ds = A.fits.map((f, i) => admDistTo(A, G, null, i, lat, lon));
+  let out = admModel(doc, A, G, lat, lon, t, ds); if (!out) return null;
+  // the leftover at each station (Admiralty minus the fitted model there), faded out over DIA_R through water
+  let ws = 0, wm = 0, x = 0, y = 0;
+  A.fits.forEach((f, i) => {
+    const d = ds[i]; if (!(d < DIA_R)) return;
+    const a = tsVec(f.st, t); if (!a) return;
+    const at = admModel(doc, A, G, f.lat, f.lon, t, A.fits.map((g, j) => j === i ? 0 : admDistTo(A, G, null, j, f.lat, f.lon))); if (!at) return;
+    const w = 1 - d/DIA_R; ws += w; wm = Math.max(wm, w); x += w*(a.x - at.x); y += w*(a.y - at.y);
+  });
+  if (ws) out = {x:out.x + x/ws*wm, y:out.y + y/ws*wm};
+  return out;
+}
+/* Near the shore, take off the part of v heading into land: all of it at the waterline, none from SHORE_M out. */
+function shoreFlow(G, v, lat, lon){
+  if (!G || !v) return v;
+  const k = gridWetCell(G, lat, lon); if (k < 0) return v;
+  const d = G.shore[k]; if (!(d < SHORE_M + G.c)) return v;
+  const i = k % G.nx, j = (k - i)/G.nx, S = (ii, jj) => { const q = jj*G.nx + ii; return ii < 0 || jj < 0 || ii >= G.nx || jj >= G.ny || !G.W[q] ? 0 : G.shore[q]; };
+  // direction away from land: the slope of the shore distance (east, north)
+  let gx = S(i + 1, j) - S(i - 1, j), gy = S(i, j + 1) - S(i, j - 1); const gl = Math.hypot(gx, gy); if (!gl) return v;
+  gx /= gl; gy /= gl;
+  const into = v.x*gx + v.y*gy; if (into >= 0) return v;
+  const f = Math.max(0, Math.min(1, 1 - (d - G.c)/SHORE_M));   // the cell next to land counts as the waterline
+  return {x:v.x - gx*into*f, y:v.y - gy*into*f};
+}
 /* The model stream v (or null) with the club's diamonds and what the phone has learned blended in.
-   X = {doc, dia: [diamonds], learn: {key: [samples]}, noLearn}. Without X, v comes back as it is. */
+   X = {doc, dia: [diamonds], learn: {key: [samples]}, noLearn, adm: admPrep(...), geo: waterGrid(...)}.
+   Order: Admiralty fits (the truth, Pro), then club diamonds and channels, then along the shore, then what was learned.
+   Without X, v comes back as it is. */
 function stAdjust(v, lat, lon, t, X){
   if (!X || !X.doc) return v;
   const hw = stHw(X.doc, t); if (!hw || Math.abs(hw.hrs) > 7) return v;
-  let out = v;
+  let out = v, admUsed = false;
+  if (v && X.adm && X.adm.fits.length) { const a = admField(X.doc, X.adm, X.geo, lat, lon, t); if (a) { out = a; admUsed = true; } }
   if (X.dia && X.dia.length) {
     const f = moonSpring(t); let ws = 0, wm = 0, x = 0, y = 0;
     for (const dm of X.dia) {
+      if (dm.t && admUsed) continue;   // Admiralty stations are already in, through the fits
       const R = dm.rad || DIA_R, d = stDist(lat, lon, dm.lat, dm.lon); if (d >= R) continue;
       const dv = dm.t ? tsVec(dm, t) : diamondVec(dm, hw.hrs, f); if (!dv) continue;
       const w = 1 - d/R; ws += w; wm = Math.max(wm, w); x += w*dv.x; y += w*dv.y;
     }
     if (ws) { x /= ws; y /= ws; out = out ? {x:out.x + (x - out.x)*wm, y:out.y + (y - out.y)*wm} : {x, y}; }
   }
+  if (v) out = shoreFlow(X.geo, out, lat, lon);
   if (out && X.learn && !X.noLearn) {
     const c = lrnStats(X.learn[lrnKey(lat, lon, hw.hrs)]);
     if (c && c.w) out = {x:out.x + c.x*c.w, y:out.y + c.y*c.w};
@@ -3772,11 +3926,38 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
    Diamonds are typed in by the club from its own chart (not bundled), per venue, and shared with a link.
    Learning: each tack gives a reading of the stream from GPS alone (tackStream); after 8 readings over 3 days
    that agree within 0.3 kn in a ~500 m square at the same hour of tide, AUTO starts to lean towards them. */
-function stX(){ const d = streamDoc(); if (!d) return null; const a = admNow(d.id); return {doc:d, dia:(DM.v[d.id] || []).concat(a ? a.doc.dias || [] : []), learn:LR.v[d.id] || null}; }
+function stX(){
+  const d = streamDoc(); if (!d) return null; const a = admNow(d.id), G = stGeo(d);
+  return {doc:d, dia:(DM.v[d.id] || []).concat(a ? a.doc.dias || [] : []), learn:LR.v[d.id] || null, geo:G, adm:a ? stAdm(d, a, G) : null};
+}
+/* Water and land for the stream venue on a ~250 m grid (from the venue map and coast squares), built once per map. */
+function stGeo(d){
+  const srcs = landSources(), key = landVer + '|' + (venue ? venue.id : '') + '|' + srcs.length;
+  if (d._geo && d._geo.key === key) return d._geo.G;
+  let G = null;
+  if (srcs.length) {
+    const e = venueIdx && venueIdx.venues.find(v => v.id === d.id), la = d.pts.map(p => p[0]), lo = d.pts.map(p => p[1]);
+    const bb = e ? e.bbox : [Math.min(...lo) - 0.02, Math.min(...la) - 0.02, Math.max(...lo) + 0.02, Math.max(...la) + 0.02];
+    G = waterGrid(bb, srcs.map(s => s.land));
+  }
+  d._geo = {key, G}; return G;
+}
+/* The Admiralty fits for this download (redone when the download, the HW warp or the map changes). */
+function stAdm(d, a, G){
+  const key = a.got + '|' + d._admKey + '|' + (d._geo && d._geo.key);
+  if (!d._adm || d._adm.key !== key) d._adm = {key, A:admPrep(d, a.doc.dias, G)};
+  return d._adm.A;
+}
 /* What shaped the AUTO reading here: 'diamond Name', 'learned', both, or '' */
 function stWhy(lat, lon, t, X){
   if (!X) return '';
-  const out = [], dm = X.dia.map(x => [x, stDist(lat, lon, x.lat, x.lon)]).filter(x => x[1] < (x[0].rad || DIA_R)).sort((a, b) => a[1] - b[1])[0];
+  const out = [];
+  if (X.adm && X.adm.fits.length) {
+    let bi = -1, bd = Infinity; X.adm.fits.forEach((f, i) => { const d = admDistTo(X.adm, X.geo, null, i, lat, lon); if (d < bd) { bd = d; bi = i; } });
+    if (bi >= 0 && bd < ADM_FAR) { const f = X.adm.fits[bi], k = Math.hypot(f.g[0], f.g[1]), turn = -Math.atan2(f.g[1], f.g[0])*180/Math.PI;
+      out.push('Admiralty ' + f.n + ' (model ×' + k.toFixed(2) + (Math.abs(turn) >= 3 ? ', ' + Math.round(Math.abs(turn)) + '° ' + (turn > 0 ? 'right' : 'left') : '') + (f.tau ? ', ' + Math.abs(f.tau/60) + ' min ' + (f.tau > 0 ? 'earlier' : 'later') : '') + ')'); }
+  }
+  const dm = X.dia.filter(x => !(x.t && out.length)).map(x => [x, stDist(lat, lon, x.lat, x.lon)]).filter(x => x[1] < (x[0].rad || DIA_R)).sort((a, b) => a[1] - b[1])[0];
   if (dm) out.push((dm[0].g ? dm[0].g + ' channel' + (dm[0].est ? ' (estimate)' : '') : 'diamond ' + dm[0].n) + ' ' + Math.round(100*(1 - dm[1]/(dm[0].rad || DIA_R))) + '%');
   const hw = stHw(X.doc, t), st = hw && X.learn && lrnStats(X.learn[lrnKey(lat, lon, hw.hrs)]);
   if (st && st.w) {

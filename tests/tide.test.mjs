@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const code = html.slice(html.indexOf('/* tide-auto:begin'), html.indexOf('/* tide-auto:end */'));
-const T = new Function(code + '; return {streamAt, streamLeg, stHw, stEnd, stPrep, stModelT, hhmmLocal, moonSpring, diamondVec, stAdjust, tackStream, lrnKey, lrnStats, channelDiamonds, admFresh, admAlign, tsVec, directLeg};')();
+const T = new Function(code + '; return {streamAt, streamLeg, stHw, stEnd, stPrep, stModelT, hhmmLocal, moonSpring, diamondVec, stAdjust, tackStream, lrnKey, lrnStats, channelDiamonds, admFresh, admAlign, tsVec, directLeg, admFit, admPrep, admField, admDistTo, waterGrid, shoreFlow, gridCell};')();
 const Z = s => Date.parse(s);
 
 // two model points 1.5 km apart; hourly stream from t0
@@ -216,4 +216,64 @@ test('direct leg: a beat, a reach or a run to Mark 1', () => {
   // the same tide pushes a 60° course to the mark up into 'can't lay it'
   assert.equal(T.directLeg(60, 0, 90, 2.5, null).kind, 'REACH');
   assert.equal(T.directLeg(60, 0, 90, 2.5, {x: 0.5, y: -0.3}).kind, 'UP');   // tide setting you right of the line
+});
+
+// ---- Admiralty as the truth: a bay with a shore to the north and a spit down the middle ----
+// land: north of 51.79, and a spit at lon 0.995-1.005 from the shore down to 51.74
+const bayWet = (lat, lon) => !(lat > 51.79 || (lat > 51.74 && lon > 0.995 && lon < 1.005));
+function bayDoc(){
+  const t0 = Z('2026-12-06T00:00Z'), hours = 30, pts = [], U = [], V = [];
+  for (let la = 51.705; la < 51.79; la += 0.0135) for (let lo = 0.905; lo < 1.1; lo += 0.0217) if (bayWet(la, lo)) pts.push([+la.toFixed(4), +lo.toFixed(4)]);
+  for (let h = 0; h < hours; h++) { const s = Math.sin(2*Math.PI*h/12.42); for (const p of pts) { U.push(Math.round(50*s)); V.push(0); } }   // model: east-west, 0.5 m/s
+  const hw = []; for (let k = 0; k < 3; k++) hw.push({t: new Date(t0 + (3.1 + k*12.42)*3600000).toISOString().slice(0, 16) + 'Z', k: 'HW', h: 4});
+  return {id: 'bay', t0: '2026-12-06T00:00Z', step: 3600, hours, pts, q: pts.map(() => 1), u: U, v: V, hw, warp: []};
+}
+// the "Admiralty" station: the model ×1.5, turned 20° anticlockwise, running 30 min ahead
+function bayStation(lat, lon, n = 'A'){
+  const T = [], d = [], r = [];
+  for (let m = 60; m < 26*60; m += 30) {
+    const t = Z('2026-12-06T00:00Z')/1000 + m*60, s = Math.sin(2*Math.PI*(m + 30)/60/12.42)*0.5*1.5;   // m/s along east, then turned
+    const a = 20*Math.PI/180, x = s*Math.cos(a), y = s*Math.sin(a);
+    T.push(t); d.push((Math.atan2(x, y)*180/Math.PI + 360) % 360); r.push(Math.hypot(x, y)/0.514444);
+  }
+  return {n, lat, lon, t: T, d, r};
+}
+
+test('Admiralty fit: gain, turn and time shift of the model at a station', () => {
+  const doc = bayDoc(), f = T.admFit(doc, bayStation(51.75, 0.95));
+  assert.ok(Math.abs(Math.hypot(f.g[0], f.g[1]) - 1.5) < 0.05, 'gain ' + Math.hypot(f.g[0], f.g[1]));
+  assert.ok(Math.abs(Math.atan2(f.g[1], f.g[0])*180/Math.PI - 20) < 2, 'turn');
+  assert.equal(f.tau, 1800);
+  assert.ok(f.skill > 0.98);
+});
+
+test('Admiralty is exact at the station and shapes the model beyond it', () => {
+  const doc = bayDoc(), G = T.waterGrid([0.9, 51.70, 1.1, 51.80], bayWet), st = bayStation(51.75, 0.95);
+  const X = {doc, dia: [st], adm: T.admPrep(doc, [st], G), geo: G};
+  const t = Z('2026-12-06T07:10Z'), at = T.stAdjust(T.streamAt(doc, 51.75, 0.95, t), 51.75, 0.95, t, X), tr = T.tsVec(st, t);
+  assert.ok(Math.hypot(at.x - tr.x, at.y - tr.y) < 0.01, JSON.stringify([at, tr]));
+  // 3 km away in open water (beyond the old 1.5 km diamond radius) it still follows the station's turn, not the raw model
+  const p = T.stAdjust(T.streamAt(doc, 51.73, 0.93, t), 51.73, 0.93, t, X), raw = T.streamAt(doc, 51.73, 0.93, t);
+  const ang = v => Math.atan2(v.y, v.x)*180/Math.PI;
+  assert.ok(Math.abs(ang(raw)) < 1 || Math.abs(Math.abs(ang(raw)) - 180) < 1);
+  assert.ok(Math.abs(Math.abs(ang(p)) - 20) < 6 || Math.abs(Math.abs(ang(p)) - 160) < 6, 'angle ' + ang(p));
+});
+
+test('corrections travel through water, not across the spit', () => {
+  const doc = bayDoc(), G = T.waterGrid([0.9, 51.70, 1.1, 51.80], bayWet), A = T.admPrep(doc, [bayStation(51.77, 0.985)], G);
+  const across = T.admDistTo(A, G, null, 0, 51.77, 1.015), straight = 2100;   // ~2 km as the crow flies, over the spit
+  assert.ok(across > 5000, 'through water ' + across);
+  const sameSide = T.admDistTo(A, G, null, 0, 51.77, 0.955);
+  assert.ok(sameSide < straight + 400, 'same side ' + sameSide);
+});
+
+test('near the shore the stream runs along it, not into it', () => {
+  const G = T.waterGrid([0.9, 51.70, 1.1, 51.80], bayWet);
+  const into = {x: 0.3, y: 0.4};                                  // heading north-east, towards the north shore
+  const atShore = T.shoreFlow(G, into, 51.7895, 0.93), mid = T.shoreFlow(G, into, 51.7885, 0.93), offshore = T.shoreFlow(G, into, 51.75, 0.93);
+  assert.ok(atShore.y < 0.02 && Math.abs(atShore.x - 0.3) < 0.02, JSON.stringify(atShore));   // along the shore at the waterline
+  assert.ok(mid.y > atShore.y && mid.y < 0.4, JSON.stringify(mid));                           // partly, ~150 m out
+  assert.deepEqual(offshore, into);
+  const away = {x: 0, y: -0.4};                                   // leaving the shore is left alone
+  assert.deepEqual(T.shoreFlow(G, away, 51.7895, 0.93), away);
 });
