@@ -21,15 +21,40 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - name: Find or create the D1 database
+      - name: Find or create the D1 database (EU jurisdiction)
+        # Accounts live in sailhack-eu, created with --jurisdiction eu so data is stored and processed in the EU.
+        # The first time it is created, every row from the old US-located "sailhack" database is copied across
+        # (accounts, Pro test codes, grants...). The old database is left in place; delete it in the Cloudflare
+        # dashboard once you are happy. If the copy fails, delete sailhack-eu and run this workflow again.
         run: |
-          id=$(npx -y wrangler@4 d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0));const d=l.find(x=>x.name==='sailhack');console.log(d?d.uuid:'')")
-          if [ -z "$id" ]; then npx -y wrangler@4 d1 create sailhack; id=$(npx -y wrangler@4 d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0));console.log(l.find(x=>x.name==='sailhack').uuid)"); fi
+          find() { npx -y wrangler@4 d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0));const d=l.find(x=>x.name===process.argv[1]);console.log(d?d.uuid:'')" "$1"; }
+          id=$(find sailhack-eu)
+          if [ -z "$id" ]; then
+            npx -y wrangler@4 d1 create sailhack-eu --jurisdiction eu
+            id=$(find sailhack-eu)
+            npx -y wrangler@4 d1 execute sailhack-eu --remote --file schema.sql > /dev/null
+            if [ -n "$(find sailhack)" ]; then
+              npx -y wrangler@4 d1 export sailhack --remote --no-schema --output old-rows.sql > /dev/null
+              if [ -s old-rows.sql ]; then npx -y wrangler@4 d1 execute sailhack-eu --remote --file old-rows.sql > /dev/null; fi
+              echo "Copied $(grep -c '^INSERT' old-rows.sql || true) rows from sailhack to sailhack-eu"
+              rm -f old-rows.sql
+            fi
+          fi
           sed -i "s/REPLACE_AFTER_wrangler_d1_create/$id/" wrangler.toml
       - name: Create or update tables
-        run: npx -y wrangler@4 d1 execute sailhack --remote --file schema.sql
+        run: npx -y wrangler@4 d1 execute sailhack-eu --remote --file schema.sql
       - name: Deploy
         run: npx -y wrangler@4 deploy
+      - name: Copy service keys from GitHub secrets into the Worker (only those that are set)
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          PADDLE_API_KEY: ${{ secrets.PADDLE_API_KEY }}
+          PADDLE_WEBHOOK_SECRET: ${{ secrets.PADDLE_WEBHOOK_SECRET }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+        run: |
+          for k in RESEND_API_KEY PADDLE_API_KEY PADDLE_WEBHOOK_SECRET ADMIN_EMAILS; do
+            if [ -n "${!k}" ]; then printf '%s' "${!k}" | npx -y wrangler@4 secret put "$k" >/dev/null && echo "set $k"; fi
+          done
       - name: New signing key (private half goes straight into a Worker secret)
         if: ${{ inputs.new_signing_key }}
         run: |

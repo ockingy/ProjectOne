@@ -2,9 +2,15 @@
    DRAFT for the paywall plan: not deployed, not wired into the app yet.
 
    Routes
+     POST /signup, /confirm, /signin, /reset/start, /reset/finish, /password, /signout, /account/delete
+                                                            -> email + password accounts (see auth.js); required to use the app
      POST /promo           {code}                           -> what the code gives, for the upgrade sheet
-     POST /checkout        {email, plan:'year'|'month', code?} -> {url, session}  Paddle hosted checkout
+     POST /checkout        {session, plan:'year'|'month', code?} -> {url}  Paddle checkout for the signed-in account
+     GET  /checkout/config                                  -> {token, sandbox}  Paddle.js client token for checkout.html
+     POST /plan            {session}                        -> what the account has: plan, source, dates, trial left
+     POST /billing         {session}                        -> {url}  Paddle customer portal (manage, change card, cancel)
      POST /webhook/paddle  Paddle Billing webhook (signed)  -> 200
+     POST /admin/codes     {session, action:'list'|'make'|'off', code?} -> one-time tester codes (ADMIN_EMAILS only)
      POST /login           {email}                          -> 204     emails a one-time link + 6-digit code
      POST /verify          {email, code} | {link}           -> {token, session}
      POST /licence         {session, device}                -> {token} refresh (called by the app when online)
@@ -16,9 +22,12 @@
      GET  /data/coast/index.json, /data/coast/<i>_<j>.json   -> free UK and Ireland coast map squares (.github/workflows/coast.yml)
 
    Bindings: DB (D1), DATA (R2 bucket sailhack-data, filled daily by .github/workflows/stream.yml)
-   Secrets (wrangler secret put ...): PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK (ECDSA P-256 private JWK), RESEND_API_KEY
-   Vars (wrangler.toml): PADDLE_API, PRICE_YEAR, PRICE_MONTH, PRICE_MONTH_TRIAL, APP_URL, GRACE_DAYS, MAX_DEVICES, TRIAL_DAYS
+   Secrets (wrangler secret put ...): PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK (ECDSA P-256 private JWK), RESEND_API_KEY,
+     ADMIN_EMAILS (comma-separated emails that may make tester codes; a secret because the repo is public)
+   Vars (wrangler.toml): PADDLE_API, PADDLE_CLIENT_TOKEN, PRICE_YEAR, PRICE_MONTH, PRICE_MONTH_TRIAL, APP_URL, GRACE_DAYS, MAX_DEVICES, TRIAL_DAYS, PBKDF2_ITER
 */
+
+import {makeAuth} from './auth.js';
 
 const DAY = 86400000;
 const json = (o, s = 200) => new Response(JSON.stringify(o), {status: s, headers: {'content-type': 'application/json', ...cors}});
@@ -28,13 +37,35 @@ const rid = (p, n = 10) => p + [...crypto.getRandomValues(new Uint8Array(n))].ma
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const normEmail = e => String(e || '').trim().toLowerCase();
 
+async function sendMail(env, to, subject, text) {
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST', headers: {authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json'},
+    body: JSON.stringify({from: 'SailHack <hello@sailhack.com>', to, subject, text})
+  });
+  if (!r.ok) console.error('email', r.status, await r.text());
+}
+let authApi;
+const auth = () => authApi || (authApi = makeAuth({json, cors, accountFor, addDevice, tokenFor, normEmail, rid, sendMail, beforeRemove: cancelSubs}));
+
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, {headers: {...cors, 'access-control-allow-methods': 'GET,POST'}});
     const {pathname} = new URL(req.url);
     try {
+      if (req.method === 'POST' && pathname === '/signup') return auth().signup(req, env);
+      if (req.method === 'POST' && pathname === '/confirm') return auth().confirm(req, env);
+      if (req.method === 'POST' && pathname === '/signin') return auth().signin(req, env);
+      if (req.method === 'POST' && pathname === '/reset/start') return auth().resetStart(req, env);
+      if (req.method === 'POST' && pathname === '/reset/finish') return auth().resetFinish(req, env);
+      if (req.method === 'POST' && pathname === '/password') return auth().password(req, env);
+      if (req.method === 'POST' && pathname === '/signout') return auth().signout(req, env);
+      if (req.method === 'POST' && pathname === '/account/delete') return auth().remove(req, env);
       if (req.method === 'POST' && pathname === '/promo') return promoInfo(req, env);
       if (req.method === 'POST' && pathname === '/checkout') return checkout(req, env);
+      if (req.method === 'GET' && pathname === '/checkout/config') return json({token: env.PADDLE_CLIENT_TOKEN || '', sandbox: /sandbox/.test(env.PADDLE_API)});
+      if (req.method === 'POST' && pathname === '/plan') return planInfo(req, env);
+      if (req.method === 'POST' && pathname === '/billing') return billing(req, env);
+      if (req.method === 'POST' && pathname === '/admin/codes') return adminCodes(req, env);
       if (req.method === 'POST' && pathname === '/webhook/paddle') return paddleWebhook(req, env);
       if (req.method === 'POST' && pathname === '/login') return login(req, env);
       if (req.method === 'POST' && pathname === '/verify') return verify(req, env);
@@ -81,9 +112,18 @@ async function promoInfo(req, env) {
 
 /* Free (comp) codes: grant Pro with no payment. */
 async function redeem(req, env) {
-  const {code, email, device} = await req.json();
+  const {code, email, device, session: sess} = await req.json();
   const p = await findPromo(env, code);
   if (!p || p.kind !== 'comp') return json({error: 'code'}, 404);
+  const signedIn = sess && await auth().sessionAcc(env, sess);
+  if (signedIn) {                                     // the normal path now that everyone is signed in
+    if (!await env.DB.prepare('SELECT 1 FROM grants WHERE account_id = ? AND promo = ?').bind(signedIn, p.code).first()) {
+      await env.DB.prepare('INSERT INTO grants (account_id, promo, until, created) VALUES (?, ?, ?, ?)')
+        .bind(signedIn, p.code, p.grant_days ? Date.now() + p.grant_days * DAY : null, Date.now()).run();
+      await usePromo(env, p);
+    }
+    return json({session: sess, token: await tokenFor(env, signedIn)});
+  }
   const known = await env.DB.prepare('SELECT id FROM accounts WHERE email = ?').bind(normEmail(email)).first();
   const acc = await accountFor(env, email);
   const had = await env.DB.prepare('SELECT 1 FROM grants WHERE account_id = ? AND promo = ?').bind(acc.id, p.code).first();
@@ -99,25 +139,115 @@ async function redeem(req, env) {
   return json({session, token: await tokenFor(env, acc.id)});
 }
 
-/* ---------- checkout: create a Paddle transaction and return its hosted checkout URL ---------- */
+/* ---------- checkout: a Paddle transaction for the signed-in account ----------
+   The app sends the sailor to tx.checkout.url, which is Paddle's "default payment link" (checkout.html on
+   sailhack.com, where Paddle.js opens the payment form). Paddle then sends subscription.* webhooks with our
+   account id in custom_data, and the app picks up Pro on its next /licence refresh. */
 async function checkout(req, env) {
-  const {email, plan, code} = await req.json();
-  const acc = await accountFor(env, email);
+  const {session, plan, code} = await req.json();
+  const accId = await auth().sessionAcc(env, session);
+  if (!accId) return json({error: 'signed out'}, 401);
+  if (plan !== 'year' && plan !== 'month') return json({error: 'plan'}, 400);
+  if (await env.DB.prepare("SELECT 1 FROM subs WHERE account_id = ? AND status != 'ended' AND paid_until > ?").bind(accId, Date.now()).first())
+    return json({error: 'active'}, 409);                     // already subscribed: manage it in the Paddle portal instead
   const promo = code ? await findPromo(env, code) : null;
   if (code && (!promo || promo.kind === 'comp' || (promo.plan && promo.plan !== plan))) return json({error: 'code'}, 400);
+  if (promo && promo.kind === 'trial' && await env.DB.prepare('SELECT 1 FROM subs WHERE account_id = ?').bind(accId).first())
+    return json({error: 'code'}, 400);                       // first month free is for a first subscription only
   let price = plan === 'month' ? env.PRICE_MONTH : env.PRICE_YEAR;
   if (promo && promo.kind === 'trial') price = env.PRICE_MONTH_TRIAL;        // first month free: a monthly price with a 1-month trial
   const tx = await paddle(env, 'POST', '/transactions', {
     items: [{price_id: price, quantity: 1}],
+    customer_id: await paddleCustomer(env, accId),
     ...(promo && promo.kind === 'discount' ? {discount_id: promo.paddle_discount_id} : {}),
-    custom_data: {account_id: acc.id, promo: promo ? promo.code : null},
-    checkout: {url: env.APP_URL + '?checkout=done'}
+    custom_data: {account_id: accId, promo: promo ? promo.code : null}
   });
-  if (promo) await usePromo(env, promo);
-  // Sign this phone in, but only for this checkout: the session stays pending until Paddle
-  // confirms payment of this exact transaction, so typing someone else's email gains nothing.
-  const session = await addDevice(env, acc.id, 'checkout', tx.data.id);
-  return json({url: tx.data.checkout.url, session});
+  return json({url: tx.data.checkout && tx.data.checkout.url});
+}
+
+/* The account's Paddle customer, made on first checkout (so the email is filled in and receipts go to it). */
+async function paddleCustomer(env, accId) {
+  const have = await env.DB.prepare('SELECT customer_id FROM paddle_customers WHERE account_id = ?').bind(accId).first();
+  if (have) return have.customer_id;
+  const acc = await env.DB.prepare('SELECT email FROM accounts WHERE id = ?').bind(accId).first();
+  let id;
+  const found = await paddle(env, 'GET', '/customers?email=' + encodeURIComponent(acc.email));
+  if (found.data && found.data.length) id = found.data[0].id;
+  else id = (await paddle(env, 'POST', '/customers', {email: acc.email, custom_data: {account_id: accId}})).data.id;
+  await env.DB.prepare('INSERT OR REPLACE INTO paddle_customers (account_id, customer_id) VALUES (?, ?)').bind(accId, id).run();
+  return id;
+}
+
+/* ---------- what the account has, for the upgrade sheet and SETTINGS ---------- */
+async function planInfo(req, env) {
+  const accId = await auth().sessionAcc(env, (await req.json()).session);
+  if (!accId) return json({error: 'signed out'}, 401);
+  const now = Date.now();
+  const sub = await env.DB.prepare("SELECT s.*, p.interval, p.renews FROM subs s LEFT JOIN paddle_subs p ON p.sub_id = s.id WHERE s.account_id = ? AND s.status != 'ended' ORDER BY s.paid_until DESC LIMIT 1").bind(accId).first();
+  const tr = await env.DB.prepare('SELECT started FROM trials WHERE account_id = ?').bind(accId).first();
+  const grant = await env.DB.prepare("SELECT g.until, p.label FROM grants g JOIN promos p ON p.code = g.promo WHERE g.account_id = ? AND g.revoked = 0 AND p.active = 1 ORDER BY g.until IS NULL DESC, g.until DESC LIMIT 1").bind(accId).first();
+  const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 14) * DAY : 0;
+  const cust = await env.DB.prepare('SELECT 1 FROM paddle_customers WHERE account_id = ?').bind(accId).first();
+  return json({
+    sub: sub ? {status: sub.status, until: iso(sub.paid_until), interval: sub.interval || null, renews: !!sub.renews} : null,
+    comp: grant ? {until: grant.until ? iso(grant.until) : null, label: grant.label} : null,
+    trial: tr ? {ends: iso(trialEnd), active: trialEnd > now} : null,
+    canTrial: !tr,
+    manage: !!cust,
+    admin: await isAdmin(env, accId),
+    trialDays: +env.TRIAL_DAYS || 14
+  });
+}
+
+/* ---------- tester codes: free Pro that never ends, each usable by one account ----------
+   Made from SETTINGS by an admin account (ADMIN_EMAILS), so codes never appear in the public repo or its logs. */
+async function isAdmin(env, accId) {
+  const list = String(env.ADMIN_EMAILS || '').split(',').map(normEmail).filter(Boolean);
+  if (!list.length) return false;
+  const a = await env.DB.prepare('SELECT email FROM accounts WHERE id = ?').bind(accId).first();
+  return !!a && list.includes(a.email);
+}
+async function adminCodes(req, env) {
+  const {session, action, code, label} = await req.json();
+  const accId = await auth().sessionAcc(env, session);
+  if (!accId || !await isAdmin(env, accId)) return json({error: 'forbidden'}, 403);
+  if (action === 'make') {
+    const c = 'TEST-' + rid('', 4).toUpperCase() + '-' + rid('', 4).toUpperCase();
+    await env.DB.prepare("INSERT INTO promos (code, kind, label, max_uses) VALUES (?, 'comp', ?, 1)")
+      .bind(c, String(label || 'SailHack Pro tester').slice(0, 60)).run();
+  } else if (action === 'off' && code) {
+    // turns the code off and ends free Pro for whoever used it (their token lapses at its expiry, within a year;
+    // sooner when the phone next refreshes online)
+    await env.DB.prepare("UPDATE promos SET active = 0 WHERE code = ? AND kind = 'comp'").bind(String(code).toUpperCase()).run();
+  }
+  const rows = (await env.DB.prepare(
+    `SELECT p.code, p.label, p.uses, p.max_uses, p.active, a.email AS used_by, g.created AS used_at
+       FROM promos p LEFT JOIN grants g ON g.promo = p.code LEFT JOIN accounts a ON a.id = g.account_id
+      WHERE p.kind = 'comp' ORDER BY p.rowid DESC LIMIT 100`).all()).results;
+  return json({codes: rows});
+}
+
+/* ---------- Paddle customer portal: manage, update card, cancel ---------- */
+async function billing(req, env) {
+  const accId = await auth().sessionAcc(env, (await req.json()).session);
+  if (!accId) return json({error: 'signed out'}, 401);
+  const c = await env.DB.prepare('SELECT customer_id FROM paddle_customers WHERE account_id = ?').bind(accId).first();
+  if (!c) return json({error: 'none'}, 404);
+  const subs = (await env.DB.prepare("SELECT id FROM subs WHERE account_id = ? AND status != 'ended'").bind(accId).all()).results.map(r => r.id);
+  const r = await paddle(env, 'POST', '/customers/' + c.customer_id + '/portal-sessions', subs.length ? {subscription_ids: subs} : {});
+  return json({url: r.data.urls.general.overview});
+}
+
+/* Deleting an account stops its Paddle subscriptions at the end of the paid period, so no further charges. */
+async function cancelSubs(env, accId) {
+  if (!env.PADDLE_API_KEY) return;
+  const subs = (await env.DB.prepare("SELECT id FROM subs WHERE account_id = ? AND status != 'ended'").bind(accId).all()).results;
+  for (const {id} of subs) {
+    try { await paddle(env, 'POST', '/subscriptions/' + id + '/cancel', {effective_from: 'next_billing_period'}); }
+    catch (e) { console.error('cancel', id, e.message); }
+  }
+  await env.DB.prepare('DELETE FROM paddle_customers WHERE account_id = ?').bind(accId).run();
+  await env.DB.prepare('DELETE FROM paddle_subs WHERE account_id = ?').bind(accId).run();
 }
 
 async function paddle(env, method, path, body) {
@@ -129,23 +259,37 @@ async function paddle(env, method, path, body) {
   return r.json();
 }
 
-/* ---------- Paddle webhook: verify signature, store the paid-through date ---------- */
+/* ---------- Paddle webhook: verify signature, store the paid-through date ----------
+   Events can arrive out of order or twice, so a row only changes for a newer occurred_at. */
 async function paddleWebhook(req, env) {
   const raw = await req.text();
   if (!await paddleSigOk(req.headers.get('paddle-signature'), raw, env.PADDLE_WEBHOOK_SECRET)) return json({error: 'sig'}, 401);
-  const ev = JSON.parse(raw), d = ev.data || {};
-  if (ev.event_type && ev.event_type.startsWith('subscription.')) {
-    const acc = d.custom_data && d.custom_data.account_id;
-    if (!acc) return json({ok: true});
+  const ev = JSON.parse(raw), d = ev.data || {}, at = Date.parse(ev.occurred_at) || Date.now();
+  const acc = d.custom_data && d.custom_data.account_id;
+  if (ev.event_type && ev.event_type.startsWith('subscription.') && acc) {
+    if (!await env.DB.prepare('SELECT 1 FROM accounts WHERE id = ?').bind(acc).first()) return json({ok: true});   // deleted account
     const paid = d.current_billing_period ? Date.parse(d.current_billing_period.ends_at) : Date.now();
     const active = ['active', 'trialing', 'past_due'].includes(d.status);
+    const renews = active && !(d.scheduled_change && d.scheduled_change.action === 'cancel') ? 1 : 0;
+    const item = d.items && d.items[0], interval = item && item.price && item.price.billing_cycle ? item.price.billing_cycle.interval : null;
     await env.DB.prepare(
       `INSERT INTO subs (id, account_id, status, paid_until, updated) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET status = excluded.status, paid_until = excluded.paid_until, updated = excluded.updated`
-    ).bind(d.id, acc, active ? d.status : 'ended', paid, Date.now()).run();
+       ON CONFLICT(id) DO UPDATE SET status = excluded.status, paid_until = excluded.paid_until, updated = excluded.updated
+       WHERE excluded.updated >= subs.updated`
+    ).bind(d.id, acc, active ? d.status : 'ended', paid, at).run();
+    await env.DB.prepare(
+      `INSERT INTO paddle_subs (sub_id, account_id, customer_id, interval, renews, updated) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(sub_id) DO UPDATE SET interval = excluded.interval, renews = excluded.renews, updated = excluded.updated
+       WHERE excluded.updated >= paddle_subs.updated`
+    ).bind(d.id, acc, d.customer_id || null, interval, renews, at).run();
+    if (d.customer_id) await env.DB.prepare('INSERT OR IGNORE INTO paddle_customers (account_id, customer_id) VALUES (?, ?)').bind(acc, d.customer_id).run();
   }
   if (ev.event_type === 'transaction.completed') {
     await env.DB.prepare('UPDATE devices SET pending_tx = NULL WHERE pending_tx = ?').bind(d.id).run();
+    // count a promo once, when it is actually paid for (not each time someone opens checkout)
+    const code = d.custom_data && d.custom_data.promo;
+    if (code && await env.DB.prepare('INSERT OR IGNORE INTO promo_uses (tx_id, code) VALUES (?, ?)').bind(d.id, code).run().then(r => r.meta.changes))
+      await env.DB.prepare('UPDATE promos SET uses = uses + 1 WHERE code = ?').bind(code).run();
   }
   return json({ok: true});
 }
@@ -164,6 +308,8 @@ async function paddleSigOk(header, raw, secret) {
 async function login(req, env) {
   const {email} = await req.json();
   const acc = await accountFor(env, email);
+  // Accounts with a password sign in with it (auth.js): an emailed code alone must not bypass the password.
+  if (await env.DB.prepare('SELECT 1 FROM passwords WHERE account_id = ?').bind(acc.id).first()) return json({error: 'password'}, 409);
   // at most 3 live sign-ins per account: stops someone spamming the inbox or farming fresh codes to guess
   const live = await env.DB.prepare('SELECT COUNT(*) AS n FROM logins WHERE account_id = ? AND expires > ?').bind(acc.id, Date.now()).first();
   if (live && live.n >= 3) return new Response(null, {status: 204, headers: cors});
@@ -195,6 +341,7 @@ async function verify(req, env) {
     await env.DB.prepare('UPDATE logins SET tries = tries + 1 WHERE link = ?').bind(row.link).run();
     return json({error: 'code'}, 401);
   }
+  if (await env.DB.prepare('SELECT 1 FROM passwords WHERE account_id = ?').bind(row.account_id).first()) return json({error: 'password'}, 409);
   await env.DB.prepare('DELETE FROM logins WHERE link = ?').bind(row.link).run();
   const session = await addDevice(env, row.account_id, device);
   return json({session, token: await tokenFor(env, row.account_id)});
@@ -246,7 +393,8 @@ async function tokenFor(env, accountId) {
   const paidGrant = !grant ? 0 : grant.until === null ? now + 365 * DAY : grant.until;
   const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 14) * DAY : 0;
   const paid = Math.max(paidSub, paidGrant, trialEnd);
-  if (paid < now) return null;                      // no Pro: the app stays on free
+  // No Pro: still sign a free account token, so the app knows offline that this phone is signed in.
+  if (paid < now) return sign(env, {sub: accountId, plan: 'free', exp: iso(now + 365 * DAY), iat: iso(now)});
   const src = paid === paidSub ? 'paddle' : paid === paidGrant ? 'comp' : 'trial';
   const grace = src === 'trial' ? 0 : (+env.GRACE_DAYS || 14) * DAY;   // a trial ends on its day, no grace
   return sign(env, {sub: accountId, plan: 'pro', src, paid: iso(paid), exp: iso(paid + grace), iat: iso(now)});

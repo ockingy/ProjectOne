@@ -11,17 +11,20 @@ Illustrates the code in the paywall plan. Nothing here is loaded by the live app
 | `paywall/pro.js` | Client code to paste into `index.html`: verify token offline, `isPro()`, `needsPro()`, email sign-in, free trial, refresh |
 | `paywall/pro-sheet.html` | Upgrade / restore / promo-code sheet markup |
 
-## Setting it up (when ready)
-1. Paddle: create a sandbox account, a product "SailHack Pro" with three prices (GBP 19.99 yearly, 2.99 monthly, and 2.99 monthly with a 1-month free trial for the first-month-free code), an API key and a webhook to `https://api.sailhack.com/webhook/paddle` for `subscription.*` and `transaction.completed`.
-2. `cd worker && npx wrangler d1 create sailhack` then put the id in `wrangler.toml`; `npx wrangler d1 execute sailhack --remote --file schema.sql`.
-3. `node make-keys.mjs`; `npx wrangler secret put SIGNING_JWK` (private), paste the public JWK into `PRO_PUBLIC_JWK` in `pro.js`.
-4. `npx wrangler secret put PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `RESEND_API_KEY`; `npx wrangler deploy`.
-5. Paste `pro.js` and the sheet into `index.html`, wrap the Pro handlers with `needsPro(...)`, call `proInit()` at startup and `proRaceStart()` / `proRaceEnd()` from the race handlers. Bump `CACHE` in `sw.js`.
-6. Add `privacy.html` and `terms.html`, test end to end in the Paddle sandbox, then switch `PADDLE_API` to live.
+## Setting it up (Paddle sandbox first)
+The app side is built into `index.html` (upgrade sheet, PRO badges, SETTINGS plan card) and `checkout.html` (Paddle's payment page). The gates are behind `PAYWALL_ON` in `index.html`; add `?paywall=1` to the address to preview them on one phone (`?paywall=0` to stop).
+1. Paddle sandbox: product "SailHack Pro" with three prices (GBP 19.99 yearly, 2.99 monthly, 2.99 monthly with a 1-month free trial for the first-month-free code).
+2. Developer tools > Authentication: an API key (GitHub secret `PADDLE_API_KEY`) and a client-side token (`PADDLE_CLIENT_TOKEN` in `worker/wrangler.toml`, not secret).
+3. Developer tools > Notifications: a webhook to `https://api.sailhack.com/webhook/paddle` for `subscription.*` and `transaction.completed`; its secret is the GitHub secret `PADDLE_WEBHOOK_SECRET`.
+4. Checkout > Checkout settings: default payment link `https://sailhack.com/checkout.html` (the domain must be approved).
+5. Put the three `pri_` ids in `worker/wrangler.toml`, run Deploy licence worker, then test with Paddle's test cards.
+6. Going live: switch `PADDLE_API` to `https://api.paddle.com`, use live ids, token and secrets, and set `PAYWALL_ON = true`.
 
-The service worker already ignores other origins, so calls to `api.sailhack.com` are never cached.
+How it fits together: the signed-in app calls `POST /checkout` with its session; the Worker makes (or finds) the Paddle customer for the account's email, creates a transaction with the account id in `custom_data`, and returns its checkout URL. Paddle's webhooks write `subs`; the app polls `/licence` for up to 20 s after `?checkout=done` and picks up the Pro token. SETTINGS shows the plan from `POST /plan` and opens Paddle's customer portal (`POST /billing`) to manage or cancel. Deleting an account cancels its subscriptions at the end of the paid period.
 
 ## Promo codes
+**Tester codes (free Pro, one account each):** sign in with an email listed in the `ADMIN_EMAILS` GitHub secret, then SETTINGS > TESTER CODES > MAKE A ONE-TIME CODE. Share it, see who used it, and turn it off there. Codes are made on the server and never appear in this public repo or its logs.
+
 Every code lives in the `promos` table. Percentage discounts are made in Paddle first (Catalog > Discounts), then listed here with their `dsc_` id.
 
 ```sql
@@ -39,7 +42,7 @@ INSERT INTO promos (code, kind, label, max_uses) VALUES ('FRIEND-7K2M', 'comp', 
 UPDATE promos SET active = 0 WHERE code = 'SAIL20';
 UPDATE grants SET revoked = 1 WHERE promo = 'FRIEND-7K2M';
 ```
-Run them with `npx wrangler d1 execute sailhack --remote --command "..."`. A code can be shared as a link: `https://sailhack.com/?promo=SAIL20`.
+Run them with `npx wrangler d1 execute sailhack-eu --remote --command "..."`. A code can be shared as a link: `https://sailhack.com/?promo=SAIL20`.
 
 ## Accounts and the free trial
-No account is needed for the free tools (timer, line ping, distance to line). The account (an email address, confirmed by a one-time link or 6-digit code) is created when a sailor starts the free trial, buys, restores, or uses a promo code. The trial is `TRIAL_DAYS` (14) days, held by the Worker in the `trials` table, one per account, and ends on its day with no grace period. A new email gets a new trial; that is accepted.
+Everyone signs in (email and password) before the app opens. The free tools are the timer, line ping, distance, burn, wind and line bias. On a new phone, signing in restores Pro. The trial is `TRIAL_DAYS` (14) days, held by the Worker in the `trials` table, one per account, and ends on its day with no grace period. A new email gets a new trial; that is accepted.

@@ -6,7 +6,7 @@ routes = [{ pattern = "api.sailhack.com", custom_domain = true }]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "sailhack"
+database_name = "sailhack-eu"   # EU jurisdiction: created by the deploy workflow
 database_id = "REPLACE_AFTER_wrangler_d1_create"
 
 # Tide stream files, written daily by .github/workflows/stream.yml (create the bucket first: see the build plan).
@@ -16,6 +16,7 @@ bucket_name = "sailhack-data"
 
 [vars]
 PADDLE_API = "https://sandbox-api.paddle.com"   # switch to https://api.paddle.com for live
+PADDLE_CLIENT_TOKEN = ""   # Paddle > Developer tools > Authentication > client-side token (test_... in sandbox, live_... later). Not secret.
 PRICE_YEAR = "pri_REPLACE_year_1999_gbp"
 PRICE_MONTH = "pri_REPLACE_month_299_gbp"
 PRICE_MONTH_TRIAL = "pri_REPLACE_month_299_gbp_1_month_trial"
@@ -23,5 +24,6 @@ APP_URL = "https://sailhack.com/"
 GRACE_DAYS = "14"
 MAX_DEVICES = "3"
 TRIAL_DAYS = "14"
+PBKDF2_ITER = "100000"
 # Secrets, set with `wrangler secret put NAME`:
 #   PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK, RESEND_API_KEY
