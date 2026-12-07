@@ -1,0 +1,41 @@
+# Daily ADMIRALTY UK Tidal API (Foundation) files for tide AUTO (Pro). Off until the ADMIRALTY_KEY secret is set.
+# Uploads adm/<venue>/latest.json to R2 (served to Pro users only by the Worker) and deletes what didn't refresh.
+# No workflow artifact: the data isn't kept anywhere else (ADMIRALTY API Terms 5.2(e), 10.1(j)).
+name: Build ADMIRALTY tide files
+on:
+  schedule: [{cron: '30 5 * * *'}]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: admiralty
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install boto3
+      - name: Build ADMIRALTY files
+        env:
+          ADMIRALTY_KEY: ${{ secrets.ADMIRALTY_KEY }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          ADM_BASE: ${{ vars.ADM_BASE }}
+          ADM_HEIGHT_STATIONS: ${{ vars.ADM_HEIGHT_STATIONS }}
+          ADM_EVENTS: ${{ vars.ADM_EVENTS }}
+          ADM_STREAM_STATIONS: ${{ vars.ADM_STREAM_STATIONS }}
+          ADM_STREAM: ${{ vars.ADM_STREAM }}
+        run: |
+          if [ -z "$ADMIRALTY_KEY" ]; then
+            echo 'Waiting for the ADMIRALTY_KEY repository secret (UK Tidal API Foundation subscription key).' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python data/admiralty.py
+      - name: Report
+        if: always()
+        run: test -f out/adm/report.md && tee -a "$GITHUB_STEP_SUMMARY" < out/adm/report.md || true

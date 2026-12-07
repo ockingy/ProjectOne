@@ -669,7 +669,9 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Shoreline and buoys</b><div class="hint" style="margin-top:2px">© OpenStreetMap contributors, including OpenSeaMap. Open Database Licence: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tidal stream and tide times (tide AUTO)</b><div class="hint" style="margin-top:2px">Generated using E.U. Copernicus Marine Service Information: North West Shelf physics forecast (NWSHELF_ANALYSISFORECAST_PHY_004_013). <a href="https://marine.copernicus.eu/user-corner/service-commitments-and-licence" target="_blank" rel="noopener">Copernicus Marine licence</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times, Dublin Bay and Cork Harbour</b><div class="hint" style="margin-top:2px">Marine Institute (Ireland) tide predictions for Dublin Port and Ringaskiddy, licensed under CC BY 4.0. <a href="https://data.gov.ie/dataset/marine-institute-tide-prediction" target="_blank" rel="noopener">data.gov.ie</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. SailHack matches the model's high and low waters to these times.</div></div>
-      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Chart diamonds, channels and learned stream</b><div class="hint" style="margin-top:2px">Added by you or your club on this phone. SailHack bundles no Admiralty data.</div></div>
+      <div id="srcAdm" hidden style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times and Admiralty stream stations (Pro)</b><div class="hint" style="margin-top:2px">Contains ADMIRALTY® data: © Crown copyright and database right. From the UK Hydrographic Office's UK Tidal API, for today and tomorrow only, and deleted from this phone 24 hours after download. Not for navigation.</div>
+        <label class="hint" id="srcAgreeRow" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="srcAgree"> I agree to the <a href="terms.html" target="_blank" rel="noopener">SailHack terms</a></label></div>
+      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Chart diamonds, channels and learned stream</b><div class="hint" style="margin-top:2px">Added by you or your club on this phone.</div></div>
     </div>
     <button id="srcClose" class="wide-btn">CLOSE</button>
   </div>
@@ -703,7 +705,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <input type="range" id="tmTime" min="0" max="96" value="0" aria-label="Time" style="width:100%">
     <div class="grid3 chbar" id="tmCh" style="margin-top:6px"><button data-ch="go" data-w="tm" style="grid-column:1/-1">DRAW A CHANNEL</button><button data-ch="undo" data-w="tm" hidden>UNDO</button><button data-ch="done" data-w="tm" class="vn-go" hidden>DONE</button><button data-ch="cancel" data-w="tm" hidden>CANCEL</button></div>
     <div class="grid2" style="margin-top:6px"><button id="tmNow">NOW</button><button id="tmClose">CLOSE</button></div>
-    <p class="hint" style="margin:8px 0 0">Model forecast, corrected to the tide tables. Drag to see the next 24 hours. Tap the map to add a diamond or the stream you know for that spot (◆, amber). Generated using E.U. Copernicus Marine Service Information.</p>
+    <p class="hint" style="margin:8px 0 0">Model forecast, corrected to the tide tables. Drag to see the next 24 hours. Tap the map to add a diamond or the stream you know for that spot (◆, amber). Generated using E.U. Copernicus Marine Service Information.<span class="adm-credit" hidden> Contains ADMIRALTY® data: © Crown copyright and database right. Not for navigation.</span></p>
   </div>
 </div>
 <div id="diaSheet" class="overlay" hidden>
@@ -740,6 +742,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <p class="hint" style="margin:0 0 8px">Generated using E.U. Copernicus Marine Service Information. A model, not a guarantee: check it against your chart.</p>
     <input type="text" inputmode="email" id="spEmail" placeholder="Email" autocomplete="email" autocapitalize="off">
     <input type="text" id="spCode" placeholder="Pro code" autocapitalize="characters" style="margin-top:6px">
+    <label class="hint" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="spAgree"> I agree to the <a href="terms.html" target="_blank" rel="noopener">SailHack terms</a>, including that tide data is not for navigation</label>
     <div class="grid2" style="margin-top:6px"><button id="spGo" class="vn-go">UNLOCK</button><button id="spClose">CLOSE</button></div>
     <p class="hint" id="spMsg" style="margin:8px 0 0"></p>
   </div>
@@ -877,6 +880,11 @@ let ctLast = 0;   // COURSE tide card last drawn
 const LS = {key:'', at:0, hide:'', mapErr:null, ready:false};   // local map/tide strip (see localUI)
 const DM = load('sl.diamonds', {v:{}, c:{}});   // v: venue id -> [{n, lat, lon, o, r:[[dir, sp, np] x13], g?, rad?}]; c: venue id -> {channel name: {line, sp, np, o}}
 const saveDM = () => save('sl.diamonds', DM);
+// ADMIRALTY data (Pro): off until the Foundation key and UKHO's answers are in. See admLoad().
+const ADM_ON = false;
+const ADM_TERMS = 1;   // version of terms.html the user agreed to
+const ADM = load('sl.adm', {v:{}});
+const saveADM = () => save('sl.adm', ADM);
 /* Starting channels, drawn from the OpenStreetMap shoreline. Rates are estimates until the club sets them; the phone's
    tack learning corrects them on top. Added once per phone: delete one and it stays deleted. */
 const DEFAULT_CH = {brightlingsea:{Colne:{est:true, sp:1.5, np:0.8, o:0, line:[[51.762,1.028],[51.775,1.021],[51.787,1.017],[51.795,1.015],[51.8,1.01],
@@ -1253,7 +1261,7 @@ function stAdjust(v, lat, lon, t, X){
     const f = moonSpring(t); let ws = 0, wm = 0, x = 0, y = 0;
     for (const dm of X.dia) {
       const R = dm.rad || DIA_R, d = stDist(lat, lon, dm.lat, dm.lon); if (d >= R) continue;
-      const dv = diamondVec(dm, hw.hrs, f); if (!dv) continue;
+      const dv = dm.t ? tsVec(dm, t) : diamondVec(dm, hw.hrs, f); if (!dv) continue;
       const w = 1 - d/R; ws += w; wm = Math.max(wm, w); x += w*dv.x; y += w*dv.y;
     }
     if (ws) { x /= ws; y /= ws; out = out ? {x:out.x + (x - out.x)*wm, y:out.y + (y - out.y)*wm} : {x, y}; }
@@ -1273,6 +1281,28 @@ function tackStream(gP, gS, A){
   if (D < 0.3 || !(A > 30 && A < 150)) return null;
   const w = ((Math.atan2(dx, dy)*180/Math.PI - 90) % 360 + 360) % 360, vb = D/(2*Math.sin(h)), wr = w*Math.PI/180;
   return {w, vb, s:{x:(gP.x + gS.x)/2 - vb*Math.cos(h)*Math.sin(wr), y:(gP.y + gS.y)/2 - vb*Math.cos(h)*Math.cos(wr)}};
+}
+/* ADMIRALTY UK Tidal API data (adm/<venue>/latest.json). Phones may keep it 24 hours (API Terms 5.7). */
+const ADM_KEEP = 24*3600000;
+const admFresh = (a, now) => !!(a && a.doc && now - a.got < ADM_KEEP);
+/* Model high/low waters matched to the Admiralty ones of the same kind within 150 min: warp pairs [model s, table s]. */
+function admAlign(model, table, maxMin = 150){
+  const tab = (table || []).map(x => [Date.parse(x.t)/1000, x.k]), warp = [], hw = [];
+  for (const x of model || []) {
+    const m = Date.parse(x.t)/1000; let best = null;
+    for (const [t, k] of tab) if (k === x.k && (best === null || Math.abs(t - m) < Math.abs(best - m))) best = t;
+    if (best === null || Math.abs(best - m) > maxMin*60 || (warp.length && best <= warp[warp.length - 1][1])) continue;
+    warp.push([Math.round(m), Math.round(best)]); hw.push({...x, t:new Date(best*1000).toISOString().slice(0, 16) + 'Z'});
+  }
+  return {warp, hw};
+}
+/* An Admiralty stream station {t: [epoch s], d: [set °T], r: [kn]} at time t (ms): {x, y} m/s, or null outside its times. */
+function tsVec(dm, t){
+  const s = t/1000, T = dm.t; if (!T || T.length < 2 || s < T[0] || s > T[T.length - 1]) return null;
+  let i = 0; while (i < T.length - 2 && T[i + 1] < s) i++;
+  const fr = (s - T[i])/((T[i + 1] - T[i]) || 1), v = k => { const a = dm.d[k]*Math.PI/180, kn = dm.r[k]*0.514444; return [kn*Math.sin(a), kn*Math.cos(a)]; };
+  const a = v(i), b = v(i + 1);
+  return {x:a[0] + (b[0] - a[0])*fr, y:a[1] + (b[1] - a[1])*fr};
 }
 /* tide-auto:end */
 
@@ -2717,7 +2747,8 @@ window.addEventListener('appinstalled', () => { deferredPrompt = null; $('instal
 $('getApp').onclick = doInstall;
 $('installBtn').onclick = doInstall;
 $('installClose').onclick = () => { $('installSheet').hidden = true; };
-$('srcBtn').onclick = () => { $('srcSheet').hidden = false; };
+$('srcBtn').onclick = () => { $('srcAdm').hidden = !ADM_ON; $('srcAgree').checked = admAgreed(); $('srcAgreeRow').hidden = !proTok(); $('srcSheet').hidden = false; };
+$('srcAgree').onchange = e => { const st = load('sl.pro', {}); st.terms = e.target.checked ? ADM_TERMS : 0; save('sl.pro', st); if (!e.target.checked) { ADM.v = {}; saveADM(); if (sdoc) admApply(sdoc); } else admLoad(true); renderNow(); };
 $('srcClose').onclick = () => { $('srcSheet').hidden = true; };
 $('srcSheet').addEventListener('click', e => { if (e.target.id === 'srcSheet') $('srcSheet').hidden = true; });
 $('installLater').onclick = () => { localStorage.setItem('sl.installLater', Date.now()); $('installSheet').hidden = true; syncInstall(); };
@@ -3573,7 +3604,40 @@ const sInfo = {state:'', at:0};
 const proTok = () => load('sl.pro', {token:null}).token;
 const streamVenueId = () => (venueHere && venueHere.id) || (venue && venue.id) || null;   // where you are beats the saved map
 const streamVenueName = () => (venueHere && venueHere.name) || (venue && venue.name) || '';
-function streamDoc(){ return sdoc && sdoc.id === streamVenueId() ? sdoc : null; }
+function streamDoc(){ const d = sdoc && sdoc.id === streamVenueId() ? sdoc : null; if (d) admApply(d); return d; }
+
+/* ADMIRALTY data (Pro, behind ADM_ON until the Foundation key and UKHO's answers are in). Today and tomorrow's
+   high/low water and stream stations for the venue, fetched with the licence token and deleted 24 hours after download. */
+const admAgreed = () => (load('sl.pro', {}).terms || 0) >= ADM_TERMS;
+function admPurge(){
+  let n = 0; for (const id in ADM.v) if (!admFresh(ADM.v[id], Date.now())) { delete ADM.v[id]; n++; }
+  if (n) { saveADM(); if (sdoc) admApply(sdoc); renderNow(); }
+}
+function admNow(id){ const a = ADM_ON && id && ADM.v[id]; return admFresh(a, Date.now()) ? a : null; }
+function admApply(d){
+  const a = admNow(d.id), key = a ? a.got : 0;
+  if (d._admKey === key) return;
+  if (!d._orig) d._orig = {warp:d.warp, hw:d.hw};
+  const al = a && admAlign(d.hwModel || d._orig.hw, a.doc.hw);
+  if (al && al.warp.length >= 3) { d.warp = al.warp; d.hw = al.hw; } else { d.warp = d._orig.warp; d.hw = d._orig.hw; }
+  d._p = null; d._admKey = key; setTimeout(admCreditUI, 0);
+}
+let admBusy = false;
+async function admLoad(force){
+  admPurge();
+  const id = streamVenueId(), tok = proTok();
+  if (!ADM_ON || !id || !tok || !admAgreed() || admBusy || !navigator.onLine) return;
+  const a = ADM.v[id]; if (!force && a && Date.now() - a.got < 6*3600000) return;
+  admBusy = true;
+  try {
+    const r = await fetch(PRO_API_BASE + '/data/adm/' + id + '/latest.json', {headers:{authorization:'Bearer ' + tok}, cache:'no-store'});
+    if (r.ok) { ADM.v = {}; ADM.v[id] = {doc:await r.json(), got:Date.now()}; saveADM(); if (sdoc) admApply(sdoc); renderNow(); }
+  } catch (e) {}
+  admBusy = false; admCreditUI();
+}
+function admCreditUI(){ const on = !!(streamDoc() && admNow(streamDoc().id)); document.querySelectorAll('.adm-credit').forEach(e => e.hidden = !on); }
+setInterval(() => { admPurge(); if (TD.mode === 'auto') admLoad(false); admCreditUI(); }, 10*60000);
+setTimeout(admPurge, 0);
 async function streamLoad(force){
   const id = streamVenueId();
   if (!id || venueInland(id)) { tideUI(); return; }
@@ -3592,7 +3656,7 @@ async function streamLoad(force){
       if (c) c.put(url, new Response(JSON.stringify(d), {headers:{'content-type':'application/json', 'x-got':String(sInfo.at)}})).catch(() => {});
     } else sInfo.state = 'error';
   } catch (e) { sInfo.state = 'error'; }
-  sBusy = false; tideUI(); renderNow();
+  sBusy = false; tideUI(); renderNow(); admLoad(false);
 }
 window.addEventListener('online', () => { if (TD.mode === 'auto') streamLoad(false); });
 setInterval(() => { if (TD.mode === 'auto') streamLoad(false); }, 15*60000);
@@ -3609,6 +3673,7 @@ $('streamPro').addEventListener('click', e => { if (e.target.id === 'streamPro')
 $('spGo').onclick = async () => {
   const email = $('spEmail').value.trim(), code = $('spCode').value.trim();
   if (!email || !code) { $('spMsg').textContent = 'Enter your email and the code.'; return; }
+  if (!$('spAgree').checked) { $('spMsg').textContent = 'Tick the box to agree to the terms.'; return; }
   $('spGo').disabled = true; $('spMsg').textContent = 'Checking…';
   try {
     const r = await fetch(PRO_API_BASE + '/redeem', {method:'POST', headers:{'content-type':'application/json'},
@@ -3617,7 +3682,7 @@ $('spGo').onclick = async () => {
     if (!out) $('spMsg').textContent = 'Code not recognised or used up.';
     else if (out.signin || !out.token) $('spMsg').textContent = 'This email already has an account. Use a different email for now.';
     else {
-      const st = load('sl.pro', {token:null, session:null, email:''}); st.token = out.token; st.session = out.session; st.email = email; save('sl.pro', st);
+      const st = load('sl.pro', {token:null, session:null, email:''}); st.token = out.token; st.session = out.session; st.email = email; st.terms = ADM_TERMS; save('sl.pro', st);
       $('streamPro').hidden = true; toast('Pro is on for this phone'); buzz(60);
       if (streamVenueId()) { TD.mode = 'auto'; TD.on = true; TD.adjSet = 0; TD.adjRate = 0; saveTD(); }
       streamLoad(true);
@@ -3659,6 +3724,7 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
   for (const [S, dv, name, sm] of dias) drawDiamond(ctx, S, dv, name, vec, sm);
   ctx.fillStyle = '#b48cff'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   ctx.fillText('Stream: E.U. Copernicus Marine Service', w - 8, h - 26);
+  if (admNow(d.id)) ctx.fillText('Contains ADMIRALTY® data: © Crown copyright and database right', w - 8, h - 40);
   ctx.restore();
 }
 
@@ -3666,7 +3732,7 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
    Diamonds are typed in by the club from its own chart (not bundled), per venue, and shared with a link.
    Learning: each tack gives a reading of the stream from GPS alone (tackStream); after 8 readings over 3 days
    that agree within 0.3 kn in a ~500 m square at the same hour of tide, AUTO starts to lean towards them. */
-function stX(){ const d = streamDoc(); return d ? {doc:d, dia:DM.v[d.id] || [], learn:LR.v[d.id] || null} : null; }
+function stX(){ const d = streamDoc(); if (!d) return null; const a = admNow(d.id); return {doc:d, dia:(DM.v[d.id] || []).concat(a ? a.doc.dias || [] : []), learn:LR.v[d.id] || null}; }
 /* What shaped the AUTO reading here: 'diamond Name', 'learned', both, or '' */
 function stWhy(lat, lon, t, X){
   if (!X) return '';
