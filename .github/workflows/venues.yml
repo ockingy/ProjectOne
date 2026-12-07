@@ -6,7 +6,7 @@ on:
   schedule: [{cron: '0 3 * * 1'}]
   workflow_dispatch:
   push:
-    paths: ['data/venues.json', 'data/build_venues.py', '.github/workflows/venues.yml']
+    paths: ['data/venues.json', 'data/build_venues.py', 'data/build_coast.py', '.github/workflows/venues.yml']
 permissions:
   contents: write
 concurrency:
@@ -15,6 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,7 +29,7 @@ jobs:
           path: land.zip
           key: land-${{ steps.week.outputs.w }}
       - run: test -s land.zip || curl -fL --retry 3 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
-      - run: python data/build_venues.py "$PWD/land.zip"
+      - run: python -u data/build_venues.py "$PWD/land.zip"
       - name: Commit changed venue files
         run: |
           git config user.name 'sailhack-bot'
@@ -36,4 +37,7 @@ jobs:
           git add venues
           if git diff --cached --quiet; then echo 'No changes'; exit 0; fi
           git commit -m 'Venue maps: weekly rebuild from OpenStreetMap'
-          git push origin HEAD:${{ github.ref_name }}
+          for i in 1 2 3 4; do   # other workflows commit to the same branch: rebase on theirs and retry
+            git push origin HEAD:${{ github.ref_name }} && exit 0
+            sleep $((i * 5)); git pull --rebase origin ${{ github.ref_name }} || exit 1
+          done; exit 1

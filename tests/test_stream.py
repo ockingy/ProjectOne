@@ -37,6 +37,40 @@ class Tidy(unittest.TestCase):
         self.assertEqual(len(stream.tidy(x)), 4)
 
 
+class MarineInstitute(unittest.TestCase):
+    def test_parse_erddap_csv(self):
+        text = ('time,Water_Level\nUTC,m\n2026-12-07T00:00:00Z,1.20\n2026-12-07T00:10:00Z,1.31\n'
+                '2026-12-07T00:20:00Z,NaN\n')
+        ts, hs = stream.parse_imi_csv(text)
+        self.assertEqual(len(ts), 2)
+        self.assertEqual(hs, [1.2, 1.31])
+        self.assertEqual(ts[1] - ts[0], 600)
+
+    def test_extremes_from_published_series(self):
+        import math
+        t0 = 1796601600   # 2026-12-07T00:00Z
+        ts = [t0 + 600 * i for i in range(6 * 30)]   # 30 hours every 10 minutes
+        hs = [2.0 + 1.5 * math.cos(2 * math.pi * (t - t0 - 3 * 3600) / 44712) for t in ts]
+        ex = stream.extremes(hs, ts)
+        self.assertEqual(ex[0]['k'], 'HW')
+        self.assertEqual(ex[0]['t'], '2026-12-07T03:00Z')
+
+    def test_align_takes_table_times(self):
+        model = [ev('HW', '2026-12-07T09:30Z', 1.4), ev('LW', '2026-12-07T15:40Z', -1.3), ev('HW', '2026-12-07T21:55Z', 1.3)]
+        table = [ev('LW', '2026-12-07T03:20Z', 0.4), ev('HW', '2026-12-07T09:41Z', 3.9),
+                 ev('LW', '2026-12-07T15:58Z', 0.5), ev('HW', '2026-12-07T22:04Z', 3.8)]
+        out, warp, n = stream.align_to_table(model, table)
+        self.assertEqual(n, 3)
+        self.assertEqual([x['t'] for x in out], ['2026-12-07T09:41Z', '2026-12-07T15:58Z', '2026-12-07T22:04Z'])
+        self.assertEqual([x['h'] for x in out], [1.4, -1.3, 1.3])   # heights stay the model's
+        self.assertEqual(warp[0][1] - warp[0][0], 11 * 60)
+
+    def test_align_skips_far_matches(self):
+        model = [ev('HW', '2026-12-07T09:30Z', 1.4)]
+        table = [ev('HW', '2026-12-07T13:30Z', 3.9)]
+        self.assertEqual(stream.align_to_table(model, table)[2], 0)
+
+
 class Preview(unittest.TestCase):
     def test_strongest_hour(self):
         doc = {'id': 'x', 't0': '2026-12-06T00:00Z', 'hours': 3, 'pts': [[1, 2], [3, 4]], 'q': [1, 1],

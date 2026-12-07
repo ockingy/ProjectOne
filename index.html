@@ -289,6 +289,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   #chips:not(.open) #chSetup small{display:inline;margin:0 0 0 8px}
   #chips.open #chSetup small{display:none}
   .mapwrap{min-height:90px}
+  #venueBanner,#pvBanner{bottom:4px;font-size:12px;padding:2px 4px 2px 8px} #venueBanner button,#pvBanner button{min-height:32px;padding:0 10px}
 }
 @media (max-height: 500px){
   header.bar{padding:3px 8px}
@@ -638,6 +639,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   <div class="card">
     <h2>Data</h2>
     <div class="grid2"><button id="clearLine">CLEAR LINE</button><button id="clearWind">CLEAR WIND &amp; MARKS</button></div>
+    <button id="srcBtn" class="wide-btn" style="margin-top:6px">DATA SOURCES AND CREDITS</button>
     <p class="hint" id="verInfo"></p>
   </div>
 </section>
@@ -656,6 +658,20 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <input type="text" enterkeyhint="search" id="vnSearch" placeholder="Search venue, town, club or lake" autocomplete="off" autocapitalize="off" style="margin-bottom:4px">
     <ul class="marks" id="vnList"></ul>
     <button id="vnClose" class="wide-btn">CLOSE</button>
+  </div>
+</div>
+<style>.src-list a{color:var(--accent, #7dd3fc)}</style>
+<div id="srcSheet" class="overlay" hidden>
+  <div class="sheet-in">
+    <h2>Data sources</h2>
+    <p class="hint" style="margin:0 0 8px">Where SailHack's maps and tide data come from. None of it is for navigation: check it against your chart.</p>
+    <div class="src-list">
+      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Shoreline and buoys</b><div class="hint" style="margin-top:2px">© OpenStreetMap contributors, including OpenSeaMap. Open Database Licence: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></div></div>
+      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tidal stream and tide times (tide AUTO)</b><div class="hint" style="margin-top:2px">Generated using E.U. Copernicus Marine Service Information: North West Shelf physics forecast (NWSHELF_ANALYSISFORECAST_PHY_004_013). <a href="https://marine.copernicus.eu/user-corner/service-commitments-and-licence" target="_blank" rel="noopener">Copernicus Marine licence</a></div></div>
+      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times, Dublin Bay and Cork Harbour</b><div class="hint" style="margin-top:2px">Marine Institute (Ireland) tide predictions for Dublin Port and Ringaskiddy, licensed under CC BY 4.0. <a href="https://data.gov.ie/dataset/marine-institute-tide-prediction" target="_blank" rel="noopener">data.gov.ie</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. SailHack matches the model's high and low waters to these times.</div></div>
+      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Chart diamonds, channels and learned stream</b><div class="hint" style="margin-top:2px">Added by you or your club on this phone. SailHack bundles no Admiralty data.</div></div>
+    </div>
+    <button id="srcClose" class="wide-btn">CLOSE</button>
   </div>
 </div>
 <div id="buoySheet" class="overlay" hidden>
@@ -2456,7 +2472,7 @@ $('tideNone').onclick = () => { TD.on = false; TD.adjSet = 0; TD.adjRate = 0; sa
 // MANUAL -> TABLE -> AUTO (Pro, needs a venue) -> MANUAL
 $('tideMode').onclick = () => {
   let next = TD.mode === 'manual' ? 'table' : TD.mode === 'table' ? 'auto' : 'manual';
-  if (next === 'auto' && !streamVenueId()) { toast('Tide AUTO needs a venue map: pick one on the WIND tab', 3500); next = 'manual'; }
+  if (next === 'auto' && !streamVenueId()) { toast('Tide AUTO needs a venue map: pick one on the COURSE tab', 3500); next = 'manual'; }
   else if (next === 'auto' && !proTok()) { openStreamPro(); next = 'manual'; }
   const sheet = !$('streamPro').hidden;
   TD.mode = next; TD.adjSet = 0; TD.adjRate = 0; TD.on = true; TD.userMode = true; saveTD();
@@ -2701,6 +2717,9 @@ window.addEventListener('appinstalled', () => { deferredPrompt = null; $('instal
 $('getApp').onclick = doInstall;
 $('installBtn').onclick = doInstall;
 $('installClose').onclick = () => { $('installSheet').hidden = true; };
+$('srcBtn').onclick = () => { $('srcSheet').hidden = false; };
+$('srcClose').onclick = () => { $('srcSheet').hidden = true; };
+$('srcSheet').addEventListener('click', e => { if (e.target.id === 'srcSheet') $('srcSheet').hidden = true; });
 $('installLater').onclick = () => { localStorage.setItem('sl.installLater', Date.now()); $('installSheet').hidden = true; syncInstall(); };
 $('installSheet').addEventListener('click', e => { if (e.target.id === 'installSheet') $('installSheet').hidden = true; });
 syncInstall(); setInterval(syncInstall, 5000);
@@ -3438,7 +3457,7 @@ async function openVenueSheet(){
     if (cur) li.className = 'cur';
     const s = document.createElement('span'); s.innerHTML = '<b></b><br><span class="hint"></span>';
     s.querySelector('b').textContent = (cur ? '✓ ' : '') + v.name;
-    const parts = q && v.covers ? v.covers.split(/ · |, /).map(x => [x, x.toLowerCase().replace(/\bsc\b/, 'sc sailing club').replace(/\byc\b/, 'yc yacht club')]) : [];
+    const parts = q && v.covers ? v.covers.split(/ · |, /).map(x => [x, x.toLowerCase().replace(/\bsc\b/g, 'sc sailing club').replace(/\byc\b/g, 'yc yacht club').replace(/\bbc\b/g, 'bc boat club')]) : [];
     const every = parts.filter(([, l]) => res.every(r => r.test(l))), hit = (every.length ? every : parts.filter(([, l]) => res.some(r => r.test(l)))).slice(0, 3).map(x => x[0]).join(', ');
     s.querySelector('.hint').textContent = v.area + (v.inland ? ' · inland, no tide' : '') + (d != null ? ' · ' + fmtDist(d) : '') + (hit && !v.name.toLowerCase().includes(q) ? ' · ' + hit : '');
     const u = document.createElement('button'); u.textContent = cur ? 'SAVED' : 'SAVE'; u.disabled = cur;
@@ -4025,7 +4044,7 @@ async function coastSave(p, r, quiet){
   }
   saveCS(); coastBusy = false;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  if (!quiet && got) { buzz(60); toast('Coast map saved for offline (' + got + ' squares, about ' + (ids.length*10) + ' km around)'); }
+  if (!quiet && got) { buzz(60); toast('Coast map saved for offline (' + got + ' squares, about ' + Math.round(Math.sqrt(ids.length)*10) + ' km across)'); }
   renderVenueUI(); renderNow();
 }
 // with signal, quietly save the square you're in and its neighbours
