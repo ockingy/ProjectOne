@@ -138,7 +138,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     index = []
     order = {v['id']: i for i, v in enumerate(cfg['venues'])}
-    todo = sorted(cfg['venues'], key=lambda v: not v.get('inland'))   # lakes first: they need Overpass for their shoreline
+    # venues with no file yet first, then lakes (they need Overpass for their shoreline), then the coast
+    todo = sorted(cfg['venues'], key=lambda v: (os.path.exists(os.path.join(OUT, v['id'] + '.json')), not v.get('inland')))
     retried = set()
     while todo:
         v = todo.pop(0)
