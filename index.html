@@ -3365,9 +3365,12 @@ async function openVenueSheet(){
   ul.innerHTML = '';
   if (!venueIdx) { ul.innerHTML = '<li class="hint">Connect to the internet once to load the venue list.</li>'; return; }
   const from = fixFresh() ? fix : null, q = $('vnSearch').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
-  const hay = v => [v.name, v.area, v.region, v.covers, v.inland ? 'lake reservoir inland' : 'sea coast tidal'].join(' ').toLowerCase();
+  // whole-word starts ("stone" finds Stone SC, not Parkstone); SC, YC and BC also match "sailing club", "yacht club", "boat club"
+  const hay = v => [v.name, v.area, v.region, v.covers, v.inland ? 'lake reservoir inland' : 'sea coast tidal'].join(' ')
+    .replace(/\bSC\b/g, 'SC sailing club').replace(/\bYC\b/g, 'YC yacht club').replace(/\bBC\b/g, 'BC boat club').toLowerCase();
+  const res = words.map(w => new RegExp('(^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   const all = venueIdx.venues.map(v => ({v, d:from ? venueDist(v, from) : null})).sort((a, b) => (a.d ?? 1e12) - (b.d ?? 1e12)),
-        list = all.filter(({v}) => words.every(w => hay(v).includes(w)));
+        list = all.filter(({v}) => { const h = hay(v); return res.every(r => r.test(h)); });
   setText($('vnCount'), q ? list.length + ' of ' + all.length : all.length + ' venues · ' + (from ? 'nearest first' : 'search or scroll'));
   if (!list.length) { const li = document.createElement('li'); li.className = 'hint'; li.textContent = 'No venue matches "' + q + '". Anywhere on the coast, SAVE MAP FOR HERE still works.'; ul.append(li); }
   list.forEach(({v, d}) => {
@@ -3375,7 +3378,8 @@ async function openVenueSheet(){
     if (cur) li.className = 'cur';
     const s = document.createElement('span'); s.innerHTML = '<b></b><br><span class="hint"></span>';
     s.querySelector('b').textContent = (cur ? '✓ ' : '') + v.name;
-    const hit = q && v.covers ? v.covers.split(/ · |, /).filter(x => words.some(w => x.toLowerCase().includes(w))).slice(0, 3).join(', ') : '';
+    const parts = q && v.covers ? v.covers.split(/ · |, /).map(x => [x, x.toLowerCase().replace(/\bsc\b/, 'sc sailing club').replace(/\byc\b/, 'yc yacht club')]) : [];
+    const every = parts.filter(([, l]) => res.every(r => r.test(l))), hit = (every.length ? every : parts.filter(([, l]) => res.some(r => r.test(l)))).slice(0, 3).map(x => x[0]).join(', ');
     s.querySelector('.hint').textContent = v.area + (v.inland ? ' · inland, no tide' : '') + (d != null ? ' · ' + fmtDist(d) : '') + (hit && !v.name.toLowerCase().includes(q) ? ' · ' + hit : '');
     const u = document.createElement('button'); u.textContent = cur ? 'SAVED' : 'SAVE'; u.disabled = cur;
     u.onclick = () => { closeVenueSheet(); saveVenue(v.id); };
