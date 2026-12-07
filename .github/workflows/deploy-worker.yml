@@ -29,18 +29,22 @@ jobs:
         run: |
           find() { npx -y wrangler@4 d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0));const d=l.find(x=>x.name===process.argv[1]);console.log(d?d.uuid:'')" "$1"; }
           id=$(find sailhack-eu)
-          if [ -z "$id" ]; then
-            npx -y wrangler@4 d1 create sailhack-eu --jurisdiction eu
-            id=$(find sailhack-eu)
-            npx -y wrangler@4 d1 execute sailhack-eu --remote --file schema.sql > /dev/null
-            if [ -n "$(find sailhack)" ]; then
-              npx -y wrangler@4 d1 export sailhack --remote --no-schema --output old-rows.sql > /dev/null
-              if [ -s old-rows.sql ]; then npx -y wrangler@4 d1 execute sailhack-eu --remote --file old-rows.sql > /dev/null; fi
-              echo "Copied $(grep -c '^INSERT' old-rows.sql || true) rows from sailhack to sailhack-eu"
-              rm -f old-rows.sql
-            fi
-          fi
+          if [ -z "$id" ]; then npx -y wrangler@4 d1 create sailhack-eu --jurisdiction eu; id=$(find sailhack-eu); fi
+          if [ -z "$id" ]; then echo '::error::Could not find or create sailhack-eu'; exit 1; fi
           sed -i "s/REPLACE_AFTER_wrangler_d1_create/$id/" wrangler.toml
+          npx -y wrangler@4 d1 execute sailhack-eu --remote --file schema.sql > /dev/null
+          # Copy the old rows only while sailhack-eu has no accounts yet, so re-running never duplicates anything.
+          n=$(npx -y wrangler@4 d1 execute sailhack-eu --remote --json --command "SELECT COUNT(*) AS n FROM accounts" | node -e "console.log(JSON.parse(require('fs').readFileSync(0))[0].results[0].n)")
+          old=$(find sailhack)
+          if [ "$n" = "0" ] && [ -n "$old" ]; then
+            printf 'name = "sailhack-copy"\ncompatibility_date = "2026-12-01"\n[[d1_databases]]\nbinding = "OLD"\ndatabase_name = "sailhack"\ndatabase_id = "%s"\n' "$old" > old.toml
+            npx -y wrangler@4 d1 export sailhack --remote --no-schema --output old-rows.sql -c old.toml > /dev/null
+            if [ -s old-rows.sql ]; then npx -y wrangler@4 d1 execute sailhack-eu --remote --file old-rows.sql > /dev/null; fi
+            echo "Copied $(grep -c '^INSERT' old-rows.sql || true) rows from sailhack to sailhack-eu"
+            rm -f old-rows.sql old.toml
+          else
+            echo "sailhack-eu already has $n accounts: no copy"
+          fi
       - name: Create or update tables
         run: npx -y wrangler@4 d1 execute sailhack-eu --remote --file schema.sql
       - name: Deploy
