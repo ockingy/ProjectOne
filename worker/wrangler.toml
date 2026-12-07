@@ -16,7 +16,7 @@ bucket_name = "sailhack-data"
 
 [vars]
 PADDLE_API = "https://sandbox-api.paddle.com"   # switch to https://api.paddle.com for live
-PADDLE_CLIENT_TOKEN = ""   # Paddle > Developer tools > Authentication > client-side token (test_... in sandbox, live_... later). Not secret.
+PADDLE_CLIENT_TOKEN = "test_64a7439d4bcb8279b61022abffa"   # Paddle > Developer tools > Authentication > client-side token (test_... in sandbox, live_... later). Not secret.
 PRICE_YEAR = "pri_REPLACE_year_1999_gbp"
 PRICE_MONTH = "pri_REPLACE_month_299_gbp"
 PRICE_MONTH_TRIAL = "pri_REPLACE_month_299_gbp_1_month_trial"
