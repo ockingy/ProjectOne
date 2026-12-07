@@ -852,7 +852,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.23.0';
+const VERSION = '1.24.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1322,11 +1322,11 @@ function landMask(lands, w, s, dlo, dla, nx, ny){
   return M;
 }
 // distances (m) from the seed cells; through water only, unless toWater (shore distance: seeds are land, spread into water)
-function gridDijkstra(G, seeds, toWater){
+function gridDijkstra(G, seeds, toWater, src){
   const {nx, ny, W, c} = G, D = new Float64Array(nx*ny).fill(Infinity), heap = [];
   const push = (d, k) => { heap.push([d, k]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2*i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
-  for (const k of seeds) { D[k] = 0; push(0, k); }
+  for (const k of seeds) { D[k] = 0; push(0, k); if (src) src[k] = k; }
   const nb = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
   while (heap.length) {
     const [d, k] = pop(); if (d > D[k]) continue;
@@ -1334,7 +1334,7 @@ function gridDijkstra(G, seeds, toWater){
     for (const [a, b, f] of nb) {
       const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
       const kk = jj*nx + ii; if (!W[kk]) continue;   // never through land
-      const nd = d + f*c; if (nd < D[kk]) { D[kk] = nd; push(nd, kk); }
+      const nd = d + f*c; if (nd < D[kk]) { D[kk] = nd; push(nd, kk); if (src) src[kk] = src[k]; }
     }
   }
   return D;
@@ -1400,26 +1400,123 @@ function shoreFlow(G, v, lat, lon){
   const f = Math.max(0, Math.min(1, 1 - (d - G.c)/SHORE_M));   // the cell next to land counts as the waterline
   return {x:v.x - gx*into*f, y:v.y - gy*into*f};
 }
+/* ---- Channels and rivers (tide AUTO) ----
+   Open water is water near a model point and at least CH_OPEN_M from the shore (CH_OPEN without the model). Each narrower wet cell gets its distance through water from
+   open water (G.up) and the open cell at its mouth (G.src); up the channel is the way that distance grows (G.ux, G.uy).
+   In a channel the flood runs up it and the ebb back out, strongest half way between high and low water and later the
+   further up you go. How hard it runs, and when it turns where the arrows at the mouth point along the channel, come
+   from the stream at the mouth (the Admiralty fit there when there is one). It takes over from the model between
+   CH_RAMP m up the channel, and gives way to an Admiralty station within DIA_R. */
+const CH_OPEN = 400, CH_OPEN_M = 250, CH_MODEL = 1000, CH_RAMP = [400, 1000], CH_WAVE = 6, CH_GAP = 350;   // CH_WAVE m/s: the tide wave up a ~4 m deep channel (√gh)
+function chPrep(G, pts){
+  const {nx, ny, W, c, shore} = G, N = nx*ny, seeds = [];
+  if (pts && pts.length) {   // open water is where the model has a point near and the water is wide enough for it
+    const near = new Uint8Array(N), r = Math.ceil(CH_MODEL/c);
+    for (const [lat, lon] of pts) { const k = gridCell(G, lat, lon); if (k < 0) continue; const i0 = k % nx, j0 = (k - i0)/nx;
+      for (let j = Math.max(0, j0 - r); j <= Math.min(ny - 1, j0 + r); j++) for (let i = Math.max(0, i0 - r); i <= Math.min(nx - 1, i0 + r); i++) if (Math.hypot(i - i0, j - j0) <= r) near[j*nx + i] = 1; }
+    for (let k = 0; k < N; k++) if (W[k] && near[k] && shore[k] >= CH_OPEN_M) seeds.push(k);
+  } else for (let k = 0; k < N; k++) if (W[k] && shore[k] >= CH_OPEN) seeds.push(k);
+  G.up = null; G.chPts = [];
+  if (!seeds.length) return;
+  const src = new Int32Array(N).fill(-1), up = gridDijkstra(G, seeds, false, src);
+  // up the channel: the slope of the distance from open water, then smoothed over the 3×3 cells round it
+  const gx = new Float32Array(N), gy = new Float32Array(N), ok = k => W[k] && isFinite(up[k]);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j*nx + i; if (!ok(k) || !up[k]) continue;
+    let x = 0, y = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      if (!a && !b) continue; const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
+      const kk = jj*nx + ii; if (!ok(kk)) continue; const L = Math.hypot(a, b), g = (up[kk] - up[k])/(L*c);
+      x += g*a/L; y += g*b/L;
+    }
+    const l = Math.hypot(x, y); if (l) { gx[k] = x/l; gy[k] = y/l; }
+  }
+  const ux = new Float32Array(N), uy = new Float32Array(N);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j*nx + i; if (!ok(k) || !up[k]) continue;
+    let x = 0, y = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const kk = jj*nx + ii; if (up[kk] > 0) { x += gx[kk]; y += gy[kk]; } }
+    const l = Math.hypot(x, y); if (l) { ux[k] = x/l; uy[k] = y/l; }
+  }
+  // the way into the channel at each mouth: the cells just inside it, averaged
+  const mx = new Map();
+  for (let k = 0; k < N; k++) if (up[k] > 0 && up[k] <= 3*c && src[k] >= 0) { const m = mx.get(src[k]) || [0, 0]; m[0] += ux[k]; m[1] += uy[k]; mx.set(src[k], m); }
+  for (const [s, m] of mx) { const l = Math.hypot(m[0], m[1]) || 1; mx.set(s, [m[0]/l, m[1]/l]); }
+  Object.assign(G, {up, src, ux, uy, mouth:mx});
+  // points for arrows up the channels, about CH_GAP apart
+  const cand = []; for (let k = 0; k < N; k++) if (up[k] >= (CH_RAMP[0] + CH_RAMP[1])/2 && isFinite(up[k]) && (ux[k] || uy[k])) cand.push(k);
+  const cell = new Map(), g = Math.max(1, Math.round(CH_GAP/c));
+  for (const k of cand) {
+    const i = k % nx, j = (k - i)/nx, key = Math.floor(i/g) + '_' + Math.floor(j/g); if (cell.has(key)) continue;
+    let near = false;
+    for (let b = -1; b <= 1 && !near; b++) for (let a = -1; a <= 1 && !near; a++) { const q = cell.get((Math.floor(i/g) + a) + '_' + (Math.floor(j/g) + b)); if (q !== undefined) { const qi = q % nx, qj = (q - qi)/nx; near = Math.hypot(qi - i, qj - j)*c < CH_GAP; } }
+    if (!near) cell.set(key, k);
+  }
+  for (const k of cell.values()) { const i = k % nx, j = (k - i)/nx; G.chPts.push([G.s + (j + 0.5)*G.dla, G.w + (i + 0.5)*G.dlo]); }
+}
+// rising (+1) or falling (−1) tide shape at t from the high and low waters: ±1 half way between them, 0 at each
+function chRise(doc, t){
+  const hw = stPrep(doc).hw; let a = null, b = null;
+  for (const x of hw) { if (x.t <= t && (!a || x.t > a.t)) a = x; if (x.t > t && (!b || x.t < b.t)) b = x; }
+  if (!a || !b || a.k === b.k) return null;
+  return (a.k === 'LW' ? 1 : -1)*Math.sin(Math.PI*(t - a.t)/(b.t - a.t));
+}
+// the stream at a channel's mouth (open cell s) at time t, with the Admiralty fits when there are any
+function chMouthAt(X, G, s, t){
+  const i = s % G.nx, j = (s - i)/G.nx, lat = G.s + (j + 0.5)*G.dla, lon = G.w + (i + 0.5)*G.dlo;
+  if (X.adm && X.adm.fits.length) { const a = admField(X.doc, X.adm, G, lat, lon, t); if (a !== undefined) return a; }
+  return streamAt(X.doc, lat, lon, t);
+}
+/* The channel stream at a point: {v: {x, y} m/s, w: how much it takes over (0-1), lag s, kind 'flood' | 'ebb'}, or null. */
+function chFlow(X, lat, lon, t){
+  const G = X && X.geo; if (!G || !G.up) return null;
+  const k = gridWetCell(G, lat, lon); if (k < 0) return null;
+  const d = G.up[k], s = G.src[k]; if (!(d > CH_RAMP[0]) || !isFinite(d) || s < 0 || !(G.ux[k] || G.uy[k])) return null;
+  let w = Math.min(1, (d - CH_RAMP[0])/(CH_RAMP[1] - CH_RAMP[0]));
+  if (X.adm) X.adm.fits.forEach((f, i) => { const da = admDistTo(X.adm, G, null, i, lat, lon); if (da < DIA_R) w *= da/DIA_R; });
+  if (!(w > 0)) return null;
+  const lag = d/CH_WAVE, tm = t - lag*1000, u = G.mouth.get(s) || [G.ux[k], G.uy[k]];
+  // the mouth over this tide (hourly, cached per call), how much of it runs along the channel, and its peak
+  const C = X._ch || (X._ch = new Map()), key = s + '|' + Math.round(tm/600000);
+  let M = C.get(key);
+  if (!M) {
+    let sp = 0, sm = 0, peak = 0;
+    for (let h = -6; h <= 6; h++) { const m = chMouthAt(X, G, s, tm + h*3600000); if (!m) continue; sp += Math.abs(m.x*u[0] + m.y*u[1]); const r = Math.hypot(m.x, m.y); sm += r; peak = Math.max(peak, r); }
+    M = {ratio:sm ? sp/sm : 0, peak}; C.set(key, M);
+  }
+  if (!M.peak) return null;
+  const q = Math.max(0, Math.min(1, (M.ratio - 0.3)/0.4)), rise = chRise(X.doc, tm);
+  let sv = 0;
+  if (q) { const m = chMouthAt(X, G, s, tm); if (m) sv += q*Math.max(-M.peak, Math.min(M.peak, (m.x*u[0] + m.y*u[1])/Math.max(M.ratio, 0.3))); else if (rise === null) return null; }
+  if (q < 1) { if (rise === null) { if (!q) return null; } else sv += (1 - q)*M.peak*rise; }
+  return {v:{x:sv*G.ux[k], y:sv*G.uy[k]}, w, lag, kind:sv >= 0 ? 'flood' : 'ebb'};
+}
 /* The model stream v (or null) with the club's diamonds and what the phone has learned blended in.
    X = {doc, dia: [diamonds], learn: {key: [samples]}, noLearn, adm: admPrep(...), geo: waterGrid(...)}.
-   Order: Admiralty fits (the truth, Pro), then club diamonds and channels, then along the shore, then what was learned.
+   Order: Admiralty fits (the truth, Pro), then channels and rivers from the map, then club diamonds and channels,
+   then along the shore, then what was learned. X.chAll: work out a channel point even with no model value there.
    Without X, v comes back as it is. */
 function stAdjust(v, lat, lon, t, X){
   if (!X || !X.doc) return v;
   const hw = stHw(X.doc, t); if (!hw || Math.abs(hw.hrs) > 7) return v;
-  let out = v, admUsed = false;
+  let out = v, admUsed = false, chUsed = false;
   if (v && X.adm && X.adm.fits.length) { const a = admField(X.doc, X.adm, X.geo, lat, lon, t); if (a) { out = a; admUsed = true; } }
+  if (v || X.chAll) {   // channels and rivers: flood up, ebb out
+    const ch = chFlow(X, lat, lon, t);
+    if (ch) { out = out ? {x:out.x + (ch.v.x - out.x)*ch.w, y:out.y + (ch.v.y - out.y)*ch.w} : ch.v; chUsed = ch.w >= 0.5; }
+  }
   if (X.dia && X.dia.length) {
     const f = moonSpring(t); let ws = 0, wm = 0, x = 0, y = 0;
     for (const dm of X.dia) {
       if (dm.t && admUsed) continue;   // Admiralty stations are already in, through the fits
+      if (dm.est && chUsed) continue;  // a starting estimate drawn by hand gives way to the channel worked out from the map
       const R = dm.rad || DIA_R, d = stDist(lat, lon, dm.lat, dm.lon); if (d >= R) continue;
       const dv = dm.t ? tsVec(dm, t) : diamondVec(dm, hw.hrs, f); if (!dv) continue;
       const w = 1 - d/R; ws += w; wm = Math.max(wm, w); x += w*dv.x; y += w*dv.y;
     }
     if (ws) { x /= ws; y /= ws; out = out ? {x:out.x + (x - out.x)*wm, y:out.y + (y - out.y)*wm} : {x, y}; }
   }
-  if (v) out = shoreFlow(X.geo, out, lat, lon);
+  if (v || chUsed) out = shoreFlow(X.geo, out, lat, lon);
   if (out && X.learn && !X.noLearn) {
     const c = lrnStats(X.learn[lrnKey(lat, lon, hw.hrs)]);
     if (c && c.w) out = {x:out.x + c.x*c.w, y:out.y + c.y*c.w};
@@ -3902,6 +3999,10 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
     const S = S2(toXY({lat, lon}, ref)); if (!onScreen(S, 6)) continue;
     const m = stAdjust(streamAt(d, lat, lon, now), lat, lon, now, X); if (m) pts.push([S, m.x, m.y, true]);
   }
+  for (const [lat, lon] of X.geo ? X.geo.chPts : []) {   // up the channels and rivers
+    const S = S2(toXY({lat, lon}, ref)); if (!onScreen(S, 6) || pts.some(p => Math.hypot(p[0].x - S.x, p[0].y - S.y) < 18)) continue;
+    const m = stAdjust(streamAt(d, lat, lon, now), lat, lon, now, {...X, chAll:true}); if (m) pts.push([S, m.x, m.y, false]);
+  }
   for (const dm of X.dia) { const S = S2(toXY(dm, ref)); if (onScreen(S, 6)) dias.push([S, stAdjust(null, dm.lat, dm.lon, now, {...X, learn:null}), dm.n, !!dm.g]); }
   const label = pts.length <= 25;
   ctx.save(); ctx.lineWidth = 2; ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
@@ -3938,7 +4039,7 @@ function stGeo(d){
   if (srcs.length) {
     const e = venueIdx && venueIdx.venues.find(v => v.id === d.id), la = d.pts.map(p => p[0]), lo = d.pts.map(p => p[1]);
     const bb = e ? e.bbox : [Math.min(...lo) - 0.02, Math.min(...la) - 0.02, Math.max(...lo) + 0.02, Math.max(...la) + 0.02];
-    G = waterGrid(bb, srcs.map(s => s.land));
+    G = waterGrid(bb, srcs.map(s => s.land)); chPrep(G, d.pts.filter((p, i) => !(d.q && d.q[i] === 0)));
   }
   d._geo = {key, G}; return G;
 }
@@ -3957,7 +4058,9 @@ function stWhy(lat, lon, t, X){
     if (bi >= 0 && bd < ADM_FAR) { const f = X.adm.fits[bi], k = Math.hypot(f.g[0], f.g[1]), turn = -Math.atan2(f.g[1], f.g[0])*180/Math.PI;
       out.push('Admiralty ' + f.n + ' (model ×' + k.toFixed(2) + (Math.abs(turn) >= 3 ? ', ' + Math.round(Math.abs(turn)) + '° ' + (turn > 0 ? 'right' : 'left') : '') + (f.tau ? ', ' + Math.abs(f.tau/60) + ' min ' + (f.tau > 0 ? 'earlier' : 'later') : '') + ')'); }
   }
-  const dm = X.dia.filter(x => !(x.t && out.length)).map(x => [x, stDist(lat, lon, x.lat, x.lon)]).filter(x => x[1] < (x[0].rad || DIA_R)).sort((a, b) => a[1] - b[1])[0];
+  const ch = chFlow(X, lat, lon, t);
+  if (ch && ch.w >= 0.5) out.push('channel ' + ch.kind + (ch.kind === 'flood' ? ' up' : ' out') + ' from the map' + (ch.lag >= 300 ? ', ' + Math.round(ch.lag/60) + ' min after the mouth' : ''));
+  const dm = X.dia.filter(x => !(x.t && out.length) && !(x.est && ch && ch.w >= 0.5)).map(x => [x, stDist(lat, lon, x.lat, x.lon)]).filter(x => x[1] < (x[0].rad || DIA_R)).sort((a, b) => a[1] - b[1])[0];
   if (dm) out.push((dm[0].g ? dm[0].g + ' channel' + (dm[0].est ? ' (estimate)' : '') : 'diamond ' + dm[0].n) + ' ' + Math.round(100*(1 - dm[1]/(dm[0].rad || DIA_R))) + '%');
   const hw = stHw(X.doc, t), st = hw && X.learn && lrnStats(X.learn[lrnKey(lat, lon, hw.hrs)]);
   if (st && st.w) {
@@ -4618,6 +4721,14 @@ function drawTideMap(){
     ctx.globalAlpha = 0.45;
     for (const [lat, lon] of stHoles(d, landSources().flatMap(x => x.land), 'v' + landVer + (venue ? venue.id : ''))) {
       const m = stAdjust(streamAt(d, lat, lon, t), lat, lon, t, XX); if (!m) continue;
+      const kn = Math.hypot(m.x, m.y)*1.943844, x = X(lon), y = Y(lat); if (kn < 0.05) continue;
+      const ex = m.x/Math.hypot(m.x, m.y), ey = -m.y/Math.hypot(m.x, m.y), len = Math.min(30, 6 + kn*12);
+      ctx.beginPath(); ctx.moveTo(x - ex*len/2, y - ey*len/2); ctx.lineTo(x + ex*(len/2 - 4), y + ey*(len/2 - 4)); ctx.stroke();
+      arrowHead(ctx, x + ex*len/2, y + ey*len/2, ex, ey, 6);
+    }
+    ctx.globalAlpha = 0.9;
+    for (const [lat, lon] of XX.geo ? XX.geo.chPts : []) {   // up the channels and rivers
+      const m = stAdjust(streamAt(d, lat, lon, t), lat, lon, t, {...XX, chAll:true}); if (!m) continue;
       const kn = Math.hypot(m.x, m.y)*1.943844, x = X(lon), y = Y(lat); if (kn < 0.05) continue;
       const ex = m.x/Math.hypot(m.x, m.y), ey = -m.y/Math.hypot(m.x, m.y), len = Math.min(30, 6 + kn*12);
       ctx.beginPath(); ctx.moveTo(x - ex*len/2, y - ey*len/2); ctx.lineTo(x + ex*(len/2 - 4), y + ey*(len/2 - 4)); ctx.stroke();
