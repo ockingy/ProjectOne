@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const code = html.slice(html.indexOf('/* tide-auto:begin'), html.indexOf('/* tide-auto:end */'));
-const T = new Function(code + '; return {streamAt, streamLeg, stHw, stEnd, stPrep, stModelT, hhmmLocal, moonSpring, diamondVec, stAdjust, tackStream, lrnKey, lrnStats, channelDiamonds};')();
+const T = new Function(code + '; return {streamAt, streamLeg, stHw, stEnd, stPrep, stModelT, hhmmLocal, moonSpring, diamondVec, stAdjust, tackStream, lrnKey, lrnStats, channelDiamonds, admFresh, admAlign, tsVec};')();
 const Z = s => Date.parse(s);
 
 // two model points 1.5 km apart; hourly stream from t0
@@ -161,4 +161,44 @@ test('channel: flood follows the line up the river, ebb back down, narrow reach'
   const t = Z('2026-12-06T03:00Z'), X = {doc: d, dia: ch};
   const off = T.stAdjust({x: 0, y: 0.5}, 51.775, 1.010, t, X);
   assert.deepEqual(off, {x: 0, y: 0.5});
+});
+
+// ADMIRALTY data (behind ADM_ON)
+test('admiralty data is fresh for 24 hours only', () => {
+  const got = Z('2026-12-08T06:00Z');
+  assert.equal(T.admFresh({doc: {}, got}, got + 23.9 * 3600000), true);
+  assert.equal(T.admFresh({doc: {}, got}, got + 24 * 3600000), false);
+  assert.equal(T.admFresh(null, got), false);
+});
+
+test('model high and low waters take the Admiralty times', () => {
+  const model = [{k: 'HW', t: '2026-12-08T09:30Z', h: 1.4}, {k: 'LW', t: '2026-12-08T15:40Z', h: -1.3}];
+  const table = [{k: 'LW', t: '2026-12-08T03:20Z', h: 0.4}, {k: 'HW', t: '2026-12-08T09:47Z', h: 4.9}, {k: 'LW', t: '2026-12-08T15:52Z', h: 0.5}];
+  const {warp, hw} = T.admAlign(model, table);
+  assert.deepEqual(hw.map(x => x.t), ['2026-12-08T09:47Z', '2026-12-08T15:52Z']);
+  assert.equal(warp[0][1] - warp[0][0], 17 * 60);
+  assert.equal(hw[0].h, 1.4);   // heights stay the model's
+});
+
+test('a far-off table time is not matched', () => {
+  const {warp} = T.admAlign([{k: 'HW', t: '2026-12-08T09:30Z'}], [{k: 'HW', t: '2026-12-08T13:00Z'}]);
+  assert.equal(warp.length, 0);
+});
+
+test('stream station interpolates set and rate in time', () => {
+  const t0 = Z('2026-12-08T00:00Z') / 1000;
+  const dm = {t: [t0, t0 + 3600], d: [90, 90], r: [1, 2]};
+  const v = T.tsVec(dm, Z('2026-12-08T00:30Z'));
+  assert.ok(Math.abs(v.x - 1.5 * 0.514444) < 1e-9);
+  assert.ok(Math.abs(v.y) < 1e-9);
+  assert.equal(T.tsVec(dm, Z('2026-12-08T02:00Z')), null);
+});
+
+test('an Admiralty stream station overrides the model where it sits', () => {
+  const t0 = Z('2026-12-06T00:00Z') / 1000;
+  const d = doc({hours: 6, hw: [{k: 'HW', t: '2026-12-06T03:00Z'}]});
+  const dm = {n: 'A', lat: 51.80, lon: 1.00, t: [t0, t0 + 6 * 3600], d: [0, 0], r: [2, 2]};
+  const v = T.stAdjust({x: 0.5, y: 0}, 51.80, 1.00, Z('2026-12-06T02:00Z'), {doc: d, dia: [dm], learn: null});
+  assert.ok(Math.abs(v.x) < 1e-9);
+  assert.ok(Math.abs(v.y - 2 * 0.514444) < 1e-9);
 });

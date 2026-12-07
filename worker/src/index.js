@@ -12,6 +12,7 @@
      POST /redeem          {code, email, device}            -> {session, token}  free (comp) codes, no payment
      GET  /data/stream/index.json                           -> which venues have tide files (public)
      GET  /data/stream/<venue>/latest.json                  -> 7 days of tidal stream + HW (Pro: Authorization: Bearer <licence token>)
+     GET  /data/adm/<venue>/latest.json                     -> ADMIRALTY tide times and stream stations, today and tomorrow (Pro)
      GET  /data/coast/index.json, /data/coast/<i>_<j>.json   -> free UK and Ireland coast map squares (.github/workflows/coast.yml)
 
    Bindings: DB (D1), DATA (R2 bucket sailhack-data, filled daily by .github/workflows/stream.yml)
@@ -277,9 +278,12 @@ async function proToken(req, env) {
 // stream/index.json is public; per-venue stream files are Pro (tide AUTO). Venue maps are free and served
 // by GitHub Pages from sailhack.com/venues/, not from here.
 async function data(req, env, key) {
-  const m = /^(stream\/(index\.json|[a-z0-9-]+\/(latest|preview|\d{4}-\d{2}-\d{2})\.json)|coast\/(index\.json|\d{1,3}_\d{1,3}\.json))$/.exec(key);
+  const m = /^(stream\/(index\.json|[a-z0-9-]+\/(latest|preview|\d{4}-\d{2}-\d{2})\.json)|coast\/(index\.json|\d{1,3}_\d{1,3}\.json)|adm\/[a-z0-9-]+\/latest\.json)$/.exec(key);
   if (!m) return json({error: 'not found'}, 404);
   const pro = key.startsWith('stream/') && key !== 'stream/index.json' && !key.endsWith('/preview.json');   // coast squares and the one-hour preview are free
+  // adm/: ADMIRALTY UK Tidal API data, Pro only (API Terms 8.4: delivered only to the intended end user)
+  const adm = key.startsWith('adm/');
+  if (adm && !await proToken(req, env)) return json({error: 'pro'}, 402);
   if (pro && !await proToken(req, env)) return json({error: 'pro'}, 402);
   const cache = caches.default, ck = new Request('https://cache.sailhack.internal/' + key);
   let res = await cache.match(ck);
@@ -289,5 +293,5 @@ async function data(req, env, key) {
     res = new Response(obj.body, {headers: {'content-type': 'application/json', 'cache-control': 'public, max-age=3600'}});
     await cache.put(ck, res.clone());
   }
-  return new Response(res.body, {headers: {'content-type': 'application/json', 'cache-control': (pro ? 'private' : 'public') + ', max-age=3600', ...cors}});
+  return new Response(res.body, {headers: {'content-type': 'application/json', 'cache-control': (pro || adm ? 'private' : 'public') + ', max-age=3600', ...cors}});
 }
