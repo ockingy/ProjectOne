@@ -84,13 +84,23 @@ def demo_spot(land, bbox, at=None):
     return {'lat': r5(pt.y), 'lon': r5(pt.x), 'r': int(r)}
 
 
-def buoys_for(bbox, attempts=6):
+BUDGET = 40 * 60                   # seconds of Overpass time per run; after that, last build's files are kept
+T0 = time.time()
+
+
+def over_budget():
+    return time.time() - T0 > BUDGET
+
+
+def buoys_for(bbox, attempts=3):
     w, s, e, n = bbox
     q = ('[out:json][timeout:90];(node["seamark:type"~"^(buoy|beacon)_(lateral|cardinal|special_purpose|isolated_danger|safe_water)$"]'
          f'({s},{w},{n},{e}););out;')
     for attempt in range(attempts):
+        if over_budget():
+            raise RuntimeError('Overpass time budget used up')
         try:
-            r = requests.post(OVERPASS[attempt % len(OVERPASS)], data={'data': q}, headers=UA, timeout=120)
+            r = requests.post(OVERPASS[attempt % len(OVERPASS)], data={'data': q}, headers=UA, timeout=100)
             r.raise_for_status()
             js = r.json()
             if js.get('remark'):          # Overpass reports timeouts and overload here, with a partial (often empty) result
@@ -127,22 +137,28 @@ def main():
     cfg = json.load(open(os.path.join(ROOT, 'data', 'venues.json')))
     os.makedirs(OUT, exist_ok=True)
     index = []
-    for v in cfg['venues']:
+    order = {v['id']: i for i, v in enumerate(cfg['venues'])}
+    for v in sorted(cfg['venues'], key=lambda v: not v.get('inland')):   # lakes first: they need Overpass for their shoreline
         print('venue', v['id'])
+        old = os.path.join(OUT, v['id'] + '.json')
         if v.get('inland'):
             try:
+                if over_budget():
+                    raise RuntimeError('Overpass time budget used up')
                 land = inland_land(v)
             except Exception as ex:   # Overpass busy: keep last week's file for this lake
-                old = os.path.join(OUT, v['id'] + '.json')
                 if not os.path.exists(old):
                     print('  skipped:', ex); continue
                 land = json.load(open(old))['land']; print('  kept last build:', ex)
+            if not land:
+                if not os.path.exists(old):
+                    print('  skipped: no water found'); continue
+                land = json.load(open(old))['land']
         else:
             land = land_for(zip_path, v['bbox'])
         try:
-            buoys = buoys_for(v['bbox'])
-        except RuntimeError:
-            old = os.path.join(OUT, v['id'] + '.json')     # all Overpass servers busy: keep last week's buoys
+            buoys = [] if v.get('inland') else buoys_for(v['bbox'])     # lakes have no seamark buoys
+        except RuntimeError:                               # all Overpass servers busy: keep last week's buoys
             buoys = json.load(open(old)).get('buoys', []) if os.path.exists(old) else []
             print('  Overpass unavailable: kept', len(buoys), 'buoys from the last build')
         doc = {'id': v['id'], 'name': v['name'], 'area': v.get('area', ''), 'bbox': v['bbox'], 'ref': v.get('ref'), 'inland': bool(v.get('inland')),
@@ -153,9 +169,9 @@ def main():
         pts = sum(len(r) for p in land for r in p)
         print(f'  {len(land)} land polygons, {pts} points, {len(buoys)} buoys, {len(text) // 1024} KB')
         index.append({k: v.get(k) for k in ('id', 'name', 'area', 'bbox', 'ref', 'region', 'covers')} | {'inland': bool(v.get('inland')), 'quality': v.get('quality', 'good')} | {'kb': len(text) // 1024 + 1, 'v': hashlib.sha1(text.encode()).hexdigest()[:10]})
-        time.sleep(5)   # be gentle with Overpass
+        time.sleep(3)   # be gentle with Overpass
     with open(os.path.join(OUT, 'index.json'), 'w') as f:
-        json.dump({'venues': index}, f, separators=(',', ':'))
+        json.dump({'venues': sorted(index, key=lambda x: order[x['id']])}, f, separators=(',', ':'))
 
 
 if __name__ == '__main__':
