@@ -336,9 +336,89 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   .tbar .tools{flex-basis:42px}
 }
 #flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:30;transition:opacity .4s}
+
+/* Required sign-in (see acct* in the script). Covers the app until this phone holds a valid account token. */
+#gate{position:fixed;inset:0;z-index:9000;background:var(--bg);overflow:auto;padding:calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom))}
+html.signed #gate{display:none}
+#gate .g-in{max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+#gate [data-gv]{display:flex;flex-direction:column;gap:10px}
+#gate h1{font-size:34px;margin:18px 0 0;text-align:center}
+#gate h2{font-size:24px;margin:6px 0 0}
+#gate label.l{font-size:13px;letter-spacing:.08em;color:var(--muted);margin-bottom:-6px}
+#gate input[type=text],#gate input[type=password],#acctCard input[type=password]{font:inherit;font-size:20px;width:100%;padding:12px;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--fg);user-select:text;-webkit-user-select:text}
+#gate .go{background:var(--good);color:#04210f;border-color:var(--good)}
+#gate .lnk{background:none;border:0;min-height:40px;color:var(--accent);font-size:16px}
+#gate .chk{display:flex;gap:10px;align-items:flex-start;font-size:15px;font-weight:500;line-height:1.35}
+#gate .chk input{width:26px;height:26px;flex:none;accent-color:var(--good)}
+#gate .msg{min-height:20px;color:var(--warn);font-size:15px;font-weight:600}
+#gate .pwbar{display:flex;gap:4px}#gate .pwbar i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+#gate .pwbar i.on{background:var(--good)}
+#gate .warnbox{border:2px solid var(--warn);color:var(--warn);border-radius:12px;padding:12px;font-size:16px;line-height:1.35}
 </style>
 </head>
 <body>
+<div id="gate" role="dialog" aria-modal="true" aria-label="Sign in to SailHack"><div class="g-in">
+  <div data-gv="signin">
+    <h1>SailHack</h1>
+    <p class="hint" style="text-align:center;margin:0 0 10px">Start line timing, distance to line, wind and tide</p>
+    <div class="g-in">
+      <label class="l" for="gEmail">EMAIL</label><input type="text" id="gEmail" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false">
+      <label class="l" for="gPass">PASSWORD</label><input type="password" id="gPass" autocomplete="current-password">
+      <button class="go" id="gSignIn">SIGN IN</button>
+      <button class="lnk" id="gForgot">Forgot password?</button>
+      <p class="msg" id="gMsgIn"></p>
+      <button id="gToUp">NEW HERE? CREATE ACCOUNT</button>
+    </div>
+  </div>
+  <div data-gv="signup" hidden>
+    <h2>Create your account</h2>
+    <p class="hint" style="margin:0">Free. The timer, line ping, distance to line, wind and line bias are free for good.</p>
+    <label class="l" for="gEmail2">EMAIL</label><input type="text" id="gEmail2" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false">
+    <label class="l" for="gPass2">PASSWORD</label><input type="password" id="gPass2" autocomplete="new-password">
+    <div class="pwbar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <p class="hint" id="gPwHint" style="margin:0">At least 10 characters. A short sentence is easy to remember.</p>
+    <label class="chk"><input type="checkbox" id="gTerms"><span>I agree to the <a href="terms.html" target="_blank" rel="noopener" style="color:var(--accent)">SailHack terms and privacy notice</a>, including the UK Hydrographic Office data terms</span></label>
+    <label class="chk"><input type="checkbox" id="gNews"><span>Email me race tips and offers (optional)</span></label>
+    <button class="go" id="gCreate">CREATE ACCOUNT</button>
+    <p class="msg" id="gMsgUp"></p>
+    <button class="lnk" id="gToIn">I already have an account</button>
+  </div>
+  <div data-gv="confirm" hidden>
+    <h2>Check your email</h2>
+    <p class="hint" style="margin:0">We sent a 6-digit code to <b id="gConfEmail"></b> to confirm it's yours. It can take a minute; check spam too.</p>
+    <input type="text" id="gCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" style="letter-spacing:.3em;text-align:center">
+    <button class="go" id="gConfirm">CONFIRM</button>
+    <p class="msg" id="gMsgConf"></p>
+    <div class="grid2"><button class="lnk" id="gResend">Send again</button><button class="lnk" id="gConfBack">Change email</button></div>
+  </div>
+  <div data-gv="reset" hidden>
+    <h2>Reset your password</h2>
+    <label class="l" for="gEmail3">EMAIL</label><input type="text" id="gEmail3" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false">
+    <button class="go" id="gResetSend">EMAIL ME A CODE</button>
+    <div id="gResetRest" hidden class="g-in">
+      <input type="text" id="gCode3" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" style="letter-spacing:.3em;text-align:center">
+      <label class="l" for="gPass3">NEW PASSWORD</label><input type="password" id="gPass3" autocomplete="new-password">
+      <button class="go" id="gResetGo">SET PASSWORD AND SIGN IN</button>
+    </div>
+    <p class="msg" id="gMsgReset"></p>
+    <button class="lnk" id="gResetBack">Back to sign in</button>
+  </div>
+  <div data-gv="offline" hidden>
+    <h1>SailHack</h1>
+    <div class="warnbox">You need signal once to sign in or create your account. After that SailHack works offline.</div>
+    <button class="go" id="gRetry">TRY AGAIN</button>
+    <p class="hint" style="text-align:center">Tip: sign in at home or in the club bar before you launch.</p>
+  </div>
+</div></div>
+<script>
+/* Before anything draws: a phone holding an unexpired account token opens straight into the app (offline too).
+   The signature is checked properly once the main script runs (acctBoot); this only avoids a flash of the gate. */
+(function(){ try {
+  var t = (JSON.parse(localStorage.getItem('sl.pro') || '{}').token || '').split('.')[0];
+  var c = t && JSON.parse(atob(t.replace(/-/g, '+').replace(/_/g, '/')));
+  if (c && c.exp && Date.now() <= Date.parse(c.exp + 'T23:59:59Z')) document.documentElement.classList.add('signed');
+} catch (e) {} })();
+</script>
 <header class="bar">
   <span class="pill" id="gpsPill" title="GPS accuracy"><span class="dot" id="gpsDot"></span><span id="gpsTxt">GPS…</span></span>
   <button class="pill" id="roleBtn" title="Where the phone is: tap to switch HELM / TRIM / BOW">HELM</button>
@@ -517,6 +597,23 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <!-- ============ SCREEN 3: SETTINGS ============ -->
 <section class="screen" id="scr-setup">
+  <div class="card" id="acctCard">
+    <h2>Account</h2>
+    <p class="hint" id="acctWho" style="margin:4px 0 8px"></p>
+    <div class="grid2"><button id="acctPwBtn">CHANGE PASSWORD</button><button id="acctOut">SIGN OUT</button></div>
+    <div id="acctPwRow" hidden style="margin-top:8px;display:grid;gap:6px">
+      <input type="password" id="acctOld" placeholder="Current password" autocomplete="current-password">
+      <input type="password" id="acctNew" placeholder="New password (10+ characters)" autocomplete="new-password">
+      <button id="acctPwGo">SAVE NEW PASSWORD</button>
+    </div>
+    <button id="acctDel" style="margin-top:8px;width:100%;color:var(--bad);background:none">DELETE MY ACCOUNT</button>
+    <div id="acctDelRow" hidden style="margin-top:8px;display:grid;gap:6px">
+      <p class="hint" style="margin:0">This deletes your email, password and sign-ins from SailHack. Races and settings on this phone stay. A paid plan must be cancelled in Paddle too.</p>
+      <input type="password" id="acctDelPw" placeholder="Password to confirm" autocomplete="current-password">
+      <button id="acctDelGo" style="background:var(--bad);border-color:var(--bad)">DELETE FOR GOOD</button>
+    </div>
+    <p class="hint" id="acctMsg" style="margin:8px 0 0"></p>
+  </div>
   <div class="card">
     <h2>Boat<button class="q" aria-label="Help">?</button></h2>
     <div class="field"><span>Boat length (m)</span><input type="number" id="optLen" min="1" max="40" step="0.1" inputmode="decimal"></div>
@@ -852,7 +949,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.21.0';
+const VERSION = '1.22.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -3601,7 +3698,13 @@ $('bsClub').onclick = () => {
 const SAPI = 'https://api.sailhack.com/data/stream/';
 let sdoc = null, sBusy = false;
 const sInfo = {state:'', at:0};
-const proTok = () => load('sl.pro', {token:null}).token;
+/* The Pro licence token, or null. Everyone now holds a signed account token (plan 'free' or 'pro'), so only a
+   'pro' plan that hasn't expired counts here; the server checks the signature again on every Pro request. */
+const proTok = () => {
+  const t = load('sl.pro', {token:null}).token;
+  try { const c = JSON.parse(atob(String(t).split('.')[0].replace(/-/g, '+').replace(/_/g, '/')));
+    return c.plan === 'pro' && Date.now() <= Date.parse(c.exp + 'T23:59:59Z') ? t : null; } catch (e) { return null; }
+};
 const streamVenueId = () => (venueHere && venueHere.id) || (venue && venue.id) || null;   // where you are beats the saved map
 const streamVenueName = () => (venueHere && venueHere.name) || (venue && venue.name) || '';
 function streamDoc(){ const d = sdoc && sdoc.id === streamVenueId() ? sdoc : null; if (d) admApply(d); return d; }
@@ -3677,12 +3780,12 @@ $('spGo').onclick = async () => {
   $('spGo').disabled = true; $('spMsg').textContent = 'Checking…';
   try {
     const r = await fetch(PRO_API_BASE + '/redeem', {method:'POST', headers:{'content-type':'application/json'},
-      body:JSON.stringify({code, email, device:navigator.userAgent.slice(0, 64)})});
+      body:JSON.stringify({code, email, session:load('sl.pro', {}).session, device:navigator.userAgent.slice(0, 64)})});
     const out = r.ok ? await r.json() : null;
     if (!out) $('spMsg').textContent = 'Code not recognised or used up.';
     else if (out.signin || !out.token) $('spMsg').textContent = 'This email already has an account. Use a different email for now.';
     else {
-      const st = load('sl.pro', {token:null, session:null, email:''}); st.token = out.token; st.session = out.session; st.email = email; st.terms = ADM_TERMS; save('sl.pro', st);
+      const st = load('sl.pro', {token:null, session:null, email:''}); st.token = out.token; st.session = out.session || st.session; st.email = st.email || email; st.terms = ADM_TERMS; save('sl.pro', st); acctBoot();
       $('streamPro').hidden = true; toast('Pro is on for this phone'); buzz(60);
       if (streamVenueId()) { TD.mode = 'auto'; TD.on = true; TD.adjSet = 0; TD.adjRate = 0; saveTD(); }
       streamLoad(true);
@@ -4451,6 +4554,157 @@ renderNow();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
+/* ---------------- required sign-in: email + password (worker/src/auth.js) ----------------
+   The account token lives in 'sl.pro' {token, session, email}, next to the Pro licence: it is the same signed token,
+   with plan 'free' or 'pro'. A valid, unexpired token = signed in, with or without signal. Never shown mid-race:
+   a revoked sign-in only takes effect at the next launch. */
+const ACCT_JWK = {kty:'EC', crv:'P-256', x:'Modhn3SBNKi16vz9F8GBpF_vdkqhS2gtvV5fzHMNlcs', y:'gtUuIfVyrCHMovuENb6yNtTR7c5sOl493ZcCBLMG4cM'};
+const acctB64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function acctVerify(tok){
+  try {
+    const [b, sg] = String(tok || '').split('.'); if (!b || !sg) return null;
+    const k = await crypto.subtle.importKey('jwk', ACCT_JWK, {name:'ECDSA', namedCurve:'P-256'}, false, ['verify']);
+    if (!await crypto.subtle.verify({name:'ECDSA', hash:'SHA-256'}, k, acctB64(sg), new TextEncoder().encode(b))) return null;
+    const c = JSON.parse(new TextDecoder().decode(acctB64(b)));
+    return Date.now() <= Date.parse(c.exp + 'T23:59:59Z') ? c : null;
+  } catch (e) { return null; }
+}
+const acctState = () => load('sl.pro', {token:null, session:null, email:''});
+let acctClaims = null;
+function gateView(v){
+  if (v !== 'offline' && !navigator.onLine) v = 'offline';
+  $$('#gate [data-gv]').forEach(d => d.hidden = d.dataset.gv !== v);
+  $('gate').dataset.want = v;
+  const f = {signin:'gEmail', signup:'gEmail2', confirm:'gCode', reset:'gEmail3'}[v];
+  if (f && !$(f).value) setTimeout(() => $(f).focus(), 50);
+}
+function gateShow(v){ document.documentElement.classList.remove('signed'); gateView(v || 'signin'); }
+async function acctSignedIn(out, email){
+  const c = await acctVerify(out && out.token);
+  if (!c) return false;
+  const st = acctState(); st.token = out.token; st.session = out.session; st.email = email; save('sl.pro', st);
+  acctClaims = c; document.documentElement.classList.add('signed'); acctUI();
+  toast(c.plan === 'pro' ? 'Signed in · SailHack Pro' : 'Welcome to SailHack', 2600);
+  return true;
+}
+async function acctPost(path, body){
+  const r = await fetch(PRO_API_BASE + path, {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body)});
+  let out = null; try { out = await r.json(); } catch (e) {}
+  return {status:r.status, ok:r.ok, out:out || {}};
+}
+const acctDevice = () => navigator.userAgent.slice(0, 64);
+const gMsg = (id, t) => { $(id).textContent = t; };
+const pwWhy = w => w === 'short' ? 'Use at least 10 characters.' : w === 'common' ? 'That password is too common. Try a short sentence.' : 'Choose a different password.';
+async function gateBusy(btn, fn){
+  if (!navigator.onLine) return gateView('offline');
+  btn.disabled = true;
+  try { await fn(); } catch (e) { gateView(navigator.onLine ? $('gate').dataset.want : 'offline'); }
+  btn.disabled = false;
+}
+$('gSignIn').onclick = () => gateBusy($('gSignIn'), async () => {
+  const email = $('gEmail').value.trim(), password = $('gPass').value;
+  if (!email || !password) return gMsg('gMsgIn', 'Enter your email and password.');
+  gMsg('gMsgIn', 'Signing in…');
+  const r = await acctPost('/signin', {email, password, device:acctDevice()});
+  if (r.out.confirm) { $('gConfEmail').textContent = email; gMsg('gMsgIn', ''); return gateView('confirm'); }
+  if (r.ok && await acctSignedIn(r.out, email)) { gMsg('gMsgIn', ''); return; }
+  gMsg('gMsgIn', r.status === 429 ? 'Too many tries. Wait 15 minutes, or reset your password.' : 'Email or password not recognised.');
+});
+$('gPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('gSignIn').click(); });
+$('gToUp').onclick = () => { $('gEmail2').value = $('gEmail').value; gateView('signup'); };
+$('gToIn').onclick = () => gateView('signin');
+$('gForgot').onclick = () => { $('gEmail3').value = $('gEmail').value; $('gResetRest').hidden = true; gMsg('gMsgReset', ''); gateView('reset'); };
+$('gResetBack').onclick = () => gateView('signin');
+$('gConfBack').onclick = () => gateView('signup');
+$('gRetry').onclick = () => gateView(navigator.onLine ? 'signin' : 'offline');
+window.addEventListener('online', () => { if ($('gate').dataset.want === 'offline' && !document.documentElement.classList.contains('signed')) gateView('signin'); });
+$('gPass2').oninput = () => {
+  const p = $('gPass2').value, n = p.length >= 16 ? 4 : p.length >= 13 ? 3 : p.length >= 10 ? 2 : p.length ? 1 : 0;
+  $$('#gate .pwbar i').forEach((b, i) => b.classList.toggle('on', i < n));
+  $('gPwHint').textContent = n >= 2 ? (n >= 3 ? 'Strong' : 'OK') + ' · at least 10 characters, not a common password' : 'At least 10 characters. A short sentence is easy to remember.';
+};
+$('gCreate').onclick = () => gateBusy($('gCreate'), async () => {
+  const email = $('gEmail2').value.trim(), password = $('gPass2').value;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return gMsg('gMsgUp', 'Enter a valid email.');
+  if (password.length < 10) return gMsg('gMsgUp', pwWhy('short'));
+  if (!$('gTerms').checked) return gMsg('gMsgUp', 'Tick the box to agree to the terms.');
+  gMsg('gMsgUp', 'Creating your account…');
+  const r = await acctPost('/signup', {email, password, terms:true, marketing:$('gNews').checked});
+  if (r.out.confirm) { $('gConfEmail').textContent = email; gMsg('gMsgUp', ''); $('gCode').value = ''; return gateView('confirm'); }
+  gMsg('gMsgUp', r.out.error === 'exists' ? 'That email already has an account. Sign in instead.' : r.out.error === 'password' ? pwWhy(r.out.why) : 'Could not create the account. Try again.');
+});
+$('gConfirm').onclick = () => gateBusy($('gConfirm'), async () => {
+  const email = $('gConfEmail').textContent, code = $('gCode').value.trim();
+  if (!/^\d{6}$/.test(code)) return gMsg('gMsgConf', 'Enter the 6-digit code from the email.');
+  const r = await acctPost('/confirm', {email, code, device:acctDevice()});
+  if (r.ok && await acctSignedIn(r.out, email)) { gMsg('gMsgConf', ''); return; }
+  gMsg('gMsgConf', 'That code did not work. Check the newest email, or send again.');
+});
+$('gResend').onclick = () => gateBusy($('gResend'), async () => {
+  const email = $('gConfEmail').textContent, password = $('gPass2').value || $('gPass').value;
+  await acctPost('/signin', {email, password, device:acctDevice()});   // an unconfirmed account gets a fresh code
+  gMsg('gMsgConf', 'Sent again. Check your inbox and spam.');
+});
+$('gResetSend').onclick = () => gateBusy($('gResetSend'), async () => {
+  const email = $('gEmail3').value.trim(); if (!email) return gMsg('gMsgReset', 'Enter your email.');
+  await acctPost('/reset/start', {email});
+  $('gResetRest').hidden = false; gMsg('gMsgReset', 'If that email has an account, a code is on its way.');
+});
+$('gResetGo').onclick = () => gateBusy($('gResetGo'), async () => {
+  const email = $('gEmail3').value.trim(), code = $('gCode3').value.trim(), password = $('gPass3').value;
+  if (password.length < 10) return gMsg('gMsgReset', pwWhy('short'));
+  const r = await acctPost('/reset/finish', {email, code, password, device:acctDevice()});
+  if (r.ok && await acctSignedIn(r.out, email)) { gMsg('gMsgReset', ''); return; }
+  gMsg('gMsgReset', r.out.error === 'password' ? pwWhy(r.out.why) : 'That code did not work. Send a new one.');
+});
+
+/* Settings: account card */
+function acctUI(){
+  const st = acctState(), c = acctClaims;
+  $('acctWho').textContent = (st.email ? st.email + ' · ' : '') + (c && c.plan === 'pro' ? (c.src === 'trial' ? 'Pro trial until ' : 'Pro until ') + c.paid : 'Free plan');
+}
+$('acctPwBtn').onclick = () => { $('acctPwRow').hidden = !$('acctPwRow').hidden; };
+$('acctDel').onclick = () => { $('acctDelRow').hidden = !$('acctDelRow').hidden; };
+$('acctPwGo').onclick = async () => {
+  if (!navigator.onLine) return gMsg('acctMsg', 'Change your password when you have signal.');
+  if ($('acctNew').value.length < 10) return gMsg('acctMsg', pwWhy('short'));
+  try {
+    const r = await acctPost('/password', {session:acctState().session, old:$('acctOld').value, password:$('acctNew').value});
+    gMsg('acctMsg', r.ok ? 'Password changed. Other phones will need to sign in again.' : r.out.error === 'password' ? pwWhy(r.out.why) : 'Current password not recognised.');
+    if (r.ok) { $('acctPwRow').hidden = true; $('acctOld').value = $('acctNew').value = ''; }
+  } catch (e) { gMsg('acctMsg', 'Could not reach SailHack. Try again with signal.'); }
+};
+function acctForget(){ const st = acctState(); st.token = null; st.session = null; save('sl.pro', st); acctClaims = null; }
+$('acctOut').onclick = async () => {
+  if (!navigator.onLine) return gMsg('acctMsg', 'You need signal to sign back in, so sign out when you are online.');
+  try { await acctPost('/signout', {session:acctState().session}); } catch (e) {}
+  acctForget(); gateShow('signin');
+};
+$('acctDelGo').onclick = async () => {
+  if (!navigator.onLine) return gMsg('acctMsg', 'Delete your account when you have signal.');
+  try {
+    const r = await acctPost('/account/delete', {session:acctState().session, password:$('acctDelPw').value});
+    if (!r.ok) return gMsg('acctMsg', 'Password not recognised.');
+    acctForget(); gateShow('signup');
+  } catch (e) { gMsg('acctMsg', 'Could not reach SailHack. Try again with signal.'); }
+};
+
+/* Launch: check the token's signature, then refresh it quietly when online (picks up Pro, trials, sign-outs). */
+async function acctBoot(){
+  const st = acctState();
+  acctClaims = await acctVerify(st.token);
+  if (!acctClaims) { acctForget(); gateShow(); return; }
+  document.documentElement.classList.add('signed'); acctUI();
+  if (!navigator.onLine || !st.session) return;
+  try {
+    const r = await acctPost('/licence', {session:st.session});
+    if (r.status === 401) { acctForget(); return; }        // signed out elsewhere: the gate shows at the next launch, never mid-race
+    const c = r.ok && await acctVerify(r.out.token);
+    if (c) { st.token = r.out.token; save('sl.pro', st); acctClaims = c; acctUI(); }
+  } catch (e) {}
+}
+acctBoot();
+
 </script>
 </body>
 </html>

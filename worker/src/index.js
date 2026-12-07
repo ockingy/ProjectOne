@@ -2,6 +2,8 @@
    DRAFT for the paywall plan: not deployed, not wired into the app yet.
 
    Routes
+     POST /signup, /confirm, /signin, /reset/start, /reset/finish, /password, /signout, /account/delete
+                                                            -> email + password accounts (see auth.js); required to use the app
      POST /promo           {code}                           -> what the code gives, for the upgrade sheet
      POST /checkout        {email, plan:'year'|'month', code?} -> {url, session}  Paddle hosted checkout
      POST /webhook/paddle  Paddle Billing webhook (signed)  -> 200
@@ -17,8 +19,10 @@
 
    Bindings: DB (D1), DATA (R2 bucket sailhack-data, filled daily by .github/workflows/stream.yml)
    Secrets (wrangler secret put ...): PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK (ECDSA P-256 private JWK), RESEND_API_KEY
-   Vars (wrangler.toml): PADDLE_API, PRICE_YEAR, PRICE_MONTH, PRICE_MONTH_TRIAL, APP_URL, GRACE_DAYS, MAX_DEVICES, TRIAL_DAYS
+   Vars (wrangler.toml): PADDLE_API, PRICE_YEAR, PRICE_MONTH, PRICE_MONTH_TRIAL, APP_URL, GRACE_DAYS, MAX_DEVICES, TRIAL_DAYS, PBKDF2_ITER
 */
+
+import {makeAuth} from './auth.js';
 
 const DAY = 86400000;
 const json = (o, s = 200) => new Response(JSON.stringify(o), {status: s, headers: {'content-type': 'application/json', ...cors}});
@@ -28,11 +32,29 @@ const rid = (p, n = 10) => p + [...crypto.getRandomValues(new Uint8Array(n))].ma
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const normEmail = e => String(e || '').trim().toLowerCase();
 
+async function sendMail(env, to, subject, text) {
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST', headers: {authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json'},
+    body: JSON.stringify({from: 'SailHack <hello@sailhack.com>', to, subject, text})
+  });
+  if (!r.ok) console.error('email', r.status, await r.text());
+}
+let authApi;
+const auth = () => authApi || (authApi = makeAuth({json, cors, accountFor, addDevice, tokenFor, normEmail, rid, sendMail}));
+
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, {headers: {...cors, 'access-control-allow-methods': 'GET,POST'}});
     const {pathname} = new URL(req.url);
     try {
+      if (req.method === 'POST' && pathname === '/signup') return auth().signup(req, env);
+      if (req.method === 'POST' && pathname === '/confirm') return auth().confirm(req, env);
+      if (req.method === 'POST' && pathname === '/signin') return auth().signin(req, env);
+      if (req.method === 'POST' && pathname === '/reset/start') return auth().resetStart(req, env);
+      if (req.method === 'POST' && pathname === '/reset/finish') return auth().resetFinish(req, env);
+      if (req.method === 'POST' && pathname === '/password') return auth().password(req, env);
+      if (req.method === 'POST' && pathname === '/signout') return auth().signout(req, env);
+      if (req.method === 'POST' && pathname === '/account/delete') return auth().remove(req, env);
       if (req.method === 'POST' && pathname === '/promo') return promoInfo(req, env);
       if (req.method === 'POST' && pathname === '/checkout') return checkout(req, env);
       if (req.method === 'POST' && pathname === '/webhook/paddle') return paddleWebhook(req, env);
@@ -81,9 +103,18 @@ async function promoInfo(req, env) {
 
 /* Free (comp) codes: grant Pro with no payment. */
 async function redeem(req, env) {
-  const {code, email, device} = await req.json();
+  const {code, email, device, session: sess} = await req.json();
   const p = await findPromo(env, code);
   if (!p || p.kind !== 'comp') return json({error: 'code'}, 404);
+  const signedIn = sess && await auth().sessionAcc(env, sess);
+  if (signedIn) {                                     // the normal path now that everyone is signed in
+    if (!await env.DB.prepare('SELECT 1 FROM grants WHERE account_id = ? AND promo = ?').bind(signedIn, p.code).first()) {
+      await env.DB.prepare('INSERT INTO grants (account_id, promo, until, created) VALUES (?, ?, ?, ?)')
+        .bind(signedIn, p.code, p.grant_days ? Date.now() + p.grant_days * DAY : null, Date.now()).run();
+      await usePromo(env, p);
+    }
+    return json({session: sess, token: await tokenFor(env, signedIn)});
+  }
   const known = await env.DB.prepare('SELECT id FROM accounts WHERE email = ?').bind(normEmail(email)).first();
   const acc = await accountFor(env, email);
   const had = await env.DB.prepare('SELECT 1 FROM grants WHERE account_id = ? AND promo = ?').bind(acc.id, p.code).first();
@@ -164,6 +195,8 @@ async function paddleSigOk(header, raw, secret) {
 async function login(req, env) {
   const {email} = await req.json();
   const acc = await accountFor(env, email);
+  // Accounts with a password sign in with it (auth.js): an emailed code alone must not bypass the password.
+  if (await env.DB.prepare('SELECT 1 FROM passwords WHERE account_id = ?').bind(acc.id).first()) return json({error: 'password'}, 409);
   // at most 3 live sign-ins per account: stops someone spamming the inbox or farming fresh codes to guess
   const live = await env.DB.prepare('SELECT COUNT(*) AS n FROM logins WHERE account_id = ? AND expires > ?').bind(acc.id, Date.now()).first();
   if (live && live.n >= 3) return new Response(null, {status: 204, headers: cors});
@@ -195,6 +228,7 @@ async function verify(req, env) {
     await env.DB.prepare('UPDATE logins SET tries = tries + 1 WHERE link = ?').bind(row.link).run();
     return json({error: 'code'}, 401);
   }
+  if (await env.DB.prepare('SELECT 1 FROM passwords WHERE account_id = ?').bind(row.account_id).first()) return json({error: 'password'}, 409);
   await env.DB.prepare('DELETE FROM logins WHERE link = ?').bind(row.link).run();
   const session = await addDevice(env, row.account_id, device);
   return json({session, token: await tokenFor(env, row.account_id)});
@@ -246,7 +280,8 @@ async function tokenFor(env, accountId) {
   const paidGrant = !grant ? 0 : grant.until === null ? now + 365 * DAY : grant.until;
   const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 14) * DAY : 0;
   const paid = Math.max(paidSub, paidGrant, trialEnd);
-  if (paid < now) return null;                      // no Pro: the app stays on free
+  // No Pro: still sign a free account token, so the app knows offline that this phone is signed in.
+  if (paid < now) return sign(env, {sub: accountId, plan: 'free', exp: iso(now + 365 * DAY), iat: iso(now)});
   const src = paid === paidSub ? 'paddle' : paid === paidGrant ? 'comp' : 'trial';
   const grace = src === 'trial' ? 0 : (+env.GRACE_DAYS || 14) * DAY;   // a trial ends on its day, no grace
   return sign(env, {sub: accountId, plan: 'pro', src, paid: iso(paid), exp: iso(paid + grace), iat: iso(now)});

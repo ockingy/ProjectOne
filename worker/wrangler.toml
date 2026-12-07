@@ -23,5 +23,6 @@ APP_URL = "https://sailhack.com/"
 GRACE_DAYS = "14"
 MAX_DEVICES = "3"
 TRIAL_DAYS = "14"
+PBKDF2_ITER = "100000"
 # Secrets, set with `wrangler secret put NAME`:
 #   PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK, RESEND_API_KEY

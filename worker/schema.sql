@@ -15,3 +15,7 @@ CREATE TABLE IF NOT EXISTS grants (account_id TEXT NOT NULL, promo TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS trials (account_id TEXT PRIMARY KEY, started INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS subs_acc ON subs (account_id);
 CREATE INDEX IF NOT EXISTS dev_acc ON devices (account_id);
+-- Passwords for required sign-in (auth.js). Separate table so the schema can be re-run safely.
+CREATE TABLE IF NOT EXISTS passwords (account_id TEXT PRIMARY KEY, hash TEXT NOT NULL, verified INTEGER NOT NULL DEFAULT 0,
+  terms_version INTEGER NOT NULL, terms_at INTEGER NOT NULL, marketing INTEGER NOT NULL DEFAULT 0,
+  failed INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0);

@@ -30,6 +30,15 @@ jobs:
         run: npx -y wrangler@4 d1 execute sailhack --remote --file schema.sql
       - name: Deploy
         run: npx -y wrangler@4 deploy
+      - name: Copy service keys from GitHub secrets into the Worker (only those that are set)
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          PADDLE_API_KEY: ${{ secrets.PADDLE_API_KEY }}
+          PADDLE_WEBHOOK_SECRET: ${{ secrets.PADDLE_WEBHOOK_SECRET }}
+        run: |
+          for k in RESEND_API_KEY PADDLE_API_KEY PADDLE_WEBHOOK_SECRET; do
+            if [ -n "${!k}" ]; then printf '%s' "${!k}" | npx -y wrangler@4 secret put "$k" >/dev/null && echo "set $k"; fi
+          done
       - name: New signing key (private half goes straight into a Worker secret)
         if: ${{ inputs.new_signing_key }}
         run: |
