@@ -6,7 +6,7 @@ routes = [{ pattern = "api.sailhack.com", custom_domain = true }]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "sailhack"
+database_name = "sailhack-eu"   # EU jurisdiction: created by the deploy workflow
 database_id = "REPLACE_AFTER_wrangler_d1_create"
 
 # Tide stream files, written daily by .github/workflows/stream.yml (create the bucket first: see the build plan).
