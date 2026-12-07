@@ -1,0 +1,17 @@
+# One-off helper: geocode the lakes in data/lakes_todo.json (removed again once they are in venues.json).
+name: Geocode new lakes
+on:
+  push:
+    paths: ['data/lakes_todo.json', 'data/geocode_lakes.py']
+permissions:
+  contents: write
+jobs:
+  geocode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests && python -u data/geocode_lakes.py
+      - run: |
+          git config user.name 'sailhack-bot'; git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add data/lakes_geocoded.json && git commit -m 'Geocoded new lakes' && git push origin HEAD:${{ github.ref_name }}
