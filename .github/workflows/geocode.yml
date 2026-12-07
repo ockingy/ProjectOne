@@ -1,0 +1,17 @@
+# One-off helper: geocode places for new coastal venues (branch only, never merged).
+name: Geocode places
+on:
+  push:
+    paths: ['data/places_todo.json']
+permissions:
+  contents: write
+jobs:
+  geocode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests && python -u data/geocode_places.py
+      - run: |
+          git config user.name 'sailhack-bot'; git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add data/places_geocoded.json && git commit -m 'Geocoded places' && git push origin HEAD:${{ github.ref_name }}
