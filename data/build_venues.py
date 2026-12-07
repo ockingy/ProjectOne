@@ -16,7 +16,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'venues')
 TOL = 0.00008          # simplify tolerance in degrees (~9 m north-south, ~5 m east-west)
 MIN_AREA = 2e-7        # drop specks of land under ~1,500 m2
-OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+# kumi.systems answers with HTML now; VK's maps.mail.ru mirror is a full public instance
+OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter']
 UA = {'User-Agent': 'SailHack-venue-builder/1.0 (sailing race app; weekly job)'}
 
 # OSM seamark:type -> short kind used by the app
@@ -102,7 +103,8 @@ def buoys_for(bbox, attempts=3):
         try:
             r = requests.post(OVERPASS[attempt % len(OVERPASS)], data={'data': q}, headers=UA, timeout=100)
             r.raise_for_status()
-            js = r.json()
+            try: js = r.json()
+            except ValueError: raise RuntimeError(f'not JSON from {r.url[:40]}: {r.text[:80]!r}')
             if js.get('remark'):          # Overpass reports timeouts and overload here, with a partial (often empty) result
                 raise RuntimeError(js['remark'][:120])
             break
