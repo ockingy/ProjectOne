@@ -138,7 +138,10 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     index = []
     order = {v['id']: i for i, v in enumerate(cfg['venues'])}
-    for v in sorted(cfg['venues'], key=lambda v: not v.get('inland')):   # lakes first: they need Overpass for their shoreline
+    todo = sorted(cfg['venues'], key=lambda v: not v.get('inland'))   # lakes first: they need Overpass for their shoreline
+    retried = set()
+    while todo:
+        v = todo.pop(0)
         print('venue', v['id'])
         old = os.path.join(OUT, v['id'] + '.json')
         if v.get('inland'):
@@ -148,6 +151,8 @@ def main():
                 land = inland_land(v)
             except Exception as ex:   # Overpass busy: keep last week's file for this lake
                 if not os.path.exists(old):
+                    if v['id'] not in retried and not over_budget():   # Overpass often recovers: try once more at the end
+                        retried.add(v['id']); todo.append(v); print('  will retry at the end:', ex); continue
                     print('  skipped:', ex); continue
                 land = json.load(open(old))['land']; print('  kept last build:', ex)
             if not land:
