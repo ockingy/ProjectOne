@@ -74,12 +74,15 @@ def demo_spot(land, bbox, at=None):
     geom = unary_union([Polygon(p[0], p[1:]).buffer(0) for p in land]) if land else None
     water = box(*bbox) if geom is None else box(*bbox).difference(geom)
     parts = [water] if isinstance(water, Polygon) else list(getattr(water, 'geoms', []))
-    parts = [p for p in parts if isinstance(p, Polygon)]
+    parts = [p for p in parts if isinstance(p, Polygon) and not p.is_empty and p.area > 0]
     if not parts:
         return None
     big = max(parts, key=lambda p: p.area)
     from shapely.geometry import Point
-    pt = Point(at[1], at[0]) if at else polylabel(big, tolerance=0.0005)   # at = [lat, lon] from venues.json "demo"
+    try:
+        pt = Point(at[1], at[0]) if at else polylabel(big, tolerance=0.0005)   # at = [lat, lon] from venues.json "demo"
+    except Exception:          # a sliver of water (a narrow river after simplifying): no preview spot rather than no venue
+        return None
     d = big.exterior.distance(pt) if geom is None else geom.distance(pt)
     r = d * 111195 * math.cos(math.radians(pt.y))      # conservative: east-west degrees are the short ones
     return {'lat': r5(pt.y), 'lon': r5(pt.x), 'r': int(r)}
