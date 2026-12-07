@@ -650,7 +650,8 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 </div>
 <div id="venueSheet" class="overlay" hidden>
   <div class="sheet-in">
-    <h2>Venue maps <span class="hint">nearest first</span></h2>
+    <h2>Venue maps <span class="hint" id="vnCount">nearest first</span></h2>
+    <input type="text" enterkeyhint="search" id="vnSearch" placeholder="Search venue, town, club or lake" autocomplete="off" autocapitalize="off" style="margin-bottom:4px">
     <ul class="marks" id="vnList"></ul>
     <button id="vnClose" class="wide-btn">CLOSE</button>
   </div>
@@ -830,7 +831,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.19.0';
+const VERSION = '1.20.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -2437,7 +2438,7 @@ function autoSub(b){
     return (qy && qy !== 'good' && !b.why ? 'Model is rough here, check your chart · ' : '') + (b.why ? b.why + ' · ' : '') + (b.hwT ? 'HW ' + d.ref + ' ' + hhmmLocal(b.hwT) + ' (HW' + (b.hrs >= 0 ? '+' : '−') + Math.abs(b.hrs).toFixed(1) + 'h)' : 'model stream') +
       adj + (age > 36*3600000 ? ' · forecast from ' + day + ', connect to update' : '');
   }
-  const why = !streamVenueId() ? 'needs a venue map' : sInfo.state === 'pro' ? 'is Pro: tap AUTO' :
+  const why = !streamVenueId() ? 'needs a venue map' : venueInland(streamVenueId()) ? 'has no tide on inland water' : sInfo.state === 'pro' ? 'is Pro: tap AUTO' :
     !d ? (!navigator.onLine ? 'connect once to download the forecast' : sInfo.state === 'error' ? 'could not download the forecast' : 'loading the forecast…') :
     Date.now() > stEnd(d) ? 'forecast ran out, connect to update' : 'you are outside the tide model';
   return 'AUTO ' + why + ' · using MANUAL';
@@ -3282,7 +3283,12 @@ async function vGet(f, fresh){
   return r.json();
 }
 const inBox = (b, p) => p.lon >= b[0] && p.lon <= b[2] && p.lat >= b[1] && p.lat <= b[3];
-function venueAt(p){ return venueIdx && p ? venueIdx.venues.find(v => inBox(v.bbox, p)) || null : null; }
+function venueAt(p){   // the smallest venue box you're in (a reservoir inside a bigger coastal venue wins)
+  if (!venueIdx || !p) return null;
+  const a = v => (v.bbox[2] - v.bbox[0])*(v.bbox[3] - v.bbox[1]);
+  return venueIdx.venues.filter(v => inBox(v.bbox, p)).sort((x, y) => a(x) - a(y))[0] || null;
+}
+const venueInland = id => !!(venueIdx && (venueIdx.venues.find(v => v.id === id) || {}).inland);
 function venueDist(v, p){ const c = {lat:(v.bbox[1] + v.bbox[3])/2, lon:(v.bbox[0] + v.bbox[2])/2}, d = toXY(c, p); return Math.hypot(d.x, d.y); }
 function setVenue(doc){ venue = doc; landVer++; renderVenueUI(); renderNow(); streamLoad(false); }
 async function venueInit(){
@@ -3351,25 +3357,36 @@ function renderVenueUI(){
 $('vnSave').onclick = () => { const s = venueHere || (venueIdx && VN.id && venueIdx.venues.find(v => v.id === VN.id)); if (s) saveVenue(s.id); else openVenueSheet(); };
 $('vbSave').onclick = () => venueHere && saveVenue(venueHere.id);
 $('vbNo').onclick = () => { if (venueHere) { VN.dismissed = [...(VN.dismissed || []), venueHere.id]; saveVN(); } renderVenueUI(); };
-$('vnPick').onclick = () => openVenueSheet();
+$('vnPick').onclick = () => { $('vnSearch').value = ''; openVenueSheet(); };
+$('vnSearch').addEventListener('input', () => openVenueSheet());
 async function openVenueSheet(){
   const ul = $('vnList'); ul.innerHTML = '<li class="hint">Loading…</li>'; $('venueSheet').hidden = false;
   if (!venueIdx) { try { venueIdx = await vGet('index.json', !navigator.onLine ? false : true); } catch (e) {} }
   ul.innerHTML = '';
   if (!venueIdx) { ul.innerHTML = '<li class="hint">Connect to the internet once to load the venue list.</li>'; return; }
-  const from = fixFresh() ? fix : null;
-  venueIdx.venues.map(v => ({v, d:from ? venueDist(v, from) : null})).sort((a, b) => (a.d ?? 1e12) - (b.d ?? 1e12)).forEach(({v, d}) => {
+  const from = fixFresh() ? fix : null, q = $('vnSearch').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+  // whole-word starts ("stone" finds Stone SC, not Parkstone); SC, YC and BC also match "sailing club", "yacht club", "boat club"
+  const hay = v => [v.name, v.area, v.region, v.covers, v.inland ? 'lake reservoir inland' : 'sea coast tidal'].join(' ')
+    .replace(/\bSC\b/g, 'SC sailing club').replace(/\bYC\b/g, 'YC yacht club').replace(/\bBC\b/g, 'BC boat club').toLowerCase();
+  const res = words.map(w => new RegExp('(^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  const all = venueIdx.venues.map(v => ({v, d:from ? venueDist(v, from) : null})).sort((a, b) => (a.d ?? 1e12) - (b.d ?? 1e12)),
+        list = all.filter(({v}) => { const h = hay(v); return res.every(r => r.test(h)); });
+  setText($('vnCount'), q ? list.length + ' of ' + all.length : all.length + ' venues · ' + (from ? 'nearest first' : 'search or scroll'));
+  if (!list.length) { const li = document.createElement('li'); li.className = 'hint'; li.textContent = 'No venue matches "' + q + '". Anywhere on the coast, SAVE MAP FOR HERE still works.'; ul.append(li); }
+  list.forEach(({v, d}) => {
     const li = document.createElement('li'), cur = venue && venue.id === v.id;
     if (cur) li.className = 'cur';
     const s = document.createElement('span'); s.innerHTML = '<b></b><br><span class="hint"></span>';
     s.querySelector('b').textContent = (cur ? '✓ ' : '') + v.name;
-    s.querySelector('.hint').textContent = v.area + (d != null ? ' · ' + fmtDist(d) : '');
+    const parts = q && v.covers ? v.covers.split(/ · |, /).map(x => [x, x.toLowerCase().replace(/\bsc\b/, 'sc sailing club').replace(/\byc\b/, 'yc yacht club')]) : [];
+    const every = parts.filter(([, l]) => res.every(r => r.test(l))), hit = (every.length ? every : parts.filter(([, l]) => res.some(r => r.test(l)))).slice(0, 3).map(x => x[0]).join(', ');
+    s.querySelector('.hint').textContent = v.area + (v.inland ? ' · inland, no tide' : '') + (d != null ? ' · ' + fmtDist(d) : '') + (hit && !v.name.toLowerCase().includes(q) ? ' · ' + hit : '');
     const u = document.createElement('button'); u.textContent = cur ? 'SAVED' : 'SAVE'; u.disabled = cur;
     u.onclick = () => { closeVenueSheet(); saveVenue(v.id); };
     const pb = document.createElement('button'); pb.textContent = 'PREVIEW';
     pb.onclick = () => { closeVenueSheet(); openVenuePreview(v.id); };
     const bx = document.createElement('span'); bx.style.cssText = 'display:flex;gap:6px'; bx.append(pb, u);
-    if (v.quality && v.quality !== 'good') s.querySelector('.hint').textContent += ' · tide model ' + v.quality + ' here';
+    if (!v.inland && v.quality && v.quality !== 'good') s.querySelector('.hint').textContent += ' · tide model ' + v.quality + ' here';
     li.append(s, bx); ul.append(li);
   });
   if (Object.keys(CS.t).length) {
@@ -3480,7 +3497,7 @@ const streamVenueName = () => (venueHere && venueHere.name) || (venue && venue.n
 function streamDoc(){ return sdoc && sdoc.id === streamVenueId() ? sdoc : null; }
 async function streamLoad(force){
   const id = streamVenueId();
-  if (!id) { tideUI(); return; }
+  if (!id || venueInland(id)) { tideUI(); return; }
   const url = SAPI + id + '/latest.json';
   let c = null; try { c = 'caches' in window ? await caches.open(VDATA) : null; } catch (e) {}
   if (!streamDoc() && c) { try { const r = await c.match(url); if (r) { sdoc = await r.json(); sInfo.at = +(r.headers.get('x-got') || 0); renderNow(); } } catch (e) {} }
@@ -3800,7 +3817,7 @@ function drawCourseTide(force){
   const pts = [L.pin, L.boat, W.mark, fixFresh() ? fix : null].filter(Boolean);
   if (!pts.length && venue && venue.demo) pts.push({lat:venue.demo.lat, lon:venue.demo.lon});
   if (!pts.length && ve) pts.push({lat:(ve.bbox[1] + ve.bbox[3])/2, lon:(ve.bbox[0] + ve.bbox[2])/2});
-  const smp = ctSampler();
+  const smp = venueInland(streamVenueId()) ? null : ctSampler();
   if (!pts.length) { setText($('ctNow'), 'Pick a venue or ping the line to see the tide here'); setText($('ctLeg'), ''); $('ctGo').hidden = true; return; }
   let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
   for (const p of pts) { la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lon); lo1 = Math.max(lo1, p.lon); }
@@ -3860,7 +3877,7 @@ function drawCourseTide(force){
   if (smp && smp.live && at) now = 'Stream ' + deg(at.set) + ' ' + at.rate.toFixed(1) + 'kn' + (at.hrs != null ? ' · HW' + (at.hrs >= 0 ? '+' : '−') + Math.abs(at.hrs).toFixed(1) + 'h' : '');
   else if (smp && smp.sample) now = 'Sample hour: ' + (smp.t ? new Date(Date.parse(smp.t)).toLocaleDateString([], {weekday:'short'}) + ' ' + hhmmLocal(Date.parse(smp.t)) : '') + ' (not now)';
   else if (tn && tn.rate) now = (TD.mode === 'table' ? 'Table' : 'Manual') + ' tide ' + deg(tn.set) + ' ' + tn.rate.toFixed(1) + 'kn, the same everywhere';
-  else now = 'No tide applied';
+  else now = venueInland(streamVenueId()) ? 'Inland water: no tide' : 'No tide applied';
   setText($('ctNow'), now);
   let legTxt = '';
   if (leg && kn(leg) >= 0.05) {
@@ -3882,7 +3899,7 @@ function drawCourseTide(force){
   else if (!W.mark) legTxt = 'Set Mark 1 to see the stream along the leg';
   setText($('ctLeg'), legTxt);
   const pro = smp && smp.live;
-  $('ctGo').hidden = pro;
+  $('ctGo').hidden = pro || venueInland(streamVenueId());
   setText($('ctGo'), !proTok() ? 'LIVE STREAM ON YOUR COURSE · TIDE AUTO (PRO)' : 'SWITCH TO TIDE AUTO');
 }
 $('ctGo').onclick = () => {

@@ -314,6 +314,8 @@ def main():
     report = [f'# Tide model check, {date}\n', f'Model: Copernicus Marine {PRODUCT}. Stream datasets: `{uv_id}`, sea level: `{ssh_id}`.']
     files, index, failed, done = [], [], [], {}
     for v in cfg['venues']:
+        if v.get('inland') or not v.get('ref'):
+            continue   # lakes: map only, no tide
         log('venue', v['id'])
         try:
             src = done.get(v.get('hwFrom'))

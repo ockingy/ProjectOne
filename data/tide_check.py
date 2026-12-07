@@ -18,7 +18,10 @@ DLAT, DLON = 0.05, 0.08
 STATIONS = {'brightlingsea': 'Brightlingsea', 'medway': 'Sheerness', 'solent': 'Portsmouth', 'weymouth': 'Portland',
             'poole': 'Poole', 'torbay': 'Torquay', 'plymouth': 'Plymouth', 'falmouth': 'Falmouth',
             'hayling': 'Chichester Harbour', 'chichester': 'Chichester Harbour', 'pwllheli': 'Pwllheli',
-            'clyde': 'Millport', 'strangford': 'Strangford', 'burnham': 'Burnham-on-Crouch'}
+            'clyde': 'Millport', 'strangford': 'Strangford', 'burnham': 'Burnham-on-Crouch',
+            'dublin': 'Dublin (North Wall)', 'belfast': 'Belfast', 'harwich': 'Harwich', 'thames': 'Southend', 'whitstable': 'Whitstable',
+            'forth': 'Leith', 'menai': 'Menai Bridge', 'dee': 'Liverpool (Gladstone Dock)', 'exe': 'Exmouth', 'salcombe': 'Salcombe',
+            'dart': 'Dartmouth', 'fowey': 'Fowey', 'milford': 'Milford Haven', 'swansea': 'Mumbles', 'oban': 'Oban', 'cork': 'Cobh'}
 
 
 def log(*a):
