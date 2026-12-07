@@ -288,6 +288,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   #chips:not(.open) #chSetup small{display:inline;margin:0 0 0 8px}
   #chips.open #chSetup small{display:none}
   .mapwrap{min-height:90px}
+  #venueBanner,#pvBanner{bottom:4px;font-size:12px;padding:2px 4px 2px 8px} #venueBanner button,#pvBanner button{min-height:32px;padding:0 10px}
 }
 @media (max-height: 500px){
   header.bar{padding:3px 8px}
@@ -2468,7 +2469,7 @@ $('tideNone').onclick = () => { TD.on = false; TD.adjSet = 0; TD.adjRate = 0; sa
 // MANUAL -> TABLE -> AUTO (Pro, needs a venue) -> MANUAL
 $('tideMode').onclick = () => {
   let next = TD.mode === 'manual' ? 'table' : TD.mode === 'table' ? 'auto' : 'manual';
-  if (next === 'auto' && !streamVenueId()) { toast('Tide AUTO needs a venue map: pick one on the WIND tab', 3500); next = 'manual'; }
+  if (next === 'auto' && !streamVenueId()) { toast('Tide AUTO needs a venue map: pick one on the COURSE tab', 3500); next = 'manual'; }
   else if (next === 'auto' && !proTok()) { openStreamPro(); next = 'manual'; }
   const sheet = !$('streamPro').hidden;
   TD.mode = next; TD.adjSet = 0; TD.adjRate = 0; TD.on = true; saveTD();
@@ -3396,7 +3397,7 @@ async function openVenueSheet(){
     if (cur) li.className = 'cur';
     const s = document.createElement('span'); s.innerHTML = '<b></b><br><span class="hint"></span>';
     s.querySelector('b').textContent = (cur ? '✓ ' : '') + v.name;
-    const parts = q && v.covers ? v.covers.split(/ · |, /).map(x => [x, x.toLowerCase().replace(/\bsc\b/, 'sc sailing club').replace(/\byc\b/, 'yc yacht club')]) : [];
+    const parts = q && v.covers ? v.covers.split(/ · |, /).map(x => [x, x.toLowerCase().replace(/\bsc\b/g, 'sc sailing club').replace(/\byc\b/g, 'yc yacht club').replace(/\bbc\b/g, 'bc boat club')]) : [];
     const every = parts.filter(([, l]) => res.every(r => r.test(l))), hit = (every.length ? every : parts.filter(([, l]) => res.some(r => r.test(l)))).slice(0, 3).map(x => x[0]).join(', ');
     s.querySelector('.hint').textContent = v.area + (v.inland ? ' · inland, no tide' : '') + (d != null ? ' · ' + fmtDist(d) : '') + (hit && !v.name.toLowerCase().includes(q) ? ' · ' + hit : '');
     const u = document.createElement('button'); u.textContent = cur ? 'SAVED' : 'SAVE'; u.disabled = cur;
@@ -3983,7 +3984,7 @@ async function coastSave(p, r, quiet){
   }
   saveCS(); coastBusy = false;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  if (!quiet && got) { buzz(60); toast('Coast map saved for offline (' + got + ' squares, about ' + (ids.length*10) + ' km around)'); }
+  if (!quiet && got) { buzz(60); toast('Coast map saved for offline (' + got + ' squares, about ' + Math.round(Math.sqrt(ids.length)*10) + ' km across)'); }
   renderVenueUI(); renderNow();
 }
 // with signal, quietly save the square you're in and its neighbours
