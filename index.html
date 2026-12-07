@@ -237,6 +237,7 @@ body.tab-view main{padding-bottom:0}
 #vStatus{text-align:center;font-size:15px;margin:4px 0 0;min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #venueBanner,#pvBanner{position:absolute;left:8px;right:8px;bottom:30px;z-index:20;display:flex;gap:6px;align-items:center;background:var(--panel);border:2px solid var(--accent);border-radius:12px;padding:6px 6px 6px 10px;font-size:14px;font-weight:700}
 #venueBanner span,#pvBanner span{flex:1}
+#venueBanner.vb-err{border-color:#ff5a5a}
 #venueBanner button,#pvBanner button{min-height:40px;padding:0 12px}
 .vn-go{background:var(--accent);color:#001018;border-color:var(--accent)}
 .vn-chip{display:inline-block;border-radius:10px;padding:3px 9px;font-size:12px;font-weight:800;letter-spacing:.04em}
@@ -366,7 +367,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <button id="chTacks">TACKS<small>not set</small></button>
     <button id="chSetup" aria-label="Setup checklist">SETUP<small>0/4 set</small></button>
   </div>
-  <div class="mapwrap"><canvas id="viewCanvas"></canvas><div id="tackBanner" hidden></div><div id="venueBanner" hidden><span id="vbTxt"></span><button id="vbSave" class="vn-go">SAVE</button><button id="vbNo" aria-label="Not now">✕</button></div><div id="pvBanner" class="vbanner" hidden><span>Not at the water yet? See your venue</span><button id="pvbGo" class="vn-go">PREVIEW</button><button id="pvbNo" aria-label="Not now">✕</button></div></div>
+  <div class="mapwrap"><canvas id="viewCanvas"></canvas><div id="tackBanner" hidden></div><div id="venueBanner" hidden><span id="vbTxt"></span><button id="vbSave" class="vn-go">RETRY</button><button id="vbNo" aria-label="Not now">✕</button></div><div id="pvBanner" class="vbanner" hidden><span>Not at the water yet? See your venue</span><button id="pvbGo" class="vn-go">PREVIEW</button><button id="pvbNo" aria-label="Not now">✕</button></div></div>
  </div>
  <div class="col-b">
   <div id="vStatus">ping both ends</div>
@@ -411,6 +412,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <button id="vnPick" class="wide-btn">CHANGE OR PREVIEW A VENUE ▾</button>
     <button id="coastSave" class="wide-btn">SAVE MAP FOR HERE · ANY UK COAST</button>
     <div class="hint" id="coastInfo" style="text-align:center;margin:4px 0 0"></div>
+    <div class="hint" id="localInfo" style="text-align:center;margin:4px 0 0;font-weight:700"></div>
     <p class="hint help">Saves the shoreline and buoys for your sailing area on this phone, so the race map shows them with no signal. Tap a buoy on the race map to use it as Mark 1 or save it as a club mark. Buoy positions come from OpenStreetMap volunteers (OpenSeaMap): check them against your sailing instructions. SAVE MAP FOR HERE works anywhere on the UK and Ireland coast: it saves about 30 km around you, and with signal the map follows you as you sail. Turn the layers off in SETTINGS → Map layers. Map data © OpenStreetMap contributors.</p>
   </div>
 
@@ -831,7 +833,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.20.0';
+const VERSION = '1.21.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -856,6 +858,7 @@ const TD = load('sl.tide', {on:false, mode:'manual', set:0, rate:0, hw:'', range
 while (TD.rows.length < 13) TD.rows.push({dir:'', sp:'', np:''});
 const saveTD = () => save('sl.tide', TD);
 let ctLast = 0;   // COURSE tide card last drawn
+const LS = {key:'', at:0, hide:'', mapErr:null, ready:false};   // local map/tide strip (see localUI)
 const DM = load('sl.diamonds', {v:{}, c:{}});   // v: venue id -> [{n, lat, lon, o, r:[[dir, sp, np] x13], g?, rad?}]; c: venue id -> {channel name: {line, sp, np, o}}
 const saveDM = () => save('sl.diamonds', DM);
 /* Starting channels, drawn from the OpenStreetMap shoreline. Rates are estimates until the club sets them; the phone's
@@ -2400,7 +2403,7 @@ function pingMarkHere(){
   return true;
 }
 function tideUI(){
-  ctLast = 0;
+  ctLast = 0; localUI(!$('pvBanner').hidden);
   const t0 = tideNow(), b = tideBase(), pv = TD.on && TD.mode === 'auto' && b.fallback ? autoPreview() : null;
   const t = pv || t0;
   $('tdMapBtn').hidden = !(TD.mode === 'auto' && streamDoc());
@@ -2456,7 +2459,7 @@ $('tideMode').onclick = () => {
   if (next === 'auto' && !streamVenueId()) { toast('Tide AUTO needs a venue map: pick one on the WIND tab', 3500); next = 'manual'; }
   else if (next === 'auto' && !proTok()) { openStreamPro(); next = 'manual'; }
   const sheet = !$('streamPro').hidden;
-  TD.mode = next; TD.adjSet = 0; TD.adjRate = 0; TD.on = true; saveTD();
+  TD.mode = next; TD.adjSet = 0; TD.adjRate = 0; TD.on = true; TD.userMode = true; saveTD();
   if (!sheet) toast(next === 'table' ? 'Tide from table' : next === 'auto' ? 'Tide AUTO: model stream for ' + (streamVenueName() || 'this venue') : 'Manual tide');
   if (next === 'auto') streamLoad(true);
   tideUI(); renderNow();
@@ -3311,16 +3314,18 @@ async function venueRefresh(){
   renderVenueUI();
 }
 window.addEventListener('online', venueRefresh);
-async function saveVenue(id){
+async function saveVenue(id, quiet){
   if (venueBusy) return;
+  LS.mapErr = null;
   venueBusy = true; renderVenueUI();
   try {
     if (!venueIdx) venueIdx = await vGet('index.json', true);
     const doc = await vGet(id + '.json', true), e = venueIdx.venues.find(v => v.id === id);
     VN.id = id; VN.v = e ? e.v : null; VN.saved = Date.now(); saveVN();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    setVenue(doc); buzz(60); toast(doc.name + ' map saved for offline');
-  } catch (e) { toast(navigator.onLine ? 'Could not download the venue map' : 'No signal: save the map on shore'); }
+    setVenue(doc); if (!quiet) { buzz(60); toast(doc.name + ' map saved for offline'); }
+    VN.noAuto = (VN.noAuto || []).filter(x => x !== id); saveVN();
+  } catch (e) { LS.mapErr = navigator.onLine ? 'could not download' : 'no signal'; if (!quiet) toast(navigator.onLine ? 'Could not download the venue map' : 'No signal: save the map on shore'); }
   venueBusy = false; renderVenueUI();
 }
 function venueOnFix(){
@@ -3329,7 +3334,7 @@ function venueOnFix(){
   coastAuto();
   if (!venueIdx) return;
   const here = venueAt(fix);
-  if ((here && here.id) !== (venueHere && venueHere.id)) { venueHere = here; renderVenueUI(); streamLoad(false); }
+  if ((here && here.id) !== (venueHere && venueHere.id)) { venueHere = here; LS.mapErr = null; localAuto(here); renderVenueUI(); streamLoad(false); }
 }
 function renderVenueUI(){
   renderDiamonds(); learnUI();
@@ -3347,16 +3352,71 @@ function renderVenueUI(){
   const cn = Object.keys(CS.t).length;
   setText($('coastInfo'), coastBusy ? 'Saving the coast map…' : cn ? 'Coast map: ' + cn + ' squares saved (about ' + cn*100 + ' km²), works offline' : '');
   $('coastSave').disabled = coastBusy;
-  // race-map banner: a mapped venue you're in but haven't saved, before the start only
-  const b = venueHere, show = !!b && (!venue || venue.id !== b.id) && !(VN.dismissed || []).includes(b.id) && RC.leg === 'PRE' && !T.running;
-  $('venueBanner').hidden = !show;
-  const pvShow = !show && !venue && !venueHere && !Object.keys(CS.t).length && !localStorage.getItem('sl.pvSeen') && RC.leg === 'PRE' && !T.running;
+  const pvShow = !venue && !venueHere && !Object.keys(CS.t).length && !localStorage.getItem('sl.pvSeen') && RC.leg === 'PRE' && !T.running && !(gpsErr === 'GPS denied');
   $('pvBanner').hidden = !pvShow;
-  if (show) { setText($('vbTxt'), 'Save the ' + b.name + ' map for offline?'); $('vbSave').disabled = venueBusy; }
+  localUI(pvShow);
+}
+/* ---------------- local map and tide, loaded by themselves from where you are ----------------
+   On a fix inside a venue its map is saved (and, for Pro, tide AUTO switched on); elsewhere the coast squares around
+   you are saved. The strip on the RACE map says how that went before the start, and stays up with RETRY if it failed. */
+function localState(){
+  const here = venueHere, cid = fix && coastIdx ? coastIdAt(fix) : null;
+  let map;
+  if (gpsErr) map = {ok:false, txt:gpsErr === 'GPS denied' ? 'location is off: allow it to load the map for here' : 'no GPS yet'};
+  else if (venueBusy || coastBusy) map = {ok:null, txt:'loading the map…'};
+  else if (here && venue && venue.id === here.id) map = {ok:true, txt:'map ✓'};
+  else if (LS.mapErr) map = {ok:false, txt:'map ✗ ' + LS.mapErr};
+  else if (here) map = {ok:null, txt:navigator.onLine ? 'loading the map…' : 'map ✗ no signal'};
+  else if (cid && CS.t[cid]) map = {ok:true, txt:'coast map ✓'};
+  else if (!fix) map = {ok:null, txt:'waiting for GPS'};
+  else map = {ok:navigator.onLine ? null : false, txt:navigator.onLine ? 'loading the coast map…' : 'map ✗ no signal'};
+  if (map.ok === false && /no signal/.test(map.txt) && here && venue && venue.id === here.id) map = {ok:true, txt:'map ✓'};
+  let tide;
+  if (!fix) tide = null;
+  else if (!here) tide = {ok:null, txt:'no tide model here: set the tide by hand'};
+  else if (here.inland) tide = {ok:true, txt:'no tide (inland)'};
+  else if (!proTok()) tide = {ok:true, txt:'tide: sample hour (AUTO is Pro)'};
+  else {
+    const d = streamDoc();
+    if (d && d.hours && Date.now() < stEnd(d)) tide = TD.mode === 'auto' ? {ok:true, txt:'tide AUTO ✓'} : {ok:true, txt:'tide ready: tap MANUAL for AUTO'};
+    else if (sBusy) tide = {ok:null, txt:'loading the tide…'};
+    else if (d && d.hours) tide = {ok:false, txt:'tide ✗ forecast out of date' + (navigator.onLine ? '' : ', no signal')};
+    else if (sInfo.state === 'error') tide = {ok:false, txt:'tide ✗ could not download'};
+    else if (!navigator.onLine) tide = {ok:false, txt:'tide ✗ no signal'};
+    else tide = {ok:null, txt:'loading the tide…'};
+  }
+  return {name:here ? here.name : '', map, tide};
+}
+function localUI(pvShow){
+  if (!LS.ready) return;   // set at the end of start-up, once everything it reads exists
+  const st = localState(), parts = [st.map, st.tide].filter(Boolean), bad = parts.some(x => x.ok === false), busy = parts.some(x => x.ok === null && /loading/.test(x.txt));
+  const line = (st.name ? st.name + ' · ' : '') + parts.map(x => x.txt).join(' · ');
+  const key = line;
+  if (key !== LS.key) { LS.key = key; LS.at = Date.now(); }
+  const el = $('localInfo'); setText(el, line); el.style.color = bad ? 'var(--bad, #ff5a5a)' : '';
+  const show = RC.leg === 'PRE' && !T.running && LS.hide !== key && (bad || busy || Date.now() - LS.at < 10000) && !(pvShow && !bad);
+  $('venueBanner').hidden = !show; $('venueBanner').classList.toggle('vb-err', bad);
+  if (show) {
+    const t = $('vbTxt'); t.textContent = (bad ? '⚠ ' : '📍 ') + (st.name ? st.name + ' · ' : '');
+    parts.forEach((x, i) => { const sp = document.createElement('span'); sp.textContent = (i ? ' · ' : '') + x.txt; sp.style.flex = 'none'; sp.style.color = x.ok === false ? '#ff6b6b' : x.ok ? '#2ee86a' : ''; t.append(sp); }); $('vbSave').hidden = !bad; $('vbSave').disabled = venueBusy || coastBusy || sBusy; }
+  if (show && !bad && !busy && !LS.tmr) LS.tmr = setTimeout(() => { LS.tmr = null; renderVenueUI(); }, 10500);   // tidy the strip away once it has said all is well
+}
+function localRetry(){
+  LS.mapErr = null;
+  if (gpsErr) { toast('Allow location for SailHack in your phone settings'); return; }
+  if (venueHere && !(venue && venue.id === venueHere.id)) saveVenue(venueHere.id, true);
+  else if (!venueHere && fix) coastSave(fix, 1, false);
+  if (venueHere && !venueHere.inland && proTok()) streamLoad(true);
+  renderVenueUI();
+}
+function localAuto(here){   // a venue you've just arrived in
+  if (!here) return;
+  if (navigator.onLine && !(venue && venue.id === here.id) && !(VN.noAuto || []).includes(here.id)) saveVenue(here.id, true);
+  if (!here.inland && proTok() && TD.mode !== 'auto' && !TD.userMode) { TD.mode = 'auto'; TD.on = true; TD.adjSet = 0; TD.adjRate = 0; saveTD(); toast('Tide AUTO on for ' + here.name); }
 }
 $('vnSave').onclick = () => { const s = venueHere || (venueIdx && VN.id && venueIdx.venues.find(v => v.id === VN.id)); if (s) saveVenue(s.id); else openVenueSheet(); };
-$('vbSave').onclick = () => venueHere && saveVenue(venueHere.id);
-$('vbNo').onclick = () => { if (venueHere) { VN.dismissed = [...(VN.dismissed || []), venueHere.id]; saveVN(); } renderVenueUI(); };
+$('vbSave').onclick = localRetry;
+$('vbNo').onclick = () => { LS.hide = LS.key; renderVenueUI(); };
 $('vnPick').onclick = () => { $('vnSearch').value = ''; openVenueSheet(); };
 $('vnSearch').addEventListener('input', () => openVenueSheet());
 async function openVenueSheet(){
@@ -3398,7 +3458,7 @@ async function openVenueSheet(){
   if (venue) {
     const li = document.createElement('li'), s = document.createElement('span'), u = document.createElement('button');
     s.innerHTML = '<span class="hint">Remove the saved map from this phone</span>'; u.textContent = 'REMOVE';
-    u.onclick = async () => { try { (await caches.open(VDATA)).delete(vUrl(venue.id + '.json')); } catch (e) {} VN.id = null; VN.v = null; saveVN(); venue = null; landVer++; closeVenueSheet(); renderVenueUI(); renderNow(); };
+    u.onclick = async () => { try { (await caches.open(VDATA)).delete(vUrl(venue.id + '.json')); } catch (e) {} VN.noAuto = [...(VN.noAuto || []), venue.id]; VN.id = null; VN.v = null; saveVN(); venue = null; landVer++; closeVenueSheet(); renderVenueUI(); renderNow(); };
     li.append(s, u); ul.append(li);
   }
 }
@@ -4301,6 +4361,7 @@ startGps();
 wakeOn();
 setInterval(tick, 100);
 checkImport();
+LS.ready = true; renderVenueUI();
 renderNow();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
