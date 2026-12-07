@@ -130,10 +130,12 @@ def lake_water(lakes):
         q = (f'[out:json][timeout:120];(way["natural"="water"]({s},{w},{n},{e});relation["natural"="water"]({s},{w},{n},{e});'
              f'way["landuse"="reservoir"]({s},{w},{n},{e});relation["landuse"="reservoir"]({s},{w},{n},{e}););out geom;')
         js = None
-        for attempt in range(3):
+        for attempt in range(4):
             try:
                 r = requests.post(OVERPASS[attempt % len(OVERPASS)], data={'data': q}, headers=UA, timeout=130)
-                r.raise_for_status(); js = r.json()
+                r.raise_for_status()
+                try: js = r.json()
+                except ValueError: raise RuntimeError(f'not JSON from {r.url[:40]}: {r.text[:80]!r}')
                 if js.get('remark'):
                     raise RuntimeError(js['remark'][:120])
                 break

@@ -16,7 +16,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'venues')
 TOL = 0.00008          # simplify tolerance in degrees (~9 m north-south, ~5 m east-west)
 MIN_AREA = 2e-7        # drop specks of land under ~1,500 m2
-OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+# kumi.systems answers with HTML now; VK's maps.mail.ru mirror is a full public instance
+OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter']
 UA = {'User-Agent': 'SailHack-venue-builder/1.0 (sailing race app; weekly job)'}
 
 # OSM seamark:type -> short kind used by the app
@@ -73,12 +74,15 @@ def demo_spot(land, bbox, at=None):
     geom = unary_union([Polygon(p[0], p[1:]).buffer(0) for p in land]) if land else None
     water = box(*bbox) if geom is None else box(*bbox).difference(geom)
     parts = [water] if isinstance(water, Polygon) else list(getattr(water, 'geoms', []))
-    parts = [p for p in parts if isinstance(p, Polygon)]
+    parts = [p for p in parts if isinstance(p, Polygon) and not p.is_empty and p.area > 0]
     if not parts:
         return None
     big = max(parts, key=lambda p: p.area)
     from shapely.geometry import Point
-    pt = Point(at[1], at[0]) if at else polylabel(big, tolerance=0.0005)   # at = [lat, lon] from venues.json "demo"
+    try:
+        pt = Point(at[1], at[0]) if at else polylabel(big, tolerance=0.0005)   # at = [lat, lon] from venues.json "demo"
+    except Exception:          # a sliver of water (a narrow river after simplifying): no preview spot rather than no venue
+        return None
     d = big.exterior.distance(pt) if geom is None else geom.distance(pt)
     r = d * 111195 * math.cos(math.radians(pt.y))      # conservative: east-west degrees are the short ones
     return {'lat': r5(pt.y), 'lon': r5(pt.x), 'r': int(r)}
@@ -102,7 +106,8 @@ def buoys_for(bbox, attempts=3):
         try:
             r = requests.post(OVERPASS[attempt % len(OVERPASS)], data={'data': q}, headers=UA, timeout=100)
             r.raise_for_status()
-            js = r.json()
+            try: js = r.json()
+            except ValueError: raise RuntimeError(f'not JSON from {r.url[:40]}: {r.text[:80]!r}')
             if js.get('remark'):          # Overpass reports timeouts and overload here, with a partial (often empty) result
                 raise RuntimeError(js['remark'][:120])
             break
