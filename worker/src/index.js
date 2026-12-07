@@ -10,6 +10,7 @@
      POST /plan            {session}                        -> what the account has: plan, source, dates, trial left
      POST /billing         {session}                        -> {url}  Paddle customer portal (manage, change card, cancel)
      POST /webhook/paddle  Paddle Billing webhook (signed)  -> 200
+     POST /admin/codes     {session, action:'list'|'make'|'off', code?} -> one-time tester codes (ADMIN_EMAILS only)
      POST /login           {email}                          -> 204     emails a one-time link + 6-digit code
      POST /verify          {email, code} | {link}           -> {token, session}
      POST /licence         {session, device}                -> {token} refresh (called by the app when online)
@@ -21,7 +22,8 @@
      GET  /data/coast/index.json, /data/coast/<i>_<j>.json   -> free UK and Ireland coast map squares (.github/workflows/coast.yml)
 
    Bindings: DB (D1), DATA (R2 bucket sailhack-data, filled daily by .github/workflows/stream.yml)
-   Secrets (wrangler secret put ...): PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK (ECDSA P-256 private JWK), RESEND_API_KEY
+   Secrets (wrangler secret put ...): PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK (ECDSA P-256 private JWK), RESEND_API_KEY,
+     ADMIN_EMAILS (comma-separated emails that may make tester codes; a secret because the repo is public)
    Vars (wrangler.toml): PADDLE_API, PADDLE_CLIENT_TOKEN, PRICE_YEAR, PRICE_MONTH, PRICE_MONTH_TRIAL, APP_URL, GRACE_DAYS, MAX_DEVICES, TRIAL_DAYS, PBKDF2_ITER
 */
 
@@ -63,6 +65,7 @@ export default {
       if (req.method === 'GET' && pathname === '/checkout/config') return json({token: env.PADDLE_CLIENT_TOKEN || '', sandbox: /sandbox/.test(env.PADDLE_API)});
       if (req.method === 'POST' && pathname === '/plan') return planInfo(req, env);
       if (req.method === 'POST' && pathname === '/billing') return billing(req, env);
+      if (req.method === 'POST' && pathname === '/admin/codes') return adminCodes(req, env);
       if (req.method === 'POST' && pathname === '/webhook/paddle') return paddleWebhook(req, env);
       if (req.method === 'POST' && pathname === '/login') return login(req, env);
       if (req.method === 'POST' && pathname === '/verify') return verify(req, env);
@@ -191,8 +194,37 @@ async function planInfo(req, env) {
     trial: tr ? {ends: iso(trialEnd), active: trialEnd > now} : null,
     canTrial: !tr,
     manage: !!cust,
+    admin: await isAdmin(env, accId),
     trialDays: +env.TRIAL_DAYS || 14
   });
+}
+
+/* ---------- tester codes: free Pro that never ends, each usable by one account ----------
+   Made from SETTINGS by an admin account (ADMIN_EMAILS), so codes never appear in the public repo or its logs. */
+async function isAdmin(env, accId) {
+  const list = String(env.ADMIN_EMAILS || '').split(',').map(normEmail).filter(Boolean);
+  if (!list.length) return false;
+  const a = await env.DB.prepare('SELECT email FROM accounts WHERE id = ?').bind(accId).first();
+  return !!a && list.includes(a.email);
+}
+async function adminCodes(req, env) {
+  const {session, action, code, label} = await req.json();
+  const accId = await auth().sessionAcc(env, session);
+  if (!accId || !await isAdmin(env, accId)) return json({error: 'forbidden'}, 403);
+  if (action === 'make') {
+    const c = 'TEST-' + rid('', 4).toUpperCase() + '-' + rid('', 4).toUpperCase();
+    await env.DB.prepare("INSERT INTO promos (code, kind, label, max_uses) VALUES (?, 'comp', ?, 1)")
+      .bind(c, String(label || 'SailHack Pro tester').slice(0, 60)).run();
+  } else if (action === 'off' && code) {
+    // turns the code off and ends free Pro for whoever used it (their token lapses at its expiry, within a year;
+    // sooner when the phone next refreshes online)
+    await env.DB.prepare("UPDATE promos SET active = 0 WHERE code = ? AND kind = 'comp'").bind(String(code).toUpperCase()).run();
+  }
+  const rows = (await env.DB.prepare(
+    `SELECT p.code, p.label, p.uses, p.max_uses, p.active, a.email AS used_by, g.created AS used_at
+       FROM promos p LEFT JOIN grants g ON g.promo = p.code LEFT JOIN accounts a ON a.id = g.account_id
+      WHERE p.kind = 'comp' ORDER BY p.rowid DESC LIMIT 100`).all()).results;
+  return json({codes: rows});
 }
 
 /* ---------- Paddle customer portal: manage, update card, cancel ---------- */

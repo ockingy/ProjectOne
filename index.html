@@ -612,6 +612,11 @@ html.signed #gate{display:none}
     <div id="acctPlan" class="ps-plan"><b id="apTitle">FREE PLAN</b><span class="hint" id="apSub"></span></div>
     <div class="grid2" style="margin:8px 0"><button id="apUp">UPGRADE</button><button id="apCode">HAVE A CODE?</button></div>
     <button id="apManage" class="wide-btn" hidden style="margin:0 0 8px">MANAGE OR CANCEL (PADDLE)</button>
+    <div id="tcCard" class="ps-plan" hidden style="margin:0 0 8px">
+      <b>TESTER CODES</b><span class="hint">Free Pro that never ends. Each code works for one account: the tester signs up, then taps HAVE A CODE. Only you see this.</span>
+      <button id="tcMake" class="wide-btn">MAKE A ONE-TIME CODE</button>
+      <div id="tcList" style="display:grid;gap:4px;margin-top:4px"></div>
+    </div>
     <div class="grid2"><button id="acctPwBtn">CHANGE PASSWORD</button><button id="acctOut">SIGN OUT</button></div>
     <div id="acctPwRow" hidden style="margin-top:8px;display:grid;gap:6px">
       <input type="password" id="acctOld" placeholder="Current password" autocomplete="current-password">
@@ -3963,8 +3968,37 @@ function planUI(){
   setText($('apTitle'), t); setText($('apSub'), sub);
   $('apUp').hidden = pro && !(c && c.src === 'trial'); $('apUp').textContent = c && c.src === 'trial' && pro ? 'KEEP PRO' : 'UPGRADE';
   $('apManage').hidden = !(pl && pl.manage);
+  const adm = !!(pl && pl.admin); if (adm && $('tcCard').hidden) tcCall('list'); $('tcCard').hidden = !adm;
 }
 $('apUp').onclick = () => openPro(null);
+// Tester codes (admin accounts only: ADMIN_EMAILS on the server decides, this card just follows /plan).
+async function tcCall(action, code){
+  if (!navigator.onLine) return gMsg('acctMsg', 'Tester codes need signal.');
+  try {
+    const r = await acctPost('/admin/codes', {session:acctState().session, action, code});
+    if (!r.ok) return gMsg('acctMsg', 'Could not load tester codes.');
+    const list = $('tcList'); list.textContent = '';
+    for (const c of r.out.codes) {
+      const row = document.createElement('div'); row.style.cssText = 'display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;border-top:1px solid var(--line);padding-top:4px';
+      const t = document.createElement('div'); t.className = 'hint'; t.style.fontSize = '13px';
+      const b = document.createElement('b'); b.textContent = c.code; b.style.color = c.active ? 'var(--fg)' : 'var(--muted)'; t.append(b, document.createElement('br'));
+      t.append(!c.active ? 'off' : c.used_by ? 'used by ' + c.used_by : c.uses >= (c.max_uses || 1e9) ? 'used' : c.max_uses === 1 ? 'not used yet' : (c.uses || 0) + ' of ' + (c.max_uses || '∞') + ' used');
+      const btn = document.createElement('button'); btn.style.cssText = 'min-height:36px;padding:2px 10px;font-size:12px';
+      if (c.active && !c.used_by) { btn.textContent = 'SHARE'; btn.onclick = () => tcShare(c.code); }
+      else if (c.active) { btn.textContent = 'TURN OFF'; btn.onclick = () => { if (confirmTap(btn)) tcCall('off', c.code); }; }
+      else btn.hidden = true;
+      row.append(t, btn); list.append(row);
+    }
+    gMsg('acctMsg', '');
+    return r.out.codes;
+  } catch (e) { gMsg('acctMsg', 'Could not reach SailHack. Try again with signal.'); }
+}
+async function tcShare(code){
+  const url = 'https://sailhack.com/?promo=' + code, text = 'Your free SailHack Pro code: ' + code + '. Create an account, then tap HAVE A CODE, or open ' + url;
+  try { if (navigator.share) return await navigator.share({title:'SailHack Pro', text}); } catch (e) { return; }
+  try { await navigator.clipboard.writeText(text); toast('Copied: ' + code, 2600); } catch (e) { toast(code, 6000); }
+}
+$('tcMake').onclick = async () => { const l = await tcCall('make'); if (l && l[0]) tcShare(l[0].code); };
 $('apCode').onclick = () => { openPro(null); $('psCodeRow').hidden = false; $('psCode').focus(); };
 $('apManage').onclick = async () => {
   if (!navigator.onLine) return gMsg('acctMsg', 'Manage your plan when you have signal.');
@@ -4783,6 +4817,7 @@ async function acctSignedIn(out, email){
   const st = acctState(); st.token = out.token; st.session = out.session; st.email = email; st.plan = null; st.wasPro = null; save('sl.pro', st);
   $('proBanner').hidden = true;
   acctClaims = c; document.documentElement.classList.add('signed'); acctUI();
+  psPlan().then(planUI);
   toast(c.plan === 'pro' ? 'Signed in · SailHack Pro' : 'Welcome to SailHack', 2600);
   return true;
 }

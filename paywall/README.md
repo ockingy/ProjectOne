@@ -23,6 +23,8 @@ The app side is built into `index.html` (upgrade sheet, PRO badges, SETTINGS pla
 How it fits together: the signed-in app calls `POST /checkout` with its session; the Worker makes (or finds) the Paddle customer for the account's email, creates a transaction with the account id in `custom_data`, and returns its checkout URL. Paddle's webhooks write `subs`; the app polls `/licence` for up to 20 s after `?checkout=done` and picks up the Pro token. SETTINGS shows the plan from `POST /plan` and opens Paddle's customer portal (`POST /billing`) to manage or cancel. Deleting an account cancels its subscriptions at the end of the paid period.
 
 ## Promo codes
+**Tester codes (free Pro, one account each):** sign in with an email listed in the `ADMIN_EMAILS` GitHub secret, then SETTINGS > TESTER CODES > MAKE A ONE-TIME CODE. Share it, see who used it, and turn it off there. Codes are made on the server and never appear in this public repo or its logs.
+
 Every code lives in the `promos` table. Percentage discounts are made in Paddle first (Catalog > Discounts), then listed here with their `dsc_` id.
 
 ```sql

@@ -50,8 +50,9 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           PADDLE_API_KEY: ${{ secrets.PADDLE_API_KEY }}
           PADDLE_WEBHOOK_SECRET: ${{ secrets.PADDLE_WEBHOOK_SECRET }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
         run: |
-          for k in RESEND_API_KEY PADDLE_API_KEY PADDLE_WEBHOOK_SECRET; do
+          for k in RESEND_API_KEY PADDLE_API_KEY PADDLE_WEBHOOK_SECRET ADMIN_EMAILS; do
             if [ -n "${!k}" ]; then printf '%s' "${!k}" | npx -y wrangler@4 secret put "$k" >/dev/null && echo "set $k"; fi
           done
       - name: New signing key (private half goes straight into a Worker secret)
