@@ -37,4 +37,7 @@ jobs:
           git add venues
           if git diff --cached --quiet; then echo 'No changes'; exit 0; fi
           git commit -m 'Venue maps: weekly rebuild from OpenStreetMap'
-          git push origin HEAD:${{ github.ref_name }}
+          for i in 1 2 3 4; do   # other workflows commit to the same branch: rebase on theirs and retry
+            git push origin HEAD:${{ github.ref_name }} && exit 0
+            sleep $((i * 5)); git pull --rebase origin ${{ github.ref_name }} || exit 1
+          done; exit 1
