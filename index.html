@@ -357,7 +357,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <div class="tclock"><span id="timer">5:00</span><small id="timerSub">READY</small></div>
     <button id="startBtn">START</button>
     <button id="syncBtn">SYNC</button>
-    <button id="legBtn" hidden title="Switch leg: upwind / downwind">UPWIND</button>
+    <button id="legBtn" hidden title="Switch leg: upwind / reach / downwind">UPWIND</button>
     <button id="zoomBtn" hidden>⊕ COURSE</button>
     <button id="toolsBtn" class="tools" aria-label="Timer and race tools">⋯</button>
   </div>
@@ -669,7 +669,9 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Shoreline and buoys</b><div class="hint" style="margin-top:2px">© OpenStreetMap contributors, including OpenSeaMap. Open Database Licence: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tidal stream and tide times (tide AUTO)</b><div class="hint" style="margin-top:2px">Generated using E.U. Copernicus Marine Service Information: North West Shelf physics forecast (NWSHELF_ANALYSISFORECAST_PHY_004_013). <a href="https://marine.copernicus.eu/user-corner/service-commitments-and-licence" target="_blank" rel="noopener">Copernicus Marine licence</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times, Dublin Bay and Cork Harbour</b><div class="hint" style="margin-top:2px">Marine Institute (Ireland) tide predictions for Dublin Port and Ringaskiddy, licensed under CC BY 4.0. <a href="https://data.gov.ie/dataset/marine-institute-tide-prediction" target="_blank" rel="noopener">data.gov.ie</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. SailHack matches the model's high and low waters to these times.</div></div>
-      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Chart diamonds, channels and learned stream</b><div class="hint" style="margin-top:2px">Added by you or your club on this phone. SailHack bundles no Admiralty data.</div></div>
+      <div id="srcAdm" hidden style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times and Admiralty stream stations (Pro)</b><div class="hint" style="margin-top:2px">Contains ADMIRALTY® data: © Crown copyright and database right. From the UK Hydrographic Office's UK Tidal API, for today and tomorrow only, and deleted from this phone 24 hours after download. Not for navigation.</div>
+        <label class="hint" id="srcAgreeRow" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="srcAgree"> I agree to the <a href="terms.html" target="_blank" rel="noopener">SailHack terms</a></label></div>
+      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Chart diamonds, channels and learned stream</b><div class="hint" style="margin-top:2px">Added by you or your club on this phone.</div></div>
     </div>
     <button id="srcClose" class="wide-btn">CLOSE</button>
   </div>
@@ -703,7 +705,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <input type="range" id="tmTime" min="0" max="96" value="0" aria-label="Time" style="width:100%">
     <div class="grid3 chbar" id="tmCh" style="margin-top:6px"><button data-ch="go" data-w="tm" style="grid-column:1/-1">DRAW A CHANNEL</button><button data-ch="undo" data-w="tm" hidden>UNDO</button><button data-ch="done" data-w="tm" class="vn-go" hidden>DONE</button><button data-ch="cancel" data-w="tm" hidden>CANCEL</button></div>
     <div class="grid2" style="margin-top:6px"><button id="tmNow">NOW</button><button id="tmClose">CLOSE</button></div>
-    <p class="hint" style="margin:8px 0 0">Model forecast, corrected to the tide tables. Drag to see the next 24 hours. Tap the map to add a diamond or the stream you know for that spot (◆, amber). Generated using E.U. Copernicus Marine Service Information.</p>
+    <p class="hint" style="margin:8px 0 0">Model forecast, corrected to the tide tables. Drag to see the next 24 hours. Tap the map to add a diamond or the stream you know for that spot (◆, amber). Generated using E.U. Copernicus Marine Service Information.<span class="adm-credit" hidden> Contains ADMIRALTY® data: © Crown copyright and database right. Not for navigation.</span></p>
   </div>
 </div>
 <div id="diaSheet" class="overlay" hidden>
@@ -740,6 +742,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <p class="hint" style="margin:0 0 8px">Generated using E.U. Copernicus Marine Service Information. A model, not a guarantee: check it against your chart.</p>
     <input type="text" inputmode="email" id="spEmail" placeholder="Email" autocomplete="email" autocapitalize="off">
     <input type="text" id="spCode" placeholder="Pro code" autocapitalize="characters" style="margin-top:6px">
+    <label class="hint" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="spAgree"> I agree to the <a href="terms.html" target="_blank" rel="noopener">SailHack terms</a>, including that tide data is not for navigation</label>
     <div class="grid2" style="margin-top:6px"><button id="spGo" class="vn-go">UNLOCK</button><button id="spClose">CLOSE</button></div>
     <p class="hint" id="spMsg" style="margin:8px 0 0"></p>
   </div>
@@ -820,10 +823,10 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
       <button id="resetBtn" data-lockable>RESET</button>
     </div>
     <h2>Leg</h2>
-    <div class="grid3">
-      <button id="legPre">PRE-START</button><button id="legUp">UPWIND</button><button id="legDown">DOWNWIND</button>
+    <div class="grid2">
+      <button id="legPre">PRE-START</button><button id="legUp">UPWIND</button><button id="legReach">REACH</button><button id="legDown">DOWNWIND</button>
     </div>
-    <p class="hint">Practice without a start: set the wind on COURSE (or with the tack buttons below), then tap UPWIND.</p>
+    <p class="hint">At the gun the app picks the leg from the course to Mark 1: a beat if you can't lay it, REACH if you can sail straight there, DOWNWIND if it's a run. It switches by itself as you sail; tap to override. Practice without a start: set the wind on COURSE (or with the tack buttons below), then tap a leg.</p>
     <h2>Wind from your tacks</h2>
     <div class="grid2">
       <button id="setPort">PORT TACK<small id="portRef">not set</small></button>
@@ -849,7 +852,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.21.0';
+const VERSION = '1.22.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -877,6 +880,11 @@ let ctLast = 0;   // COURSE tide card last drawn
 const LS = {key:'', at:0, hide:'', mapErr:null, ready:false};   // local map/tide strip (see localUI)
 const DM = load('sl.diamonds', {v:{}, c:{}});   // v: venue id -> [{n, lat, lon, o, r:[[dir, sp, np] x13], g?, rad?}]; c: venue id -> {channel name: {line, sp, np, o}}
 const saveDM = () => save('sl.diamonds', DM);
+// ADMIRALTY data (Pro): off until the Foundation key and UKHO's answers are in. See admLoad().
+const ADM_ON = false;
+const ADM_TERMS = 1;   // version of terms.html the user agreed to
+const ADM = load('sl.adm', {v:{}});
+const saveADM = () => save('sl.adm', ADM);
 /* Starting channels, drawn from the OpenStreetMap shoreline. Rates are estimates until the club sets them; the phone's
    tack learning corrects them on top. Added once per phone: delete one and it stays deleted. */
 const DEFAULT_CH = {brightlingsea:{Colne:{est:true, sp:1.5, np:0.8, o:0, line:[[51.762,1.028],[51.775,1.021],[51.787,1.017],[51.795,1.015],[51.8,1.01],
@@ -1253,7 +1261,7 @@ function stAdjust(v, lat, lon, t, X){
     const f = moonSpring(t); let ws = 0, wm = 0, x = 0, y = 0;
     for (const dm of X.dia) {
       const R = dm.rad || DIA_R, d = stDist(lat, lon, dm.lat, dm.lon); if (d >= R) continue;
-      const dv = diamondVec(dm, hw.hrs, f); if (!dv) continue;
+      const dv = dm.t ? tsVec(dm, t) : diamondVec(dm, hw.hrs, f); if (!dv) continue;
       const w = 1 - d/R; ws += w; wm = Math.max(wm, w); x += w*dv.x; y += w*dv.y;
     }
     if (ws) { x /= ws; y /= ws; out = out ? {x:out.x + (x - out.x)*wm, y:out.y + (y - out.y)*wm} : {x, y}; }
@@ -1273,6 +1281,38 @@ function tackStream(gP, gS, A){
   if (D < 0.3 || !(A > 30 && A < 150)) return null;
   const w = ((Math.atan2(dx, dy)*180/Math.PI - 90) % 360 + 360) % 360, vb = D/(2*Math.sin(h)), wr = w*Math.PI/180;
   return {w, vb, s:{x:(gP.x + gS.x)/2 - vb*Math.cos(h)*Math.sin(wr), y:(gP.y + gS.y)/2 - vb*Math.cos(h)*Math.cos(wr)}};
+}
+/* ADMIRALTY UK Tidal API data (adm/<venue>/latest.json). Phones may keep it 24 hours (API Terms 5.7). */
+const ADM_KEEP = 24*3600000;
+const admFresh = (a, now) => !!(a && a.doc && now - a.got < ADM_KEEP);
+/* Model high/low waters matched to the Admiralty ones of the same kind within 150 min: warp pairs [model s, table s]. */
+function admAlign(model, table, maxMin = 150){
+  const tab = (table || []).map(x => [Date.parse(x.t)/1000, x.k]), warp = [], hw = [];
+  for (const x of model || []) {
+    const m = Date.parse(x.t)/1000; let best = null;
+    for (const [t, k] of tab) if (k === x.k && (best === null || Math.abs(t - m) < Math.abs(best - m))) best = t;
+    if (best === null || Math.abs(best - m) > maxMin*60 || (warp.length && best <= warp[warp.length - 1][1])) continue;
+    warp.push([Math.round(m), Math.round(best)]); hw.push({...x, t:new Date(best*1000).toISOString().slice(0, 16) + 'Z'});
+  }
+  return {warp, hw};
+}
+/* An Admiralty stream station {t: [epoch s], d: [set °T], r: [kn]} at time t (ms): {x, y} m/s, or null outside its times. */
+function tsVec(dm, t){
+  const s = t/1000, T = dm.t; if (!T || T.length < 2 || s < T[0] || s > T[T.length - 1]) return null;
+  let i = 0; while (i < T.length - 2 && T[i + 1] < s) i++;
+  const fr = (s - T[i])/((T[i + 1] - T[i]) || 1), v = k => { const a = dm.d[k]*Math.PI/180, kn = dm.r[k]*0.514444; return [kn*Math.sin(a), kn*Math.cos(a)]; };
+  const a = v(i), b = v(i + 1);
+  return {x:a[0] + (b[0] - a[0])*fr, y:a[1] + (b[1] - a[1])*fr};
+}
+/* Straight to the mark: brg = bearing to it (°True, over the ground), w = wind from, A = tacking angle, vb = boat speed m/s,
+   t = tide {x, y} m/s. The heading to steer so the tide doesn't set you off the line, how far off the wind that is (twa),
+   and what kind of leg it is: UP = can't lay it (beat, use laylines), REACH = sail straight there, RUN = dead downwind. */
+function directLeg(brg, w, A, vb, t){
+  const b = brg*Math.PI/180, tc = (t ? t.x*Math.cos(b) - t.y*Math.sin(b) : 0);   // tide across the line, + = to the right
+  const r = Math.max(-1, Math.min(1, -tc/(vb || 2.5)));
+  const h = ((brg + Math.asin(r)*180/Math.PI) % 360 + 360) % 360;
+  const twa = Math.abs(((h - w) % 360 + 540) % 360 - 180);
+  return {h, twa, kind: twa < A/2 + 10 ? 'UP' : twa > 150 ? 'RUN' : 'REACH'};
 }
 /* tide-auto:end */
 
@@ -1420,12 +1460,19 @@ function circMean(arr){ let x = 0, y = 0; for (const a of arr) { x += Math.sin(a
 function windRef(){ return RC.leg !== 'PRE' && RC.meanWind != null ? RC.meanWind : W.dir; }
 function baseAngle(){ if (W.portBase != null && W.stbdBase != null) { const a = norm360(W.portBase - W.stbdBase); if (a >= 50 && a <= 140) return a; } return 90; }
 function tackAng(){ return RC.tackAngle || W.tackLearned || baseAngle(); }
+/* the leg from here to Mark 1: can you sail straight there, or is it a beat? null without wind, mark or position */
+function legNeed(from){
+  const w = windRef(), m = W.mark; if (w == null || !m || !from) return null;
+  const d = toXY(m, from), dist = Math.hypot(d.x, d.y); if (dist < 30) return null;
+  return Object.assign(directLeg(brgOf(d.x, d.y), w, tackAng(), RC.vb || 2.5, tideVecLeg(from, m)), {brg:brgOf(d.x, d.y), dist});
+}
+const LEG_NAME = {UP:'Upwind leg', DOWN:'Downwind leg', REACH:'Reach: straight to the mark', PRE:'Pre-start'};
 function impliedWind(smp, A){ return norm360(smp.tack === 'STBD' ? smp.cog + A/2 : smp.cog - A/2); }
 function setLeg(l, quiet){
   if (l === 'DOWN') RC.rounded = true;
   RC.leg = l; RC.legT = Math.round(Date.now()/1000); offWindSince = chSince = null; nearMark = false; headerSince = null; headerCalled = false; layArmed = {PORT:true, STBD:true};
   saveR();
-  if (!quiet) { toast(l === 'UP' ? 'Upwind leg' : l === 'DOWN' ? 'Downwind leg' : 'Pre-start'); if (l !== 'PRE') say(l === 'UP' ? 'Upwind leg' : 'Downwind leg'); }
+  if (!quiet) { toast(LEG_NAME[l]); if (l !== 'PRE') say(l === 'REACH' ? 'Reach' : LEG_NAME[l]); }
   renderNow();
 }
 function startRace(){
@@ -1434,8 +1481,12 @@ function startRace(){
   RC.preBases = tacksFresh() ? {PORT:W.portBase, STBD:W.stbdBase} : null;
   lastTackT = 0; prevTack = null; resetHeader();
   RC.meanWind = W.dir != null ? W.dir : (W.portBase != null && W.stbdBase != null ? norm360(W.stbdBase + norm360(W.portBase - W.stbdBase)/2) : null);
-  setLeg('UP', true);
+  // straight from the line to Mark 1 on a reach or a run: don't assume a beat
+  const ln = legNeed(fixFresh() ? fix : L.pin && L.boat ? {lat:(L.pin.lat + L.boat.lat)/2, lon:(L.pin.lon + L.boat.lon)/2} : null);
+  setLeg(ln && ln.kind === 'REACH' ? 'REACH' : ln && ln.kind === 'RUN' ? 'DOWN' : 'UP', true);
+  if (ln && ln.kind !== 'UP') { RC.rounded = false; toast(ln.kind === 'REACH' ? 'Reach to Mark 1: steer ' + deg(ln.h) : 'Run to Mark 1', 3500); }
 }
+let reachSince = null;
 function raceUpdate(){
   const now = Date.now();
   if (now - lastRace < 1000) return;
@@ -1482,11 +1533,22 @@ function raceUpdate(){
   }
   // automatic leg changes
   if (W.mark && fixFresh()) { const d = toXY(W.mark, fix); if (Math.hypot(d.x, d.y) < 30) nearMark = true; }
-  if (RC.leg === 'UP') {
+  if (RC.leg === 'UP' || RC.leg === 'REACH') {
     if (steady && w != null && Math.abs(norm180(steady.cog - w)) > 110) {
       offWindSince = offWindSince ?? now;
       if (now - offWindSince > (nearMark ? 5000 : 20000)) return setLeg('DOWN');
     } else offWindSince = null;
+  }
+  const ln = !RC.rounded && fixFresh() ? legNeed(fix) : null;
+  if (RC.leg === 'UP') {
+    // Mark 1 can be laid and you are steering straight for it (not close-hauled): a reach, not a beat
+    if (ln && ln.kind === 'REACH' && steady && Math.abs(norm180(steady.cog - ln.h)) <= 15) {
+      reachSince = reachSince ?? now; if (now - reachSince > 20000) { reachSince = null; return setLeg('REACH'); }
+    } else reachSince = null;
+  } else if (RC.leg === 'REACH') {
+    if (nearMark) RC.rounded = true;
+    // close-hauled for 30 s after the mark, or the wind has shifted so the mark is now a beat
+    if (cur && (nearMark || (ln && ln.kind === 'UP'))) { chSince = chSince ?? now; if (now - chSince > 30000) { if (nearMark) RC.rounded = true; return setLeg('UP'); } } else chSince = null;
   } else if (RC.leg === 'DOWN') {
     if (cur) { chSince = chSince ?? now; if (now - chSince > 30000) return setLeg('UP'); } else chSince = null;
   }
@@ -1651,7 +1713,7 @@ function render(c, rem){
   const sb = $('startBtn'); setText(sb, T.running ? 'PAUSE' : 'START'); sb.classList.toggle('running', T.running);
   const racingNow = RC.leg !== 'PRE';
   sb.hidden = $('syncBtn').hidden = racingNow; $('legBtn').hidden = $('zoomBtn').hidden = !racingNow;
-  if (racingNow) { setText($('legBtn'), RC.leg === 'DOWN' ? 'DOWNWIND' : 'UPWIND'); setText($('zoomBtn'), '⊕ ' + view.mode); }
+  if (racingNow) { setText($('legBtn'), RC.leg === 'DOWN' ? 'DOWNWIND' : RC.leg === 'REACH' ? 'REACH' : 'UPWIND'); setText($('zoomBtn'), '⊕ ' + view.mode); }
   $('rollBtn').classList.toggle('on', !!T.rolling);
   $$('[data-preset]').forEach(b => b.classList.toggle('on', +b.dataset.preset === T.preset));
 
@@ -1917,7 +1979,7 @@ function renderView(c, rem, up){
   // mark 1 and dashed laylines (green = starboard layline, red = port layline)
   const drawMarkHere = mk && (racing || peek || onScreen(S2(mk), 10));
   if (drawMarkHere) {
-    const M = S2(mk), LD = RC.leg === 'DOWN' ? null : layDirs();
+    const M = S2(mk), LD = RC.leg === 'DOWN' || RC.leg === 'REACH' ? null : layDirs();
     if (LD && !view.anim) {
       const len = Math.max(400, (bowW ? Math.hypot(bowW.x - mk.x, bowW.y - mk.y) : 0)*1.6);
       for (const [ev, colr] of [[LD.es, hc ? '#007a1f' : '#2ee86a'], [LD.ep, hc ? '#c00000' : '#ff5a52']]) {
@@ -1925,6 +1987,10 @@ function renderView(c, rem, up){
         ctx.strokeStyle = colr; ctx.lineWidth = 2.5; ctx.setLineDash([12, 8]);
         ctx.beginPath(); ctx.moveTo(M.x, M.y); ctx.lineTo(E.x, E.y); ctx.stroke(); ctx.setLineDash([]);
       }
+    }
+    if (RC.leg === 'REACH' && bowW && !view.anim) {   // a reach: the straight course to the mark instead of laylines
+      const B = S2(bowW); ctx.strokeStyle = '#ffd400'; ctx.lineWidth = 2.5; ctx.setLineDash([12, 8]);
+      ctx.beginPath(); ctx.moveTo(B.x, B.y); ctx.lineTo(M.x, M.y); ctx.stroke(); ctx.setLineDash([]);
     }
     ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(M.x, M.y, 9, 0, Math.PI*2); ctx.fill(); ctx.stroke();
@@ -2197,11 +2263,12 @@ function markInfo(){
 }
 function raceReadouts(){
   const vt = $('vTime'), vb = $('vBurn'), vd = $('vDist'), vs = $('vStatus'), mi = markInfo(), U = UNITS[S.units].l;
-  if (RC.leg === 'DOWN') {
+  if (RC.leg === 'DOWN' || RC.leg === 'REACH') {
+    const ln = RC.leg === 'REACH' && fixFresh() ? legNeed(fix) : null;
     setText($('vCap1'), mi ? shortName(mi.name) : 'Mark'); setText($('vCap2'), 'To mark'); setText($('vCap3'), 'SOG');
     if (mi) {
       setText(vt, fmtDist(mi.dist)); setCls(vt, 'num');
-      setText($('vTimeSub'), deg(mi.brg) + (mi.vmg != null ? ' · VMG ' + spd(mi.vmg) : ''));
+      setText($('vTimeSub'), (ln ? 'steer ' + deg(ln.h) : deg(mi.brg)) + (mi.vmg != null ? ' · VMG ' + spd(mi.vmg) : ''));
       const t = mi.vmg != null && mi.vmg > 0.3 ? mi.dist/mi.vmg : null;
       setText(vb, t == null ? '--' : fmtClock(t*1000)); setCls(vb, 'num'); setText($('vBurnSub'), t == null ? 'not closing' : 'at this VMG');
     } else {
@@ -2209,7 +2276,9 @@ function raceReadouts(){
       setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), '');
     }
     setText(vd, fixFresh() ? spd(sog()) : '--'); setText($('vDistSub'), U);
-    setText(vs, 'DOWNWIND' + (W.marks.length > 1 ? ' · NEXT MARK picks another mark' : '')); setCls(vs, '');
+    if (RC.leg === 'REACH') setText(vs, 'REACH · straight to the mark' + (ln ? ' · ' + Math.round(ln.twa) + '° off the wind' + (Math.abs(norm180(ln.h - ln.brg)) >= 3 ? ', steer ' + Math.round(Math.abs(norm180(ln.h - ln.brg))) + '° ' + (norm180(ln.h - ln.brg) > 0 ? 'right' : 'left') + ' of it for the tide' : '') : ''));
+    else setText(vs, 'DOWNWIND' + (W.marks.length > 1 ? ' · NEXT MARK picks another mark' : ''));
+    setCls(vs, '');
     return;
   }
   // upwind: shift is the big number, then mark 1 and the layline you are sailing towards
@@ -2249,7 +2318,7 @@ function buildLayers(){
 }
 function syncLayers(){ $$('[data-layer]').forEach(inp => inp.checked = lay(inp.dataset.layer)); }
 function renderTools(){
-  $('legPre').classList.toggle('on', RC.leg === 'PRE'); $('legUp').classList.toggle('on', RC.leg === 'UP'); $('legDown').classList.toggle('on', RC.leg === 'DOWN');
+  $('legPre').classList.toggle('on', RC.leg === 'PRE'); $('legUp').classList.toggle('on', RC.leg === 'UP'); $('legDown').classList.toggle('on', RC.leg === 'DOWN'); $('legReach').classList.toggle('on', RC.leg === 'REACH');
   setText($('portRef'), W.portBase == null ? 'not set' : deg(W.portBase));
   setText($('stbdRef'), W.stbdBase == null ? 'not set' : deg(W.stbdBase));
   setText($('traceInfo'), RC.leg === 'PRE' ? 'Shift tracking starts at the gun, or when you tap UPWIND.' :
@@ -2486,7 +2555,7 @@ buildTideTable();
 
 $('legUp').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('UP'); };
 $('legPre').onclick = () => { if (RC.leg !== 'PRE') setLeg('PRE'); };
-$('legBtn').onclick = () => setLeg(RC.leg === 'DOWN' ? 'UP' : 'DOWN');
+$('legBtn').onclick = () => setLeg(RC.leg === 'UP' ? 'REACH' : RC.leg === 'REACH' ? 'DOWN' : 'UP');
 const ZOOMS = ['COURSE', 'BOAT', 'LINE'];
 $('zoomBtn').onclick = () => { view.mode = ZOOMS[(ZOOMS.indexOf(view.mode) + 1) % ZOOMS.length]; view.modeT = Date.now(); buzz(30); renderNow(); };
 $('toolsBtn').onclick = () => {
@@ -2512,6 +2581,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) setT
 window.addEventListener('pageshow', () => { sizeRace(); renderNow(); });
 
 $('legDown').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('DOWN'); };
+$('legReach').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('REACH'); };
 // help: each card's ? shows or hides its help text
 $$('.q').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); b.closest('.card, .line-box').classList.toggle('showhelp'); }));
 $('sunBtn').onclick = () => { S.contrast = !S.contrast; saveS(); applyTheme(); buzz(30); toast(S.contrast ? 'Sunlight mode on' : 'Sunlight mode off'); fillSetupIf(); renderNow(); };
@@ -2717,7 +2787,8 @@ window.addEventListener('appinstalled', () => { deferredPrompt = null; $('instal
 $('getApp').onclick = doInstall;
 $('installBtn').onclick = doInstall;
 $('installClose').onclick = () => { $('installSheet').hidden = true; };
-$('srcBtn').onclick = () => { $('srcSheet').hidden = false; };
+$('srcBtn').onclick = () => { $('srcAdm').hidden = !ADM_ON; $('srcAgree').checked = admAgreed(); $('srcAgreeRow').hidden = !proTok(); $('srcSheet').hidden = false; };
+$('srcAgree').onchange = e => { const st = load('sl.pro', {}); st.terms = e.target.checked ? ADM_TERMS : 0; save('sl.pro', st); if (!e.target.checked) { ADM.v = {}; saveADM(); if (sdoc) admApply(sdoc); } else admLoad(true); renderNow(); };
 $('srcClose').onclick = () => { $('srcSheet').hidden = true; };
 $('srcSheet').addEventListener('click', e => { if (e.target.id === 'srcSheet') $('srcSheet').hidden = true; });
 $('installLater').onclick = () => { localStorage.setItem('sl.installLater', Date.now()); $('installSheet').hidden = true; syncInstall(); };
@@ -3573,7 +3644,40 @@ const sInfo = {state:'', at:0};
 const proTok = () => load('sl.pro', {token:null}).token;
 const streamVenueId = () => (venueHere && venueHere.id) || (venue && venue.id) || null;   // where you are beats the saved map
 const streamVenueName = () => (venueHere && venueHere.name) || (venue && venue.name) || '';
-function streamDoc(){ return sdoc && sdoc.id === streamVenueId() ? sdoc : null; }
+function streamDoc(){ const d = sdoc && sdoc.id === streamVenueId() ? sdoc : null; if (d) admApply(d); return d; }
+
+/* ADMIRALTY data (Pro, behind ADM_ON until the Foundation key and UKHO's answers are in). Today and tomorrow's
+   high/low water and stream stations for the venue, fetched with the licence token and deleted 24 hours after download. */
+const admAgreed = () => (load('sl.pro', {}).terms || 0) >= ADM_TERMS;
+function admPurge(){
+  let n = 0; for (const id in ADM.v) if (!admFresh(ADM.v[id], Date.now())) { delete ADM.v[id]; n++; }
+  if (n) { saveADM(); if (sdoc) admApply(sdoc); renderNow(); }
+}
+function admNow(id){ const a = ADM_ON && id && ADM.v[id]; return admFresh(a, Date.now()) ? a : null; }
+function admApply(d){
+  const a = admNow(d.id), key = a ? a.got : 0;
+  if (d._admKey === key) return;
+  if (!d._orig) d._orig = {warp:d.warp, hw:d.hw};
+  const al = a && admAlign(d.hwModel || d._orig.hw, a.doc.hw);
+  if (al && al.warp.length >= 3) { d.warp = al.warp; d.hw = al.hw; } else { d.warp = d._orig.warp; d.hw = d._orig.hw; }
+  d._p = null; d._admKey = key; setTimeout(admCreditUI, 0);
+}
+let admBusy = false;
+async function admLoad(force){
+  admPurge();
+  const id = streamVenueId(), tok = proTok();
+  if (!ADM_ON || !id || !tok || !admAgreed() || admBusy || !navigator.onLine) return;
+  const a = ADM.v[id]; if (!force && a && Date.now() - a.got < 6*3600000) return;
+  admBusy = true;
+  try {
+    const r = await fetch(PRO_API_BASE + '/data/adm/' + id + '/latest.json', {headers:{authorization:'Bearer ' + tok}, cache:'no-store'});
+    if (r.ok) { ADM.v = {}; ADM.v[id] = {doc:await r.json(), got:Date.now()}; saveADM(); if (sdoc) admApply(sdoc); renderNow(); }
+  } catch (e) {}
+  admBusy = false; admCreditUI();
+}
+function admCreditUI(){ const on = !!(streamDoc() && admNow(streamDoc().id)); document.querySelectorAll('.adm-credit').forEach(e => e.hidden = !on); }
+setInterval(() => { admPurge(); if (TD.mode === 'auto') admLoad(false); admCreditUI(); }, 10*60000);
+setTimeout(admPurge, 0);
 async function streamLoad(force){
   const id = streamVenueId();
   if (!id || venueInland(id)) { tideUI(); return; }
@@ -3592,7 +3696,7 @@ async function streamLoad(force){
       if (c) c.put(url, new Response(JSON.stringify(d), {headers:{'content-type':'application/json', 'x-got':String(sInfo.at)}})).catch(() => {});
     } else sInfo.state = 'error';
   } catch (e) { sInfo.state = 'error'; }
-  sBusy = false; tideUI(); renderNow();
+  sBusy = false; tideUI(); renderNow(); admLoad(false);
 }
 window.addEventListener('online', () => { if (TD.mode === 'auto') streamLoad(false); });
 setInterval(() => { if (TD.mode === 'auto') streamLoad(false); }, 15*60000);
@@ -3609,6 +3713,7 @@ $('streamPro').addEventListener('click', e => { if (e.target.id === 'streamPro')
 $('spGo').onclick = async () => {
   const email = $('spEmail').value.trim(), code = $('spCode').value.trim();
   if (!email || !code) { $('spMsg').textContent = 'Enter your email and the code.'; return; }
+  if (!$('spAgree').checked) { $('spMsg').textContent = 'Tick the box to agree to the terms.'; return; }
   $('spGo').disabled = true; $('spMsg').textContent = 'Checking…';
   try {
     const r = await fetch(PRO_API_BASE + '/redeem', {method:'POST', headers:{'content-type':'application/json'},
@@ -3617,7 +3722,7 @@ $('spGo').onclick = async () => {
     if (!out) $('spMsg').textContent = 'Code not recognised or used up.';
     else if (out.signin || !out.token) $('spMsg').textContent = 'This email already has an account. Use a different email for now.';
     else {
-      const st = load('sl.pro', {token:null, session:null, email:''}); st.token = out.token; st.session = out.session; st.email = email; save('sl.pro', st);
+      const st = load('sl.pro', {token:null, session:null, email:''}); st.token = out.token; st.session = out.session; st.email = email; st.terms = ADM_TERMS; save('sl.pro', st);
       $('streamPro').hidden = true; toast('Pro is on for this phone'); buzz(60);
       if (streamVenueId()) { TD.mode = 'auto'; TD.on = true; TD.adjSet = 0; TD.adjRate = 0; saveTD(); }
       streamLoad(true);
@@ -3659,6 +3764,7 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
   for (const [S, dv, name, sm] of dias) drawDiamond(ctx, S, dv, name, vec, sm);
   ctx.fillStyle = '#b48cff'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   ctx.fillText('Stream: E.U. Copernicus Marine Service', w - 8, h - 26);
+  if (admNow(d.id)) ctx.fillText('Contains ADMIRALTY® data: © Crown copyright and database right', w - 8, h - 40);
   ctx.restore();
 }
 
@@ -3666,7 +3772,7 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
    Diamonds are typed in by the club from its own chart (not bundled), per venue, and shared with a link.
    Learning: each tack gives a reading of the stream from GPS alone (tackStream); after 8 readings over 3 days
    that agree within 0.3 kn in a ~500 m square at the same hour of tide, AUTO starts to lean towards them. */
-function stX(){ const d = streamDoc(); return d ? {doc:d, dia:DM.v[d.id] || [], learn:LR.v[d.id] || null} : null; }
+function stX(){ const d = streamDoc(); if (!d) return null; const a = admNow(d.id); return {doc:d, dia:(DM.v[d.id] || []).concat(a ? a.doc.dias || [] : []), learn:LR.v[d.id] || null}; }
 /* What shaped the AUTO reading here: 'diamond Name', 'learned', both, or '' */
 function stWhy(lat, lon, t, X){
   if (!X) return '';
@@ -3962,7 +4068,11 @@ function drawCourseTide(force){
   if (leg && kn(leg) >= 0.05) {
     legTxt = (W.mark && from ? 'Leg to Mark 1: ' : 'Tide: ') + fmt(leg);
     const wd = windRef();
-    if (wd != null && !smp.sample) {
+    const dl = wd != null && from && W.mark ? (d => directLeg(brgOf(d.x, d.y), wd, tackAng(), RC.vb || 2.5, leg))(toXY(W.mark, from)) : null;
+    if (dl && dl.kind !== 'UP' && !smp.sample) {
+      const off = norm180(dl.h - brgOf(toXY(W.mark, from).x, toXY(W.mark, from).y));
+      legTxt += ' · ' + (dl.kind === 'REACH' ? 'a reach' : 'a run') + ' straight to the mark: steer ' + deg(dl.h) + (Math.abs(off) >= 2 ? ' (' + Math.round(Math.abs(off)) + '° ' + (off > 0 ? 'right' : 'left') + ' of it for the tide)' : '');
+    } else if (wd != null && !smp.sample) {
       const A = tackAng(), vb = RC.vb || 2.5, eff = hd => { const g = {x:vb*Math.sin(hd*D2R) + leg.x, y:vb*Math.cos(hd*D2R) + leg.y}; return Math.abs(norm180(hd - wd)) - Math.abs(norm180(brgOf(g.x, g.y) - wd)); };
       const es = eff(wd - A/2), ep = eff(wd + A/2), one = (n, e) => n + (Math.abs(e) < 1 ? ' about the same' : e > 0 ? ' lifted ' + Math.round(e) + '°' : ' headed ' + Math.round(-e) + '°');
       legTxt += ' · ' + one('Stbd', es) + ', ' + one('port', ep) + (Math.abs(es - ep) >= 2 ? ' · tide favours ' + (es > ep ? 'starboard' : 'port') : '');
