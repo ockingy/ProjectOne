@@ -357,7 +357,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
     <div class="tclock"><span id="timer">5:00</span><small id="timerSub">READY</small></div>
     <button id="startBtn">START</button>
     <button id="syncBtn">SYNC</button>
-    <button id="legBtn" hidden title="Switch leg: upwind / downwind">UPWIND</button>
+    <button id="legBtn" hidden title="Switch leg: upwind / reach / downwind">UPWIND</button>
     <button id="zoomBtn" hidden>⊕ COURSE</button>
     <button id="toolsBtn" class="tools" aria-label="Timer and race tools">⋯</button>
   </div>
@@ -823,10 +823,10 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
       <button id="resetBtn" data-lockable>RESET</button>
     </div>
     <h2>Leg</h2>
-    <div class="grid3">
-      <button id="legPre">PRE-START</button><button id="legUp">UPWIND</button><button id="legDown">DOWNWIND</button>
+    <div class="grid2">
+      <button id="legPre">PRE-START</button><button id="legUp">UPWIND</button><button id="legReach">REACH</button><button id="legDown">DOWNWIND</button>
     </div>
-    <p class="hint">Practice without a start: set the wind on COURSE (or with the tack buttons below), then tap UPWIND.</p>
+    <p class="hint">At the gun the app picks the leg from the course to Mark 1: a beat if you can't lay it, REACH if you can sail straight there, DOWNWIND if it's a run. It switches by itself as you sail; tap to override. Practice without a start: set the wind on COURSE (or with the tack buttons below), then tap a leg.</p>
     <h2>Wind from your tacks</h2>
     <div class="grid2">
       <button id="setPort">PORT TACK<small id="portRef">not set</small></button>
@@ -852,7 +852,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 
 <script>
 'use strict';
-const VERSION = '1.21.0';
+const VERSION = '1.22.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -1304,6 +1304,16 @@ function tsVec(dm, t){
   const a = v(i), b = v(i + 1);
   return {x:a[0] + (b[0] - a[0])*fr, y:a[1] + (b[1] - a[1])*fr};
 }
+/* Straight to the mark: brg = bearing to it (°True, over the ground), w = wind from, A = tacking angle, vb = boat speed m/s,
+   t = tide {x, y} m/s. The heading to steer so the tide doesn't set you off the line, how far off the wind that is (twa),
+   and what kind of leg it is: UP = can't lay it (beat, use laylines), REACH = sail straight there, RUN = dead downwind. */
+function directLeg(brg, w, A, vb, t){
+  const b = brg*Math.PI/180, tc = (t ? t.x*Math.cos(b) - t.y*Math.sin(b) : 0);   // tide across the line, + = to the right
+  const r = Math.max(-1, Math.min(1, -tc/(vb || 2.5)));
+  const h = ((brg + Math.asin(r)*180/Math.PI) % 360 + 360) % 360;
+  const twa = Math.abs(((h - w) % 360 + 540) % 360 - 180);
+  return {h, twa, kind: twa < A/2 + 10 ? 'UP' : twa > 150 ? 'RUN' : 'REACH'};
+}
 /* tide-auto:end */
 
 /* ---------------- line geometry ---------------- */
@@ -1450,12 +1460,19 @@ function circMean(arr){ let x = 0, y = 0; for (const a of arr) { x += Math.sin(a
 function windRef(){ return RC.leg !== 'PRE' && RC.meanWind != null ? RC.meanWind : W.dir; }
 function baseAngle(){ if (W.portBase != null && W.stbdBase != null) { const a = norm360(W.portBase - W.stbdBase); if (a >= 50 && a <= 140) return a; } return 90; }
 function tackAng(){ return RC.tackAngle || W.tackLearned || baseAngle(); }
+/* the leg from here to Mark 1: can you sail straight there, or is it a beat? null without wind, mark or position */
+function legNeed(from){
+  const w = windRef(), m = W.mark; if (w == null || !m || !from) return null;
+  const d = toXY(m, from), dist = Math.hypot(d.x, d.y); if (dist < 30) return null;
+  return Object.assign(directLeg(brgOf(d.x, d.y), w, tackAng(), RC.vb || 2.5, tideVecLeg(from, m)), {brg:brgOf(d.x, d.y), dist});
+}
+const LEG_NAME = {UP:'Upwind leg', DOWN:'Downwind leg', REACH:'Reach: straight to the mark', PRE:'Pre-start'};
 function impliedWind(smp, A){ return norm360(smp.tack === 'STBD' ? smp.cog + A/2 : smp.cog - A/2); }
 function setLeg(l, quiet){
   if (l === 'DOWN') RC.rounded = true;
   RC.leg = l; RC.legT = Math.round(Date.now()/1000); offWindSince = chSince = null; nearMark = false; headerSince = null; headerCalled = false; layArmed = {PORT:true, STBD:true};
   saveR();
-  if (!quiet) { toast(l === 'UP' ? 'Upwind leg' : l === 'DOWN' ? 'Downwind leg' : 'Pre-start'); if (l !== 'PRE') say(l === 'UP' ? 'Upwind leg' : 'Downwind leg'); }
+  if (!quiet) { toast(LEG_NAME[l]); if (l !== 'PRE') say(l === 'REACH' ? 'Reach' : LEG_NAME[l]); }
   renderNow();
 }
 function startRace(){
@@ -1464,8 +1481,12 @@ function startRace(){
   RC.preBases = tacksFresh() ? {PORT:W.portBase, STBD:W.stbdBase} : null;
   lastTackT = 0; prevTack = null; resetHeader();
   RC.meanWind = W.dir != null ? W.dir : (W.portBase != null && W.stbdBase != null ? norm360(W.stbdBase + norm360(W.portBase - W.stbdBase)/2) : null);
-  setLeg('UP', true);
+  // straight from the line to Mark 1 on a reach or a run: don't assume a beat
+  const ln = legNeed(fixFresh() ? fix : L.pin && L.boat ? {lat:(L.pin.lat + L.boat.lat)/2, lon:(L.pin.lon + L.boat.lon)/2} : null);
+  setLeg(ln && ln.kind === 'REACH' ? 'REACH' : ln && ln.kind === 'RUN' ? 'DOWN' : 'UP', true);
+  if (ln && ln.kind !== 'UP') { RC.rounded = false; toast(ln.kind === 'REACH' ? 'Reach to Mark 1: steer ' + deg(ln.h) : 'Run to Mark 1', 3500); }
 }
+let reachSince = null;
 function raceUpdate(){
   const now = Date.now();
   if (now - lastRace < 1000) return;
@@ -1512,11 +1533,22 @@ function raceUpdate(){
   }
   // automatic leg changes
   if (W.mark && fixFresh()) { const d = toXY(W.mark, fix); if (Math.hypot(d.x, d.y) < 30) nearMark = true; }
-  if (RC.leg === 'UP') {
+  if (RC.leg === 'UP' || RC.leg === 'REACH') {
     if (steady && w != null && Math.abs(norm180(steady.cog - w)) > 110) {
       offWindSince = offWindSince ?? now;
       if (now - offWindSince > (nearMark ? 5000 : 20000)) return setLeg('DOWN');
     } else offWindSince = null;
+  }
+  const ln = !RC.rounded && fixFresh() ? legNeed(fix) : null;
+  if (RC.leg === 'UP') {
+    // Mark 1 can be laid and you are steering straight for it (not close-hauled): a reach, not a beat
+    if (ln && ln.kind === 'REACH' && steady && Math.abs(norm180(steady.cog - ln.h)) <= 15) {
+      reachSince = reachSince ?? now; if (now - reachSince > 20000) { reachSince = null; return setLeg('REACH'); }
+    } else reachSince = null;
+  } else if (RC.leg === 'REACH') {
+    if (nearMark) RC.rounded = true;
+    // close-hauled for 30 s after the mark, or the wind has shifted so the mark is now a beat
+    if (cur && (nearMark || (ln && ln.kind === 'UP'))) { chSince = chSince ?? now; if (now - chSince > 30000) { if (nearMark) RC.rounded = true; return setLeg('UP'); } } else chSince = null;
   } else if (RC.leg === 'DOWN') {
     if (cur) { chSince = chSince ?? now; if (now - chSince > 30000) return setLeg('UP'); } else chSince = null;
   }
@@ -1681,7 +1713,7 @@ function render(c, rem){
   const sb = $('startBtn'); setText(sb, T.running ? 'PAUSE' : 'START'); sb.classList.toggle('running', T.running);
   const racingNow = RC.leg !== 'PRE';
   sb.hidden = $('syncBtn').hidden = racingNow; $('legBtn').hidden = $('zoomBtn').hidden = !racingNow;
-  if (racingNow) { setText($('legBtn'), RC.leg === 'DOWN' ? 'DOWNWIND' : 'UPWIND'); setText($('zoomBtn'), '⊕ ' + view.mode); }
+  if (racingNow) { setText($('legBtn'), RC.leg === 'DOWN' ? 'DOWNWIND' : RC.leg === 'REACH' ? 'REACH' : 'UPWIND'); setText($('zoomBtn'), '⊕ ' + view.mode); }
   $('rollBtn').classList.toggle('on', !!T.rolling);
   $$('[data-preset]').forEach(b => b.classList.toggle('on', +b.dataset.preset === T.preset));
 
@@ -1947,7 +1979,7 @@ function renderView(c, rem, up){
   // mark 1 and dashed laylines (green = starboard layline, red = port layline)
   const drawMarkHere = mk && (racing || peek || onScreen(S2(mk), 10));
   if (drawMarkHere) {
-    const M = S2(mk), LD = RC.leg === 'DOWN' ? null : layDirs();
+    const M = S2(mk), LD = RC.leg === 'DOWN' || RC.leg === 'REACH' ? null : layDirs();
     if (LD && !view.anim) {
       const len = Math.max(400, (bowW ? Math.hypot(bowW.x - mk.x, bowW.y - mk.y) : 0)*1.6);
       for (const [ev, colr] of [[LD.es, hc ? '#007a1f' : '#2ee86a'], [LD.ep, hc ? '#c00000' : '#ff5a52']]) {
@@ -1955,6 +1987,10 @@ function renderView(c, rem, up){
         ctx.strokeStyle = colr; ctx.lineWidth = 2.5; ctx.setLineDash([12, 8]);
         ctx.beginPath(); ctx.moveTo(M.x, M.y); ctx.lineTo(E.x, E.y); ctx.stroke(); ctx.setLineDash([]);
       }
+    }
+    if (RC.leg === 'REACH' && bowW && !view.anim) {   // a reach: the straight course to the mark instead of laylines
+      const B = S2(bowW); ctx.strokeStyle = '#ffd400'; ctx.lineWidth = 2.5; ctx.setLineDash([12, 8]);
+      ctx.beginPath(); ctx.moveTo(B.x, B.y); ctx.lineTo(M.x, M.y); ctx.stroke(); ctx.setLineDash([]);
     }
     ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(M.x, M.y, 9, 0, Math.PI*2); ctx.fill(); ctx.stroke();
@@ -2227,11 +2263,12 @@ function markInfo(){
 }
 function raceReadouts(){
   const vt = $('vTime'), vb = $('vBurn'), vd = $('vDist'), vs = $('vStatus'), mi = markInfo(), U = UNITS[S.units].l;
-  if (RC.leg === 'DOWN') {
+  if (RC.leg === 'DOWN' || RC.leg === 'REACH') {
+    const ln = RC.leg === 'REACH' && fixFresh() ? legNeed(fix) : null;
     setText($('vCap1'), mi ? shortName(mi.name) : 'Mark'); setText($('vCap2'), 'To mark'); setText($('vCap3'), 'SOG');
     if (mi) {
       setText(vt, fmtDist(mi.dist)); setCls(vt, 'num');
-      setText($('vTimeSub'), deg(mi.brg) + (mi.vmg != null ? ' · VMG ' + spd(mi.vmg) : ''));
+      setText($('vTimeSub'), (ln ? 'steer ' + deg(ln.h) : deg(mi.brg)) + (mi.vmg != null ? ' · VMG ' + spd(mi.vmg) : ''));
       const t = mi.vmg != null && mi.vmg > 0.3 ? mi.dist/mi.vmg : null;
       setText(vb, t == null ? '--' : fmtClock(t*1000)); setCls(vb, 'num'); setText($('vBurnSub'), t == null ? 'not closing' : 'at this VMG');
     } else {
@@ -2239,7 +2276,9 @@ function raceReadouts(){
       setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), '');
     }
     setText(vd, fixFresh() ? spd(sog()) : '--'); setText($('vDistSub'), U);
-    setText(vs, 'DOWNWIND' + (W.marks.length > 1 ? ' · NEXT MARK picks another mark' : '')); setCls(vs, '');
+    if (RC.leg === 'REACH') setText(vs, 'REACH · straight to the mark' + (ln ? ' · ' + Math.round(ln.twa) + '° off the wind' + (Math.abs(norm180(ln.h - ln.brg)) >= 3 ? ', steer ' + Math.round(Math.abs(norm180(ln.h - ln.brg))) + '° ' + (norm180(ln.h - ln.brg) > 0 ? 'right' : 'left') + ' of it for the tide' : '') : ''));
+    else setText(vs, 'DOWNWIND' + (W.marks.length > 1 ? ' · NEXT MARK picks another mark' : ''));
+    setCls(vs, '');
     return;
   }
   // upwind: shift is the big number, then mark 1 and the layline you are sailing towards
@@ -2279,7 +2318,7 @@ function buildLayers(){
 }
 function syncLayers(){ $$('[data-layer]').forEach(inp => inp.checked = lay(inp.dataset.layer)); }
 function renderTools(){
-  $('legPre').classList.toggle('on', RC.leg === 'PRE'); $('legUp').classList.toggle('on', RC.leg === 'UP'); $('legDown').classList.toggle('on', RC.leg === 'DOWN');
+  $('legPre').classList.toggle('on', RC.leg === 'PRE'); $('legUp').classList.toggle('on', RC.leg === 'UP'); $('legDown').classList.toggle('on', RC.leg === 'DOWN'); $('legReach').classList.toggle('on', RC.leg === 'REACH');
   setText($('portRef'), W.portBase == null ? 'not set' : deg(W.portBase));
   setText($('stbdRef'), W.stbdBase == null ? 'not set' : deg(W.stbdBase));
   setText($('traceInfo'), RC.leg === 'PRE' ? 'Shift tracking starts at the gun, or when you tap UPWIND.' :
@@ -2516,7 +2555,7 @@ buildTideTable();
 
 $('legUp').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('UP'); };
 $('legPre').onclick = () => { if (RC.leg !== 'PRE') setLeg('PRE'); };
-$('legBtn').onclick = () => setLeg(RC.leg === 'DOWN' ? 'UP' : 'DOWN');
+$('legBtn').onclick = () => setLeg(RC.leg === 'UP' ? 'REACH' : RC.leg === 'REACH' ? 'DOWN' : 'UP');
 const ZOOMS = ['COURSE', 'BOAT', 'LINE'];
 $('zoomBtn').onclick = () => { view.mode = ZOOMS[(ZOOMS.indexOf(view.mode) + 1) % ZOOMS.length]; view.modeT = Date.now(); buzz(30); renderNow(); };
 $('toolsBtn').onclick = () => {
@@ -2542,6 +2581,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) setT
 window.addEventListener('pageshow', () => { sizeRace(); renderNow(); });
 
 $('legDown').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('DOWN'); };
+$('legReach').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('REACH'); };
 // help: each card's ? shows or hides its help text
 $$('.q').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); b.closest('.card, .line-box').classList.toggle('showhelp'); }));
 $('sunBtn').onclick = () => { S.contrast = !S.contrast; saveS(); applyTheme(); buzz(30); toast(S.contrast ? 'Sunlight mode on' : 'Sunlight mode off'); fillSetupIf(); renderNow(); };
@@ -4028,7 +4068,11 @@ function drawCourseTide(force){
   if (leg && kn(leg) >= 0.05) {
     legTxt = (W.mark && from ? 'Leg to Mark 1: ' : 'Tide: ') + fmt(leg);
     const wd = windRef();
-    if (wd != null && !smp.sample) {
+    const dl = wd != null && from && W.mark ? (d => directLeg(brgOf(d.x, d.y), wd, tackAng(), RC.vb || 2.5, leg))(toXY(W.mark, from)) : null;
+    if (dl && dl.kind !== 'UP' && !smp.sample) {
+      const off = norm180(dl.h - brgOf(toXY(W.mark, from).x, toXY(W.mark, from).y));
+      legTxt += ' · ' + (dl.kind === 'REACH' ? 'a reach' : 'a run') + ' straight to the mark: steer ' + deg(dl.h) + (Math.abs(off) >= 2 ? ' (' + Math.round(Math.abs(off)) + '° ' + (off > 0 ? 'right' : 'left') + ' of it for the tide)' : '');
+    } else if (wd != null && !smp.sample) {
       const A = tackAng(), vb = RC.vb || 2.5, eff = hd => { const g = {x:vb*Math.sin(hd*D2R) + leg.x, y:vb*Math.cos(hd*D2R) + leg.y}; return Math.abs(norm180(hd - wd)) - Math.abs(norm180(brgOf(g.x, g.y) - wd)); };
       const es = eff(wd - A/2), ep = eff(wd + A/2), one = (n, e) => n + (Math.abs(e) < 1 ? ' about the same' : e > 0 ? ' lifted ' + Math.round(e) + '°' : ' headed ' + Math.round(-e) + '°');
       legTxt += ' · ' + one('Stbd', es) + ', ' + one('port', ep) + (Math.abs(es - ep) >= 2 ? ' · tide favours ' + (es > ep ? 'starboard' : 'port') : '');

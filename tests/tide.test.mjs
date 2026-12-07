@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const code = html.slice(html.indexOf('/* tide-auto:begin'), html.indexOf('/* tide-auto:end */'));
-const T = new Function(code + '; return {streamAt, streamLeg, stHw, stEnd, stPrep, stModelT, hhmmLocal, moonSpring, diamondVec, stAdjust, tackStream, lrnKey, lrnStats, channelDiamonds, admFresh, admAlign, tsVec};')();
+const T = new Function(code + '; return {streamAt, streamLeg, stHw, stEnd, stPrep, stModelT, hhmmLocal, moonSpring, diamondVec, stAdjust, tackStream, lrnKey, lrnStats, channelDiamonds, admFresh, admAlign, tsVec, directLeg};')();
 const Z = s => Date.parse(s);
 
 // two model points 1.5 km apart; hourly stream from t0
@@ -201,4 +201,19 @@ test('an Admiralty stream station overrides the model where it sits', () => {
   const v = T.stAdjust({x: 0.5, y: 0}, 51.80, 1.00, Z('2026-12-06T02:00Z'), {doc: d, dia: [dm], learn: null});
   assert.ok(Math.abs(v.x) < 1e-9);
   assert.ok(Math.abs(v.y - 2 * 0.514444) < 1e-9);
+});
+
+test('direct leg: a beat, a reach or a run to Mark 1', () => {
+  // wind from 0°, tacking angle 90°: close-hauled is 45° off the wind
+  assert.equal(T.directLeg(0, 0, 90, 2.5, null).kind, 'UP');      // mark dead upwind
+  assert.equal(T.directLeg(50, 0, 90, 2.5, null).kind, 'UP');     // just layable: still treat as a beat
+  const r = T.directLeg(90, 0, 90, 2.5, null);                     // beam reach from the line to the mark
+  assert.equal(r.kind, 'REACH'); assert.ok(Math.abs(r.h - 90) < 1e-9); assert.ok(Math.abs(r.twa - 90) < 1e-9);
+  assert.equal(T.directLeg(180, 0, 90, 2.5, null).kind, 'RUN');
+  // 1 kn of tide setting south on a reach east: steer up (left, north of east) to hold the line
+  const t = T.directLeg(90, 0, 90, 2.5, {x: 0, y: -0.5144});
+  assert.ok(t.h < 90 && t.h > 75, String(t.h));
+  // the same tide pushes a 60° course to the mark up into 'can't lay it'
+  assert.equal(T.directLeg(60, 0, 90, 2.5, null).kind, 'REACH');
+  assert.equal(T.directLeg(60, 0, 90, 2.5, {x: 0.5, y: -0.3}).kind, 'UP');   // tide setting you right of the line
 });
