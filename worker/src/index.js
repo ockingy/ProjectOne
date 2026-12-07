@@ -163,6 +163,9 @@ async function paddleSigOk(header, raw, secret) {
 async function login(req, env) {
   const {email} = await req.json();
   const acc = await accountFor(env, email);
+  // at most 3 live sign-ins per account: stops someone spamming the inbox or farming fresh codes to guess
+  const live = await env.DB.prepare('SELECT COUNT(*) AS n FROM logins WHERE account_id = ? AND expires > ?').bind(acc.id, Date.now()).first();
+  if (live && live.n >= 3) return new Response(null, {status: 204, headers: cors});
   const code = String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
   const link = rid('l_', 24);
   await env.DB.prepare('INSERT INTO logins (link, account_id, code, expires, tries) VALUES (?, ?, ?, ?, 0)')
@@ -183,6 +186,10 @@ async function verify(req, env) {
     ? await env.DB.prepare('SELECT * FROM logins WHERE link = ?').bind(link).first()
     : await env.DB.prepare('SELECT l.* FROM logins l JOIN accounts a ON a.id = l.account_id WHERE a.email = ? ORDER BY expires DESC LIMIT 1').bind(normEmail(email)).first();
   if (!row || row.expires < Date.now() || row.tries >= 5) return json({error: 'expired'}, 401);
+  if (!link) {   // wrong codes count across all of the account's live sign-ins, not per emailed code
+    const t = await env.DB.prepare('SELECT SUM(tries) AS n FROM logins WHERE account_id = ? AND expires > ?').bind(row.account_id, Date.now()).first();
+    if (t && t.n >= 5) return json({error: 'expired'}, 401);
+  }
   if (!link && row.code !== String(code)) {
     await env.DB.prepare('UPDATE logins SET tries = tries + 1 WHERE link = ?').bind(row.link).run();
     return json({error: 'code'}, 401);
