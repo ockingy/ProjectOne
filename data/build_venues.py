@@ -41,7 +41,19 @@ def land_for(zip_path, bbox):
     w, s, e, n = bbox
     _, _, wkb, _ = pyogrio.raw.read('/vsizip/' + zip_path + '/land-polygons-split-4326/land_polygons.shp', bbox=(w, s, e, n), read_geometry=True, columns=[])
     clip = box(w, s, e, n)
-    geom = unary_union([g.intersection(clip) for g in shapely.from_wkb(wkb) if g is not None])   # merges the split tiles
+    return rings_of(unary_union([g.intersection(clip) for g in shapely.from_wkb(wkb) if g is not None]))   # merges the split tiles
+
+
+def inland_land(v):
+    """A lake or reservoir: OSM water areas in the box (as for the coast squares), everything else drawn as land."""
+    from build_coast import lake_water
+    water = lake_water([{'name': v['name'], 'bbox': v['bbox']}])
+    if not water:
+        raise RuntimeError('no water areas from Overpass')
+    return rings_of(box(*v['bbox']).difference(water[0][1]))
+
+
+def rings_of(geom):
     geom = geom.simplify(TOL, preserve_topology=True)
     polys = [geom] if isinstance(geom, Polygon) else list(getattr(geom, 'geoms', []))
     out = []
@@ -117,21 +129,30 @@ def main():
     index = []
     for v in cfg['venues']:
         print('venue', v['id'])
-        land = land_for(zip_path, v['bbox'])
+        if v.get('inland'):
+            try:
+                land = inland_land(v)
+            except Exception as ex:   # Overpass busy: keep last week's file for this lake
+                old = os.path.join(OUT, v['id'] + '.json')
+                if not os.path.exists(old):
+                    print('  skipped:', ex); continue
+                land = json.load(open(old))['land']; print('  kept last build:', ex)
+        else:
+            land = land_for(zip_path, v['bbox'])
         try:
             buoys = buoys_for(v['bbox'])
         except RuntimeError:
             old = os.path.join(OUT, v['id'] + '.json')     # all Overpass servers busy: keep last week's buoys
             buoys = json.load(open(old)).get('buoys', []) if os.path.exists(old) else []
             print('  Overpass unavailable: kept', len(buoys), 'buoys from the last build')
-        doc = {'id': v['id'], 'name': v['name'], 'area': v.get('area', ''), 'bbox': v['bbox'], 'ref': v['ref'],
+        doc = {'id': v['id'], 'name': v['name'], 'area': v.get('area', ''), 'bbox': v['bbox'], 'ref': v.get('ref'), 'inland': bool(v.get('inland')),
                'land': land, 'buoys': buoys, 'demo': demo_spot(land, v['bbox'], v.get('demo')), 'credit': '© OpenStreetMap contributors'}
         text = json.dumps(doc, separators=(',', ':'))
         with open(os.path.join(OUT, v['id'] + '.json'), 'w') as f:
             f.write(text)
         pts = sum(len(r) for p in land for r in p)
         print(f'  {len(land)} land polygons, {pts} points, {len(buoys)} buoys, {len(text) // 1024} KB')
-        index.append({k: v[k] for k in ('id', 'name', 'area', 'bbox', 'ref')} | {'quality': v.get('quality', 'good')} | {'kb': len(text) // 1024 + 1, 'v': hashlib.sha1(text.encode()).hexdigest()[:10]})
+        index.append({k: v.get(k) for k in ('id', 'name', 'area', 'bbox', 'ref', 'region', 'covers')} | {'inland': bool(v.get('inland')), 'quality': v.get('quality', 'good')} | {'kb': len(text) // 1024 + 1, 'v': hashlib.sha1(text.encode()).hexdigest()[:10]})
         time.sleep(5)   # be gentle with Overpass
     with open(os.path.join(OUT, 'index.json'), 'w') as f:
         json.dump({'venues': index}, f, separators=(',', ':'))
