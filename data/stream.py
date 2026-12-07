@@ -153,6 +153,69 @@ def apply_fix(hw, fix):
     return out, warp
 
 
+# Published tide predictions that replace the model's high/low water times (open licence only).
+# Marine Institute (Ireland) tide prediction, CC BY 4.0: https://data.gov.ie/dataset/marine-institute-tide-prediction
+IMI_ERDDAP = 'https://erddap.marine.ie/erddap/tabledap/IMI-TidePrediction.csv'
+IMI_CREDIT = 'Tide times: Marine Institute (Ireland), CC BY 4.0'
+IMI_STATIONS = {'dublin': 'Dublin_Port', 'cork': 'Ringaskiddy'}
+
+
+def imi_url(station, t0, t1):
+    from urllib.parse import quote
+    q = (f'time,Water_Level&stationID="{station}"'
+         f'&time>={t0:%Y-%m-%dT%H:%M:%SZ}&time<={t1:%Y-%m-%dT%H:%M:%SZ}')
+    return IMI_ERDDAP + '?' + quote(q, safe='=&,')
+
+
+def parse_imi_csv(text):
+    """ERDDAP csv: a header row, a units row, then time,Water_Level rows. Returns (epoch s list, metres list)."""
+    import csv, io
+    rows = list(csv.reader(io.StringIO(text)))
+    head = [h.strip() for h in rows[0]]
+    it, ih = head.index('time'), head.index('Water_Level')
+    ts, hs = [], []
+    for r in rows[2:]:
+        try:
+            t = dt.datetime.strptime(r[it].strip(), '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=dt.timezone.utc).timestamp()
+            h = float(r[ih])
+        except (ValueError, IndexError):
+            continue
+        if math.isnan(h):
+            continue
+        ts.append(t)
+        hs.append(h)
+    return ts, hs
+
+
+def imi_extremes(station, t0, t1):
+    """High and low waters from the Marine Institute's published prediction for a station (heights above LAT)."""
+    from urllib.request import urlopen
+    with urlopen(imi_url(station, t0 - dt.timedelta(hours=7), t1 + dt.timedelta(hours=7)), timeout=60) as r:
+        ts, hs = parse_imi_csv(r.read().decode('utf-8'))
+    if len(ts) < 50:
+        raise RuntimeError(f'only {len(ts)} prediction rows for {station}')
+    return extremes(hs, ts)
+
+
+def align_to_table(model, table, max_min=150):
+    """Match each model high/low water to the nearest published one of the same kind (within max_min minutes)
+    and take its time. Heights stay the model's (the app only compares them with each other).
+    Returns (corrected list, warp, matched count). Unmatched model times are left out."""
+    out, warp, n = [], [], 0
+    tab = [(parse_iso(x['t']), x['k']) for x in table]
+    for x in model:
+        m = parse_iso(x['t'])
+        best = min((t for t, k in tab if k == x['k']), key=lambda t: abs(t - m), default=None)
+        if best is None or abs(best - m) > 60 * max_min:
+            continue
+        if warp and best <= warp[-1][1]:
+            continue
+        out.append({**x, 't': iso(best)})
+        warp.append([int(m), int(best)])
+        n += 1
+    return out, warp, n
+
+
 def nearest_wet(lats, lons, wet, lat, lon):
     best, bi = 1e9, None
     for j, la in enumerate(lats):
@@ -218,13 +281,29 @@ def build(venue, uv_id, ssh_id, t0, report):
         log('  15-minute sea level not used:', str(ex)[:200])
     hw_model = hw
     hw, warp = apply_fix(hw, venue.get('fix'))
+    table_src = None
+    station = IMI_STATIONS.get(venue['id'])
+    if station:   # published open-licence predictions beat a fixed offset; keep the offset if they fail
+        try:
+            pub = imi_extremes(station, t0, t1)
+            a_hw, a_warp, n = align_to_table(hw_model, pub)
+            if n >= max(4, len(hw_model) * 3 // 4):
+                hw, warp, table_src = a_hw, a_warp, f'Marine Institute prediction, {station.replace("_", " ")}'
+                log(f'  tide times from {table_src}: {n} of {len(hw_model)} matched')
+            else:
+                log(f'  Marine Institute {station}: only {n} of {len(hw_model)} matched, kept the fixed offset')
+        except Exception as ex:
+            log(f'  Marine Institute {station} not used:', str(ex)[:200])
     if venue.get('hwFromDoc'):
         hw, hw_model, warp = venue['hwFromDoc']['hw'], venue['hwFromDoc']['hwModel'], []
     doc = {'id': venue['id'], 't0': t0.strftime('%Y-%m-%dT%H:%MZ'), 'step': 3600, 'hours': nh,
            'pts': pts, 'q': qq, 'u': uu, 'v': vv, 'hw': hw, 'hwModel': hw_model, 'warp': warp,
            'fix': venue.get('fix'), 'hwFrom': venue.get('hwFrom'), 'ref': venue['ref'],
            'refCell': [round(float(zl[rj]), 4), round(float(zo[ri]), 4)],
-           'credit': CREDIT, 'model': PRODUCT, 'datasets': [uv_id, ssh_id]}
+           'credit': CREDIT + (' · ' + IMI_CREDIT if table_src else ''), 'model': PRODUCT, 'datasets': [uv_id, ssh_id]}
+    if table_src:
+        doc['tideTable'] = table_src
+        doc['fix'] = None
     write_report(report, venue, doc, lats, lons, U, V, wet, cells)
     return doc
 
@@ -234,6 +313,8 @@ def write_report(rep, venue, doc, lats, lons, U, V, wet, cells):
     rep.append(f"\n## {venue['name']}\n")
     rep.append(f"{n} model points in the box ({low} marked low quality: the model can barely see that water). "
                f"High and low water at the model cell nearest {venue['ref']} ({doc['refCell'][0]}, {doc['refCell'][1]}).\n")
+    if doc.get('tideTable'):
+        rep.append(f"Times taken from the {doc['tideTable']} (CC BY 4.0); the stream is stretched to match.\n")
     if doc.get('fix'):
         rep.append(f"Times corrected to the tide tables: HW {doc['fix'].get('hw', 0):+d} min, LW {doc['fix'].get('lw', 0):+d} min.\n")
     if doc.get('hwFrom'):
