@@ -137,6 +137,8 @@ def main():
     et = easytide()
     cfg = json.load(open(os.path.join(ROOT, 'data', 'venues.json')))
     for v in cfg['venues']:
+        if v.get('inland') or 'refPos' not in v:
+            continue   # lakes and reservoirs have no tide
         lat, lon = v['refPos']
         try:
             z = load(SSH15, lat, lon, t0, t1)
