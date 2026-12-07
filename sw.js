@@ -22,9 +22,12 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/venues/')) return;   // venue files: the page caches them itself
+  if (url.pathname.endsWith('/checkout.html')) return;   // Paddle payment page: always from the network, never cached
+  // Only the app itself opens as index.html; other pages (terms.html) keep their own cache entry.
+  const app = req.mode === 'navigate' && /\/(index\.html)?$/.test(url.pathname);
   e.respondWith(
     caches.open(CACHE).then(async cache => {
-      const key = req.mode === 'navigate' ? './index.html' : req;
+      const key = app ? './index.html' : req;
       const cached = await cache.match(key, {ignoreSearch: true});
       const net = fetch(req).then(res => {
         if (res && res.ok) cache.put(key, res.clone());

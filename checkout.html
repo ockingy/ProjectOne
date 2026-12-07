@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>SailHack Pro · checkout</title>
+<meta name="theme-color" content="#06121f">
+<style>
+  :root{--bg:#06121f;--panel:#0d2236;--fg:#f4f8fb;--muted:#8fa6ba;--good:#2ee86a;--line:#24496b;--btn:#173a57}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px}
+  .box{max-width:420px;width:100%;text-align:center}
+  h1{font-size:22px;margin:0 0 10px}
+  p{color:var(--muted);font-size:15px;line-height:1.45;margin:0 0 16px}
+  a.btn{display:block;padding:14px;border-radius:12px;background:var(--btn);color:#fff;text-decoration:none;font-weight:700;border:2px solid var(--line)}
+  a.btn.go{background:#1f7a3a;border-color:var(--good)}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1 id="h">Opening secure checkout…</h1>
+  <p id="m">Payments are handled by Paddle, SailHack's reseller. Card details never reach SailHack.</p>
+  <a class="btn" id="back" href="./">BACK TO SAILHACK</a>
+</div>
+<!-- Paddle's "default payment link" points here. Paddle.js opens the checkout for the ?_ptxn= transaction
+     that the licence Worker created (POST /checkout). When it's paid, the sailor goes back to the app. -->
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id), API = 'https://api.sailhack.com';
+  const done = () => location.replace('./?checkout=done');
+  const fail = msg => { $('h').textContent = 'Checkout didn’t open'; $('m').textContent = msg; };
+  if (!new URLSearchParams(location.search).get('_ptxn')) return fail('Start from SailHack: open the app and tap a price.');
+  if (!window.Paddle) return fail('Couldn’t reach Paddle. Check your signal and try again.');
+  let cfg;
+  try { cfg = await (await fetch(API + '/checkout/config', {cache: 'no-store'})).json(); } catch (e) {}
+  if (!cfg || !cfg.token) return fail('Checkout isn’t switched on yet.');
+  if (cfg.sandbox) Paddle.Environment.set('sandbox');
+  let paid = false;
+  Paddle.Initialize({
+    token: cfg.token,
+    checkout: {settings: {displayMode: 'overlay', theme: 'dark', allowLogout: false, locale: 'en'}},
+    eventCallback: ev => {
+      if (ev.name === 'checkout.completed') {
+        paid = true;
+        $('h').textContent = 'Thanks! Finishing your purchase…'; $('m').textContent = 'Taking you back to SailHack.';
+        $('back').className = 'btn go'; $('back').href = './?checkout=done';
+        setTimeout(done, 2500);
+      } else if (ev.name === 'checkout.closed' && !paid) {
+        $('h').textContent = 'Checkout closed'; $('m').textContent = 'Nothing was charged.';
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>

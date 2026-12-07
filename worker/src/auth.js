@@ -45,7 +45,7 @@ export async function checkPassword(pw, stored) {
   return got.length === want.length && crypto.subtle.timingSafeEqual(got, want);
 }
 
-export function makeAuth({json, cors, accountFor, addDevice, tokenFor, normEmail, rid, sendMail}) {
+export function makeAuth({json, cors, accountFor, addDevice, tokenFor, normEmail, rid, sendMail, beforeRemove}) {
   const ok = () => new Response(null, {status: 204, headers: cors});
   const iterOf = env => +env.PBKDF2_ITER || 100000;
   const pwRow = (env, id) => env.DB.prepare('SELECT * FROM passwords WHERE account_id = ?').bind(id).first();
@@ -160,7 +160,7 @@ export function makeAuth({json, cors, accountFor, addDevice, tokenFor, normEmail
       const {session, password} = await req.json();
       const id = await sessionAcc(env, session), pw = id && await pwRow(env, id);
       if (!pw || !await checkPassword(password, pw.hash)) return json({error: 'wrong'}, 401);
-      // Paid subscriptions are cancelled in Paddle by the sailor (MANAGE OR CANCEL); this removes what SailHack holds.
+      if (beforeRemove) await beforeRemove(env, id);      // stops Paddle renewals (index.js cancelSubs)
       for (const t of ['passwords', 'devices', 'logins', 'grants', 'trials', 'subs']) await env.DB.prepare(`DELETE FROM ${t} WHERE account_id = ?`).bind(id).run();
       await env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(id).run();
       return ok();

@@ -19,3 +19,9 @@ CREATE INDEX IF NOT EXISTS dev_acc ON devices (account_id);
 CREATE TABLE IF NOT EXISTS passwords (account_id TEXT PRIMARY KEY, hash TEXT NOT NULL, verified INTEGER NOT NULL DEFAULT 0,
   terms_version INTEGER NOT NULL, terms_at INTEGER NOT NULL, marketing INTEGER NOT NULL DEFAULT 0,
   failed INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0);
+-- Paddle: the customer made for each account at first checkout, and what each subscription is (yearly or monthly, renewing or not).
+CREATE TABLE IF NOT EXISTS paddle_customers (account_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS paddle_subs (sub_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, customer_id TEXT, interval TEXT,
+  renews INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL);
+-- Paid transactions that used a promo code, so a code is counted once per payment.
+CREATE TABLE IF NOT EXISTS promo_uses (tx_id TEXT PRIMARY KEY, code TEXT NOT NULL);
