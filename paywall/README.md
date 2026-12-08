@@ -48,4 +48,4 @@ UPDATE grants SET revoked = 1 WHERE promo = 'FRIEND-7K2M';
 Run them with `npx wrangler d1 execute sailhack-eu --remote --command "..."`. A code can be shared as a link: `https://sailhack.com/?promo=SAIL20`.
 
 ## Accounts and the free trial
-Everyone signs in (email and password) before the app opens. The free tools are the timer, line ping, distance, burn, wind and line bias. On a new phone, signing in restores Pro. The free trial is 7 days, card first, on either plan: it is set on the Paddle trial prices, and an account gets it only on its first subscription. (The old no-card trial in the `trials` table is retired; any still running end after `TRIAL_DAYS`.)
+Everyone signs in (email and password) before the app opens. There is no free tier: a signed-in account without Pro sees only the Pro sheet and SETTINGS until it starts the trial, a plan or a code. On a new phone, signing in restores Pro. The free trial is 7 days, card first, on either plan: it is set on the Paddle trial prices, and an account gets it only on its first subscription. (The old no-card trial in the `trials` table is retired; any still running end after `TRIAL_DAYS`.)
