@@ -1,6 +1,6 @@
 /* SailHack service worker: cache the app shell so it runs 100% offline once loaded.
    Bump CACHE when you change any file so phones pick up the new version. */
-const CACHE = 'sailhack-v1.24.0';
+const CACHE = 'sailhack-v1.24.1';
 const DATA = 'sailhack-data';   // saved venue maps: managed by the page, kept across app updates
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
