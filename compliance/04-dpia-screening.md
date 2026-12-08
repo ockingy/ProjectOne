@@ -30,7 +30,7 @@ A data protection impact assessment is required for processing "likely to result
 
 SailHack is not aimed at children, but junior sailors (under 13) might use a start timer. The ICO's Children's code (Age appropriate design code) applies to online services "likely to be accessed" by children.
 
-**Decision (Oliver, 8 December 2026): 13 and over.** The terms and privacy notice say users must be 13 or over (the UK age for consenting to online services). SailHack has no profiling, no social features, no ads and no data sharing beyond what runs the account, and GPS stays on the phone, so it already meets the code's main defaults (high privacy by default, no nudges, location off the server). The privacy notice says 13+. ☐ Add it to `terms.html` section 2 next time the terms change (that needs a `TERMS_VERSION` bump, so users agree again).
+**Decision (Oliver, 8 December 2026): 13 and over.** Users must be 13 or over (the UK age for consenting to online services). SailHack has no profiling, no social features, no ads and no data sharing beyond what runs the account, and GPS stays on the phone, so it already meets the code's main defaults (high privacy by default, no nudges, location off the server). The privacy notice says 13+. ☐ Add it to `terms.html` section 2 next time the terms change (that needs a `TERMS_VERSION` bump, so users agree again).
 
 ## 4. EU representative (Article 27 EU GDPR)
 
