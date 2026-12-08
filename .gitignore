@@ -36,3 +36,4 @@ google-services.json
 out/
 land.zip
 __pycache__/
+node_modules/

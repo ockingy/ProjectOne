@@ -1,0 +1,16 @@
+# Weekly update PRs for the pinned build tools (nothing updates on its own any more).
+# cooldown: a new release must be a week old before Dependabot proposes it, so a poisoned release is usually caught first.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+  - package-ecosystem: npm
+    directory: /worker
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+  - package-ecosystem: pip
+    directory: /requirements
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}

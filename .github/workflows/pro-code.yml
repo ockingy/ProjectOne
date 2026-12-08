@@ -16,9 +16,10 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CODE: ${{ secrets.PRO_TEST_CODE }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: {node-version: 22}
+      - run: npm ci   # wrangler at the exact version and hashes in worker/package-lock.json
       - name: Check the code
         run: |
           CODE=$(echo "$CODE" | tr '[:lower:]' '[:upper:]')
@@ -27,10 +28,10 @@ jobs:
           echo "UCODE=$CODE" >> "$GITHUB_ENV"
       - name: Point wrangler at the database
         run: |
-          id=$(npx -y wrangler@4 d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0));const d=l.find(x=>x.name==='sailhack-eu');console.log(d?d.uuid:'')")
+          id=$(npx wrangler d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0));const d=l.find(x=>x.name==='sailhack-eu');console.log(d?d.uuid:'')")
           if [ -z "$id" ]; then echo '::error::No sailhack-eu database yet: run Deploy licence worker first.'; exit 1; fi
           sed -i "s/REPLACE_AFTER_wrangler_d1_create/$id/" wrangler.toml
       - name: Add the code
         run: |
-          npx -y wrangler@4 d1 execute sailhack-eu --remote --command "INSERT INTO promos (code, kind, label, max_uses) VALUES ('$UCODE', 'comp', 'SailHack Pro tester', 10) ON CONFLICT(code) DO UPDATE SET active = 1" > /dev/null
+          npx wrangler d1 execute sailhack-eu --remote --command "INSERT INTO promos (code, kind, label, max_uses) VALUES ('$UCODE', 'comp', 'SailHack Pro tester', 10) ON CONFLICT(code) DO UPDATE SET active = 1" > /dev/null
           echo 'Code added. Open sailhack.com, COURSE tab, tap the tide mode button until AUTO, and enter your email and the code.' >> "$GITHUB_STEP_SUMMARY"

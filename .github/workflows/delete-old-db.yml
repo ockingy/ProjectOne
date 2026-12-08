@@ -20,25 +20,26 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
-      - uses: actions/checkout@v4   # first, so the worker folder exists for the steps below
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0. First, so the worker folder exists for the steps below
       - name: Check the confirmation
         env: {CONFIRM: '${{ inputs.confirm }}'}
         run: if [ "$CONFIRM" != "DELETE" ]; then echo '::error::Type DELETE to confirm.'; exit 1; fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: {node-version: 22}
+      - run: npm ci   # wrangler at the exact version and hashes in worker/package-lock.json
       - name: Compare the two databases, then delete the old one
         run: |
-          find() { npx -y wrangler@4 d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0));const d=l.find(x=>x.name===process.argv[1]);console.log(d?d.uuid:'')" "$1"; }
+          find() { npx wrangler d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0));const d=l.find(x=>x.name===process.argv[1]);console.log(d?d.uuid:'')" "$1"; }
           old=$(find sailhack); eu=$(find sailhack-eu)
           if [ -z "$old" ]; then echo 'The old sailhack database is already gone. Nothing to do.' >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           if [ -z "$eu" ]; then echo '::error::No sailhack-eu database: run Deploy licence worker first.'; exit 1; fi
           printf 'name = "sailhack-check"\ncompatibility_date = "2026-12-01"\n[[d1_databases]]\nbinding = "OLD"\ndatabase_name = "sailhack"\ndatabase_id = "%s"\n[[d1_databases]]\nbinding = "EU"\ndatabase_name = "sailhack-eu"\ndatabase_id = "%s"\n' "$old" "$eu" > check.toml
-          count() { npx -y wrangler@4 d1 execute "$1" --remote --json -c check.toml --command "SELECT COUNT(*) AS n FROM $2" | node -e "console.log(JSON.parse(require('fs').readFileSync(0))[0].results[0].n)"; }
+          count() { npx wrangler d1 execute "$1" --remote --json -c check.toml --command "SELECT COUNT(*) AS n FROM $2" | node -e "console.log(JSON.parse(require('fs').readFileSync(0))[0].results[0].n)"; }
           for t in accounts promos grants; do
             o=$(count sailhack $t); e=$(count sailhack-eu $t)
             echo "$t: old $o, EU $e"
             if [ "$e" -lt "$o" ]; then echo "::error::sailhack-eu has fewer $t ($e) than the old database ($o). Not deleting."; exit 1; fi
           done
-          npx -y wrangler@4 d1 delete sailhack -y -c check.toml
+          npx wrangler d1 delete sailhack -y -c check.toml
           rm -f check.toml
           echo 'Deleted the old US database sailhack. Accounts now live only in sailhack-eu (EU).' >> "$GITHUB_STEP_SUMMARY"

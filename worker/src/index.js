@@ -274,10 +274,9 @@ async function paddleWebhook(req, env) {
   const raw = await req.text();
   const why = await paddleSigWhy(req.headers.get('paddle-signature'), raw, env.PADDLE_WEBHOOK_SECRET);
   if (why) {
-    // Safe diagnostics only: never the secret, just its shape, so a wrong or padded copy is easy to spot.
-    const sec = env.PADDLE_WEBHOOK_SECRET || '';
-    console.log('paddle sig fail', why, 'secret len', sec.length, 'trimmed len', sec.trim().length, 'pdl_ntfset_', sec.trim().startsWith('pdl_ntfset_'));
-    return json({error: 'sig', why, secretLength: sec.trim().length, secretPrefixOk: sec.trim().startsWith('pdl_ntfset_')}, 401);
+    // Only the reason (noheader, skew, mismatch...), never anything about the secret, in the log or the reply.
+    console.log('paddle sig fail', why);
+    return json({error: 'sig'}, 401);
   }
   const ev = JSON.parse(raw), d = ev.data || {}, at = Date.parse(ev.occurred_at) || Date.now();
   // Our account id rides in custom_data; if Paddle didn't copy it onto this object, fall back to the
