@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const code = html.slice(html.indexOf('/* tide-auto:begin'), html.indexOf('/* tide-auto:end */'));
-const T = new Function(code + '; return {streamAt, streamLeg, stHw, stEnd, stPrep, stModelT, hhmmLocal, moonSpring, diamondVec, stAdjust, tackStream, lrnKey, lrnStats, channelDiamonds, admFresh, admAlign, tsVec, directLeg, admFit, admPrep, admField, admDistTo, waterGrid, shoreFlow, gridCell};')();
+const T = new Function(code + '; return {streamAt, streamLeg, stHw, stEnd, stPrep, stModelT, hhmmLocal, moonSpring, diamondVec, stAdjust, tackStream, lrnKey, lrnStats, channelDiamonds, admFresh, admAlign, tsVec, directLeg, admFit, admPrep, admField, admDistTo, waterGrid, shoreFlow, gridCell, chPrep, chFlow, chRise};')();
 const Z = s => Date.parse(s);
 
 // two model points 1.5 km apart; hourly stream from t0
@@ -276,4 +276,39 @@ test('near the shore the stream runs along it, not into it', () => {
   assert.deepEqual(offshore, into);
   const away = {x: 0, y: -0.4};                                   // leaving the shore is left alone
   assert.deepEqual(T.shoreFlow(G, away, 51.7895, 0.93), away);
+});
+
+// a sea to the south and a river about 280 m wide running 6 km north from it; the model only has points at sea
+const rivWet = (lat, lon) => lat < 51.78 || (lat < 51.84 && lon > 0.998 && lon < 1.002);
+function rivDoc(dir = 90){   // model stream along `dir` °T, 0.5 m/s at its peak; HW 03:00, LW 09:12, HW 15:25...
+  const t0 = Z('2026-12-06T00:00Z'), hours = 30, pts = [], U = [], V = [], a = dir*Math.PI/180;
+  for (let la = 51.745; la < 51.78; la += 0.0135) for (let lo = 0.955; lo < 1.05; lo += 0.0217) pts.push([+la.toFixed(4), +lo.toFixed(4)]);
+  for (let h = 0; h < hours; h++) { const s = Math.cos(2*Math.PI*(h - 0)/12.42); for (const p of pts) { U.push(Math.round(50*s*Math.sin(a))); V.push(Math.round(50*s*Math.cos(a))); } }
+  const hw = []; for (let k = -1; k < 3; k++) { hw.push({t: new Date(t0 + (3 + k*12.42)*3600000).toISOString().slice(0, 16) + 'Z', k: 'HW', h: 2}); hw.push({t: new Date(t0 + (9.21 + k*12.42)*3600000).toISOString().slice(0, 16) + 'Z', k: 'LW', h: -2}); }
+  return {id: 'riv', t0: '2026-12-06T00:00Z', step: 3600, hours, pts, q: pts.map(() => 1), u: U, v: V, hw, warp: []};
+}
+function rivX(doc){ const G = T.waterGrid([0.95, 51.74, 1.05, 51.85], rivWet); T.chPrep(G, doc.pts); return {doc, dia: [], geo: G}; }
+
+test('rivers: the flood runs up, the ebb runs out, timed from high and low water', () => {
+  const doc = rivDoc(90), X = rivX(doc);   // the model runs across the mouth, so the turn comes from HW and LW
+  assert.ok(X.geo.chPts.length >= 8, 'arrow points up the river');
+  assert.equal(T.chFlow(X, 51.76, 1.0, Z('2026-12-06T00:00Z')), null);   // open sea: the model as it is
+  const fl = T.chFlow(X, 51.82, 1.0, Z('2026-12-06T00:05Z')), eb = T.chFlow(X, 51.82, 1.0, Z('2026-12-06T06:10Z'));
+  assert.equal(fl.kind, 'flood'); assert.equal(eb.kind, 'ebb');
+  assert.ok(fl.v.y > 0.3 && Math.abs(fl.v.x) < 0.05, JSON.stringify(fl));   // up the river (north), near the mouth's peak
+  assert.ok(eb.v.y < -0.3 && Math.abs(eb.v.x) < 0.05, JSON.stringify(eb));
+  assert.ok(fl.lag > 300 && fl.lag < 1200, 'later up the river: ' + fl.lag);
+  const slack = T.chFlow(X, 51.82, 1.0, Z('2026-12-06T03:06Z'));             // HW at the mouth, reached ~6 min later up here
+  assert.ok(Math.hypot(slack.v.x, slack.v.y) < 0.05, JSON.stringify(slack));
+  // no model value up the river: stAdjust still gives the channel stream when asked to (the arrows up the channel)
+  const v = T.stAdjust(T.streamAt(doc, 51.82, 1.0, Z('2026-12-06T00:05Z')), 51.82, 1.0, Z('2026-12-06T00:05Z'), {...X, chAll: true});
+  assert.ok(v && v.y > 0.3, JSON.stringify(v));
+});
+
+test('rivers: when the arrows at the mouth point up the river, they set the timing', () => {
+  const doc = rivDoc(0), X = rivX(doc);   // model runs north into the river, peaking at 00:00 and turning at 03:06
+  const a = T.chFlow(X, 51.82, 1.0, Z('2026-12-06T02:30Z'));   // the table says flooding; the mouth says flood, just
+  assert.equal(a.kind, 'flood');
+  const b = T.chFlow(X, 51.82, 1.0, Z('2026-12-06T03:50Z'));   // the mouth has turned to the ebb (with its lag)
+  assert.equal(b.kind, 'ebb'); assert.ok(b.v.y < 0);
 });
