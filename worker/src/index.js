@@ -12,7 +12,7 @@
      POST /webhook/paddle  Paddle Billing webhook (signed)  -> 200
      POST /admin/codes     {session, action:'list'|'make'|'off', code?} -> one-time tester codes (ADMIN_EMAILS only)
      POST /licence         {session, device}                -> {token} refresh (called by the app at each launch when online)
-     POST /trial           {session}                        -> {token}  starts the one free Pro trial for this account
+     POST /trial           (retired: the 7-day trial now starts at checkout, card first; old no-card trials still count)
      POST /redeem          {code, session}                  -> {session, token}  free (comp) codes, no payment, signed-in only
      (The old passwordless /login and /verify are gone: every account signs in with a password.)
      GET  /data/stream/index.json                           -> which venues have tide files (public)
@@ -81,7 +81,7 @@ export default {
       if (req.method === 'POST' && pathname === '/admin/codes') return adminCodes(req, env);
       if (req.method === 'POST' && pathname === '/webhook/paddle') return paddleWebhook(req, env);
       if (req.method === 'POST' && pathname === '/licence') return licence(req, env);
-      if (req.method === 'POST' && pathname === '/trial') return trial(req, env);
+      if (req.method === 'POST' && pathname === '/trial') return json({error: 'gone', why: 'the free trial is now taken at checkout'}, 410);
       if (req.method === 'POST' && pathname === '/redeem') return redeem(req, env);
       if (req.method === 'GET' && pathname.startsWith('/data/')) return data(req, env, pathname.slice(6));
       return json({error: 'not found'}, 404);
@@ -107,7 +107,7 @@ async function accountFor(env, email) {
 /* ---------- promo codes ----------
    One table (promos) holds every code, so there is one place to manage them:
      kind 'discount' -> a Paddle discount (e.g. 20% or 50% off the first year, 50% off the first month)
-     kind 'trial'    -> first month free: checkout uses PRICE_MONTH_TRIAL (card taken, first charge after 1 month)
+     kind 'trial'    -> kept for old codes; every first subscription now gets the 7-day trial anyway
      kind 'comp'     -> free Pro for testers and friends, no payment; lasts until you revoke it */
 async function findPromo(env, code) {
   const p = await env.DB.prepare('SELECT * FROM promos WHERE code = ?').bind(String(code || '').trim().toUpperCase()).first();
@@ -150,10 +150,12 @@ async function checkout(req, env) {
     return json({error: 'active'}, 409);                     // already subscribed: manage it in the Paddle portal instead
   const promo = code ? await findPromo(env, code) : null;
   if (code && (!promo || promo.kind === 'comp' || (promo.plan && promo.plan !== plan))) return json({error: 'code'}, 400);
-  if (promo && promo.kind === 'trial' && await env.DB.prepare('SELECT 1 FROM subs WHERE account_id = ?').bind(accId).first())
-    return json({error: 'code'}, 400);                       // first month free is for a first subscription only
+  // 7 days free, card first: a first subscription uses the trial price for its plan (Paddle takes the card,
+  // charges nothing today, and the first payment is after the trial unless they cancel). One trial per account.
+  const trialOk = await canTrial(env, accId);
   let price = plan === 'month' ? env.PRICE_MONTH : env.PRICE_YEAR;
-  if (promo && promo.kind === 'trial') price = env.PRICE_MONTH_TRIAL;        // first month free: a monthly price with a 1-month trial
+  const trialPrice = plan === 'month' ? env.PRICE_MONTH_TRIAL : env.PRICE_YEAR_TRIAL;
+  if (trialOk && env.PRICE_MONTH_TRIAL && env.PRICE_YEAR_TRIAL) price = trialPrice;   // both set, so the app and checkout agree
   const tx = await paddle(env, 'POST', '/transactions', {
     items: [{price_id: price, quantity: 1}],
     customer_id: await paddleCustomer(env, accId),
@@ -162,6 +164,9 @@ async function checkout(req, env) {
   });
   return json({url: tx.data.checkout && tx.data.checkout.url});
 }
+
+/* A first subscription gets the free trial; any earlier subscription (even a cancelled trial) uses it up. */
+const canTrial = async (env, accId) => !await env.DB.prepare('SELECT 1 FROM subs WHERE account_id = ?').bind(accId).first();
 
 /* The account's Paddle customer, made on first checkout (so the email is filled in and receipts go to it). */
 async function paddleCustomer(env, accId) {
@@ -184,16 +189,16 @@ async function planInfo(req, env) {
   const sub = await env.DB.prepare("SELECT s.*, p.interval, p.renews FROM subs s LEFT JOIN paddle_subs p ON p.sub_id = s.id WHERE s.account_id = ? AND s.status != 'ended' ORDER BY s.paid_until DESC LIMIT 1").bind(accId).first();
   const tr = await env.DB.prepare('SELECT started FROM trials WHERE account_id = ?').bind(accId).first();
   const grant = await env.DB.prepare("SELECT g.until, p.label FROM grants g JOIN promos p ON p.code = g.promo WHERE g.account_id = ? AND g.revoked = 0 AND p.active = 1 ORDER BY g.until IS NULL DESC, g.until DESC LIMIT 1").bind(accId).first();
-  const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 14) * DAY : 0;
+  const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 7) * DAY : 0;
   const cust = await env.DB.prepare('SELECT 1 FROM paddle_customers WHERE account_id = ?').bind(accId).first();
   return json({
     sub: sub ? {status: sub.status, until: iso(sub.paid_until), interval: sub.interval || null, renews: !!sub.renews} : null,
     comp: grant ? {until: grant.until ? iso(grant.until) : null, label: grant.label} : null,
     trial: tr ? {ends: iso(trialEnd), active: trialEnd > now} : null,
-    canTrial: !tr,
+    canTrial: !!(env.PRICE_MONTH_TRIAL && env.PRICE_YEAR_TRIAL) && await canTrial(env, accId),
     manage: !!cust,
     admin: await isAdmin(env, accId),
-    trialDays: +env.TRIAL_DAYS || 14
+    trialDays: +env.TRIAL_DAYS || 7
   });
 }
 
@@ -266,9 +271,22 @@ async function paddle(env, method, path, body) {
    Events can arrive out of order or twice, so a row only changes for a newer occurred_at. */
 async function paddleWebhook(req, env) {
   const raw = await req.text();
-  if (!await paddleSigOk(req.headers.get('paddle-signature'), raw, env.PADDLE_WEBHOOK_SECRET)) return json({error: 'sig'}, 401);
+  const why = await paddleSigWhy(req.headers.get('paddle-signature'), raw, env.PADDLE_WEBHOOK_SECRET);
+  if (why) {
+    // Safe diagnostics only: never the secret, just its shape, so a wrong or padded copy is easy to spot.
+    const sec = env.PADDLE_WEBHOOK_SECRET || '';
+    console.log('paddle sig fail', why, 'secret len', sec.length, 'trimmed len', sec.trim().length, 'pdl_ntfset_', sec.trim().startsWith('pdl_ntfset_'));
+    return json({error: 'sig', why, secretLength: sec.trim().length, secretPrefixOk: sec.trim().startsWith('pdl_ntfset_')}, 401);
+  }
   const ev = JSON.parse(raw), d = ev.data || {}, at = Date.parse(ev.occurred_at) || Date.now();
-  const acc = d.custom_data && d.custom_data.account_id;
+  // Our account id rides in custom_data; if Paddle didn't copy it onto this object, fall back to the
+  // Paddle customer we made for the account at checkout.
+  let acc = d.custom_data && d.custom_data.account_id;
+  if (!acc && d.customer_id) {
+    const c = await env.DB.prepare('SELECT account_id FROM paddle_customers WHERE customer_id = ?').bind(d.customer_id).first();
+    acc = c && c.account_id;
+  }
+  console.log('paddle', ev.event_type, d.id, d.status || '', acc ? 'account found' : 'no account');
   if (ev.event_type && ev.event_type.startsWith('subscription.') && acc) {
     if (!await env.DB.prepare('SELECT 1 FROM accounts WHERE id = ?').bind(acc).first()) return json({ok: true});   // deleted account
     const paid = d.current_billing_period ? Date.parse(d.current_billing_period.ends_at) : Date.now();
@@ -297,14 +315,27 @@ async function paddleWebhook(req, env) {
   return json({ok: true});
 }
 
-async function paddleSigOk(header, raw, secret) {
-  if (!header) return false;
-  const parts = Object.fromEntries(header.split(';').map(p => p.split('=')));
-  if (!parts.ts || !parts.h1 || Math.abs(Date.now() / 1000 - +parts.ts) > 300) return false;
+// Returns '' when the Paddle-Signature header is valid, else a short reason (shown in Paddle's delivery log).
+// Header: ts=<unix>;h1=<hex>[;h1=<hex>] (more than one h1 while a secret is being rotated).
+async function paddleSigWhy(header, raw, secret) {
+  secret = (secret || '').trim();
+  if (!secret) return 'nosecret';
+  if (!header) return 'noheader';
+  let ts = '', h1s = [];
+  for (const part of header.split(';')) {
+    const k = part.slice(0, part.indexOf('=')).trim(), v = part.slice(part.indexOf('=') + 1).trim();
+    if (k === 'ts') ts = v; else if (k === 'h1') h1s.push(v.toLowerCase());
+  }
+  if (!ts || !h1s.length) return 'badheader';
+  if (Math.abs(Date.now() / 1000 - +ts) > 300) return 'skew';
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
-  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(parts.ts + ':' + raw));
-  const hex = [...new Uint8Array(mac)].map(b => b.toString(16).padStart(2, '0')).join('');
-  return hex.length === parts.h1.length && crypto.subtle.timingSafeEqual(new TextEncoder().encode(hex), new TextEncoder().encode(parts.h1));
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ts + ':' + raw));
+  const hex = new TextEncoder().encode([...new Uint8Array(mac)].map(b => b.toString(16).padStart(2, '0')).join(''));
+  for (const h of h1s) {
+    const got = new TextEncoder().encode(h);
+    if (got.length === hex.length && crypto.subtle.timingSafeEqual(hex, got)) return '';
+  }
+  return 'mismatch';
 }
 
 async function addDevice(env, accountId, device, pendingTx = null) {
@@ -332,23 +363,12 @@ async function licence(req, env) {
   return json({token: await tokenFor(env, dev.account_id)});
 }
 
-/* ---------- free trial: needs a signed-in account (email confirmed), one per account ---------- */
-async function trial(req, env) {
-  const {session} = await req.json();
-  const dev = await env.DB.prepare('SELECT * FROM devices WHERE session = ? AND last_seen > ?').bind(String(session || ''), Date.now() - SESSION_DAYS * DAY).first();
-  if (!dev || dev.pending_tx) return json({error: 'signed out'}, 401);
-  await env.DB.prepare('INSERT OR IGNORE INTO trials (account_id, started) VALUES (?, ?)').bind(dev.account_id, Date.now()).run();
-  const t = await env.DB.prepare('SELECT started FROM trials WHERE account_id = ?').bind(dev.account_id).first();
-  const used = t.started + (+env.TRIAL_DAYS || 14) * DAY < Date.now();
-  return json({token: await tokenFor(env, dev.account_id), trialUsed: used});
-}
-
 /* ---------- the signed licence token ---------- */
 const COMP_TOKEN_DAYS = 30;   // free-code Pro is issued 30 days at a time (the app refreshes at every online launch)
 
 /* What Pro the account has right now: {paid (ms, 0 = none), src}. Used for tokens and for the live data check. */
 async function entitlement(env, accountId) {
-  const sub = await env.DB.prepare("SELECT MAX(paid_until) AS t FROM subs WHERE account_id = ? AND status != 'ended'").bind(accountId).first();
+  const sub = await env.DB.prepare("SELECT paid_until AS t, status FROM subs WHERE account_id = ? AND status != 'ended' ORDER BY paid_until DESC LIMIT 1").bind(accountId).first();
   const grant = await env.DB.prepare(
     "SELECT g.until FROM grants g JOIN promos p ON p.code = g.promo WHERE g.account_id = ? AND g.revoked = 0 AND p.active = 1 ORDER BY g.until IS NULL DESC, g.until DESC LIMIT 1"
   ).bind(accountId).first();
@@ -357,18 +377,20 @@ async function entitlement(env, accountId) {
   // A never-ending comp grant is issued as a rolling 30-day token, so turning a code off takes effect within a month
   // even on a phone that stays offline (and at once for tide downloads, which check this live).
   const paidGrant = !grant ? 0 : grant.until === null ? now + COMP_TOKEN_DAYS * DAY : Math.min(grant.until, now + COMP_TOKEN_DAYS * DAY);
-  const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 14) * DAY : 0;
+  const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 7) * DAY : 0;
   const paid = Math.max(paidSub, paidGrant, trialEnd);
-  if (paid < now) return {paid: 0, src: null};
-  return {paid, src: paid === paidSub ? 'paddle' : paid === paidGrant ? 'comp' : 'trial'};
+  if (paid < now) return {paid: 0, src: null, trialing: false};
+  const src = paid === paidSub ? 'paddle' : paid === paidGrant ? 'comp' : 'trial';
+  return {paid, src, trialing: src === 'trial' || (src === 'paddle' && sub.status === 'trialing')};
 }
-const graceFor = (env, src) => src === 'trial' || src === 'comp' ? 0 : (+env.GRACE_DAYS || 14) * DAY;   // a trial ends on its day; comp tokens roll
+// No grace for trials (old no-card trials and Paddle 7-day trials end on their day) or for rolling comp tokens.
+const graceFor = (env, e) => e.trialing || e.src === 'comp' ? 0 : (+env.GRACE_DAYS || 14) * DAY;
 
 async function tokenFor(env, accountId) {
-  const now = Date.now(), {paid, src} = await entitlement(env, accountId);
+  const now = Date.now(), e = await entitlement(env, accountId), {paid, src} = e;
   // No Pro: still sign a free account token, so the app knows offline that this phone is signed in.
   if (!paid) return sign(env, {sub: accountId, plan: 'free', exp: iso(now + 365 * DAY), iat: iso(now)});
-  return sign(env, {sub: accountId, plan: 'pro', src, paid: iso(paid), exp: iso(paid + graceFor(env, src)), iat: iso(now)});
+  return sign(env, {sub: accountId, plan: 'pro', src, paid: iso(paid), exp: iso(paid + graceFor(env, e)), iat: iso(now)});
 }
 
 let keyP, keyV;
@@ -392,8 +414,8 @@ async function proToken(req, env) {
     if (c.plan !== 'pro' || Date.now() > Date.parse(c.exp + 'T23:59:59Z')) return false;
     // The token alone isn't enough: check the account still has Pro now (not deleted, code not turned off,
     // not refunded), so tide and ADMIRALTY data stop when Pro stops, not when the token runs out.
-    const {paid, src} = await entitlement(env, c.sub);
-    return !!paid && Date.now() <= paid + graceFor(env, src);
+    const e = await entitlement(env, c.sub);
+    return !!e.paid && Date.now() <= e.paid + graceFor(env, e);
   } catch (e) { return false; }
 }
 
