@@ -4,7 +4,7 @@ UK GDPR says keep personal data no longer than needed. This table says how long 
 
 | Data | Kept for | What deletes it | Status |
 |---|---|---|---|
-| Account, password hash, terms agreement, marketing choice | Until the user deletes their account | SETTINGS → Account → DELETE MY ACCOUNT (`/account/delete` in `worker/src/auth.js`): cancels any Paddle subscription, then deletes rows in `passwords`, `devices`, `logins`, `grants`, `trials`, `subs`, `paddle_customers`, `paddle_subs` and `accounts` | Done |
+| Account, password hash, terms agreement, marketing choice | Until the user deletes their account | SETTINGS → Account → DELETE MY ACCOUNT (`/account/delete` in `worker/src/auth.js`): cancels any Paddle subscription, then deletes rows in `passwords`, `devices`, `logins`, `grants`, `trials`, `subs`, `paddle_customers`, `paddle_subs`, `country_blocks` and `accounts` | Done |
 | Accounts with no sign-in for 3 years | Proposed: deleted after a warning email 30 days before | A scheduled Worker job (not built) | ☐ To build. Until then, review dormant accounts at the yearly review in [08](08-annual-review.md) |
 | Accounts that never confirmed their email | Proposed: 30 days | Same scheduled job | ☐ To build |
 | Email sign-in and reset codes | Until they expire | Deleted whenever any phone signs in (`addDevice` in `worker/src/index.js`), and all of an account's codes on success | Done |

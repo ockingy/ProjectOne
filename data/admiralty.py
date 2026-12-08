@@ -14,15 +14,15 @@ venue, about 30 x 9 + 2 = 272 calls, so about 8,200 a month at one run a day.
 
 The endpoint paths below are the documented Discovery-tier layout with the Foundation base; override any of them with
 repository variables (ADM_BASE, ADM_HEIGHT_STATIONS, ADM_EVENTS, ADM_STREAM_STATIONS, ADM_STREAM) once the Module and
-Technical Overview are in hand. The run summary prints the first record of each response so the field mapping can be
-checked on the first run.
+Technical Overview are in hand. The run summary prints the field names and types of the first record of each response
+(never the values: the repository is public, so a summary is publishing) so the field mapping can be checked.
 """
 import json, math, os, re, sys, datetime as dt
 from urllib.request import Request, urlopen
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'out', 'adm')
-CREDIT = 'Contains ADMIRALTY® data: © Crown copyright and database right'
+CREDIT = 'Contains ADMIRALTY® tidal data: © Crown Copyright and database right.'   # the app shows it on two lines
 NOTICE = 'Not for navigation'
 KEEP_HOURS = 24          # phones delete their copy this long after download (Terms 5.7)
 DAYS = 2                 # today and tomorrow: all a phone may keep
@@ -156,9 +156,18 @@ def in_box(sts, bbox, pad=PAD, limit=MAX_DIA):
 
 # ---------- run ----------
 
+def shape(x):
+    """Field names and types only, never the values: ADMIRALTY data must not reach the public run summary or logs."""
+    if isinstance(x, dict):
+        return {k: shape(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [shape(x[0])] if x else []
+    return type(x).__name__
+
+
 def sample(rep, label, resp):
-    first = _items(resp)[:1] or resp
-    rep.append(f'**{label}**: `{json.dumps(first, default=str)[:600]}`\n')
+    first = (_items(resp)[:1] or [resp])[0]
+    rep.append(f'**{label}** fields: `{json.dumps(shape(first))[:600]}`\n')
 
 
 def main():
@@ -168,7 +177,7 @@ def main():
         return
     cfg = json.load(open(os.path.join(ROOT, 'data', 'venues.json')))
     now = dt.datetime.now(dt.timezone.utc).replace(second=0, microsecond=0)
-    rep = [f'# ADMIRALTY tide files, {now:%Y-%m-%d %H:%MZ}\n', f'Base `{BASE}`. {CREDIT}.\n']
+    rep = [f'# ADMIRALTY tide files, {now:%Y-%m-%d %H:%MZ}\n', f'Base `{BASE}`. {CREDIT}\n']
     calls = 0
     hraw = get(P_HSTN, key); calls += 1
     hst = stations(hraw)

@@ -27,7 +27,8 @@ SELECT a.id, a.email, a.created, p.verified, p.terms_version, p.terms_at, p.mark
        (SELECT json_group_array(json_object('status', status, 'paid_until', paid_until)) FROM subs WHERE account_id = a.id) AS subs,
        (SELECT started FROM trials WHERE account_id = a.id) AS trial_started,
        (SELECT json_group_array(json_object('promo', promo, 'until', until)) FROM grants WHERE account_id = a.id) AS grants,
-       (SELECT customer_id FROM paddle_customers WHERE account_id = a.id) AS paddle_customer
+       (SELECT customer_id FROM paddle_customers WHERE account_id = a.id) AS paddle_customer,
+       (SELECT json_group_array(json_object('country', country, 'action', action, 'at', at)) FROM country_blocks WHERE account_id = a.id) AS country_blocks
 FROM accounts a LEFT JOIN passwords p ON p.account_id = a.id WHERE a.email = 'PERSON@EXAMPLE.COM'"
 ```
 
@@ -38,7 +39,7 @@ Leave the password hash out of exports.
 Only after cancelling their Paddle subscription. Replace `ACCOUNT_ID`.
 
 ```sh
-for t in passwords devices logins grants trials subs paddle_customers paddle_subs; do
+for t in passwords devices logins grants trials subs paddle_customers paddle_subs country_blocks; do
   npx wrangler d1 execute sailhack-eu --remote --command "DELETE FROM $t WHERE account_id = 'ACCOUNT_ID'"
 done
 npx wrangler d1 execute sailhack-eu --remote --command "DELETE FROM accounts WHERE id = 'ACCOUNT_ID'"

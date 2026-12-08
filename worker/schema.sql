@@ -1,5 +1,6 @@
 -- SailHack licence database (Cloudflare D1). DRAFT for the paywall plan.
--- Personal data held: email address, password hash, terms and marketing consent, sign-ins. No names, cards or locations. Stored in the EU (D1 jurisdiction eu).
+-- Personal data held: email address, password hash, terms and marketing consent, sign-ins, and the billing country of Pro orders
+-- (Paddle addresses only, to check who may buy). No names, cards or other locations. Stored in the EU (D1 jurisdiction eu).
 CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS subs (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, status TEXT NOT NULL, paid_until INTEGER NOT NULL, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS logins (link TEXT PRIMARY KEY, account_id TEXT NOT NULL, code TEXT NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL);
@@ -25,3 +26,7 @@ CREATE TABLE IF NOT EXISTS paddle_subs (sub_id TEXT PRIMARY KEY, account_id TEXT
   renews INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL);
 -- Paid transactions that used a promo code, so a code is counted once per payment.
 CREATE TABLE IF NOT EXISTS promo_uses (tx_id TEXT PRIMARY KEY, code TEXT NOT NULL);
+-- Who can buy Pro (index.js countryGate): billing country per Paddle address, and each order cancelled or refunded
+-- because its billing country isn't allowed (the audit trail; deleted with the account).
+CREATE TABLE IF NOT EXISTS billing_countries (address_id TEXT PRIMARY KEY, country TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS country_blocks (id TEXT PRIMARY KEY, account_id TEXT, country TEXT NOT NULL, action TEXT NOT NULL, at INTEGER NOT NULL);

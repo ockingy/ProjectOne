@@ -6,7 +6,7 @@
                                                             -> email + password accounts (see auth.js); required to use the app
      POST /promo           {code}                           -> what the code gives, for the upgrade sheet
      POST /checkout        {session, plan:'year'|'month', code?} -> {url}  Paddle checkout for the signed-in account
-     GET  /checkout/config                                  -> {token, sandbox}  Paddle.js client token for checkout.html
+     GET  /checkout/config                                  -> {token, sandbox, countries}  Paddle.js client token and allowed billing countries for checkout.html
      POST /plan            {session}                        -> what the account has: plan, source, dates, trial left
      POST /billing         {session}                        -> {url}  Paddle customer portal (manage, change card, cancel)
      POST /webhook/paddle  Paddle Billing webhook (signed)  -> 200
@@ -24,7 +24,7 @@
      LIMIT_AUTH and LIMIT_EMAIL (Workers rate limiting, per IP address: see wrangler.toml)
    Secrets (wrangler secret put ...): PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK (ECDSA P-256 private JWK), RESEND_API_KEY,
      ADMIN_EMAILS (comma-separated emails that may make tester codes; a secret because the repo is public)
-   Vars (wrangler.toml): PADDLE_API, PADDLE_CLIENT_TOKEN, PRICE_YEAR, PRICE_MONTH, PRICE_MONTH_TRIAL, APP_URL, GRACE_DAYS, MAX_DEVICES, TRIAL_DAYS, PBKDF2_ITER
+   Vars (wrangler.toml): PADDLE_API, PADDLE_CLIENT_TOKEN, PRICE_YEAR, PRICE_MONTH, PRICE_MONTH_TRIAL, APP_URL, GRACE_DAYS, MAX_DEVICES, TRIAL_DAYS, PBKDF2_ITER, ALLOWED_COUNTRIES
 */
 
 import {makeAuth, SESSION_DAYS} from './auth.js';
@@ -75,11 +75,11 @@ export default {
       if (req.method === 'POST' && pathname === '/devices') return auth().devices(req, env);
       if (req.method === 'POST' && pathname === '/promo') return promoInfo(req, env);
       if (req.method === 'POST' && pathname === '/checkout') return checkout(req, env);
-      if (req.method === 'GET' && pathname === '/checkout/config') return json({token: env.PADDLE_CLIENT_TOKEN || '', sandbox: /sandbox/.test(env.PADDLE_API)});
+      if (req.method === 'GET' && pathname === '/checkout/config') return json({token: env.PADDLE_CLIENT_TOKEN || '', sandbox: /sandbox/.test(env.PADDLE_API), countries: allowedCountries(env)});
       if (req.method === 'POST' && pathname === '/plan') return planInfo(req, env);
       if (req.method === 'POST' && pathname === '/billing') return billing(req, env);
       if (req.method === 'POST' && pathname === '/admin/codes') return adminCodes(req, env);
-      if (req.method === 'POST' && pathname === '/webhook/paddle') return paddleWebhook(req, env);
+      if (req.method === 'POST' && pathname === '/webhook/paddle') return await paddleWebhook(req, env);   // await, so a Paddle API error is caught below and answers 500 (Paddle retries)
       if (req.method === 'POST' && pathname === '/licence') return licence(req, env);
       if (req.method === 'POST' && pathname === '/trial') return json({error: 'gone', why: 'the free trial is now taken at checkout'}, 410);
       if (req.method === 'POST' && pathname === '/redeem') return redeem(req, env);
@@ -256,6 +256,7 @@ async function cancelSubs(env, accId) {
   }
   await env.DB.prepare('DELETE FROM paddle_customers WHERE account_id = ?').bind(accId).run();
   await env.DB.prepare('DELETE FROM paddle_subs WHERE account_id = ?').bind(accId).run();
+  await env.DB.prepare('DELETE FROM country_blocks WHERE account_id = ?').bind(accId).run();
 }
 
 async function paddle(env, method, path, body) {
@@ -287,10 +288,13 @@ async function paddleWebhook(req, env) {
     acc = c && c.account_id;
   }
   console.log('paddle', ev.event_type, d.id, d.status || '', acc ? 'account found' : 'no account');
-  if (ev.event_type && ev.event_type.startsWith('subscription.') && acc) {
+  const isSub = ev.event_type && ev.event_type.startsWith('subscription.');
+  // Who can buy Pro: the billing country must be in ALLOWED_COUNTRIES (see countryGate below).
+  const blocked = (isSub || ev.event_type === 'transaction.completed') ? await countryGate(env, ev.event_type, d, acc) : null;
+  if (isSub && acc) {
     if (!await env.DB.prepare('SELECT 1 FROM accounts WHERE id = ?').bind(acc).first()) return json({ok: true});   // deleted account
     const paid = d.current_billing_period ? Date.parse(d.current_billing_period.ends_at) : Date.now();
-    const active = ['active', 'trialing', 'past_due'].includes(d.status);
+    const active = !blocked && ['active', 'trialing', 'past_due'].includes(d.status);
     const renews = active && !(d.scheduled_change && d.scheduled_change.action === 'cancel') ? 1 : 0;
     const item = d.items && d.items[0], interval = item && item.price && item.price.billing_cycle ? item.price.billing_cycle.interval : null;
     await env.DB.prepare(
@@ -313,6 +317,63 @@ async function paddleWebhook(req, env) {
       await env.DB.prepare('UPDATE promos SET uses = uses + 1 WHERE code = ?').bind(code).run();
   }
   return json({ok: true});
+}
+
+/* ---------- who can buy Pro: billing country ----------
+   Paddle has no setting to limit checkout by country, so SailHack does it. checkout.html closes the checkout
+   when the buyer enters a billing country that isn't allowed (GET /checkout/config sends the list); this is
+   the guard that can't be skipped. A subscription from elsewhere is cancelled at once and never turns Pro on,
+   and a payment from elsewhere is refunded in full (with the 7-day trial, usually nothing has been paid).
+   The rule follows the billing address, not where the phone is, so a UK sailor racing abroad can still buy.
+   Allowed: the UK, Jersey, Guernsey, the Isle of Man and the EU (the EU Geo-blocking Regulation doesn't let
+   us sell to Ireland but refuse other EU buyers). Change the list with ALLOWED_COUNTRIES in wrangler.toml. */
+const DEFAULT_COUNTRIES = 'GB,JE,GG,IM,IE,AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE';
+const allowedCountries = env => String(env.ALLOWED_COUNTRIES || DEFAULT_COUNTRIES).toUpperCase().split(',').map(c => c.trim()).filter(Boolean);
+
+// The billing country of a Paddle subscription or transaction, or null if it has no address yet.
+async function billingCountry(env, d) {
+  if (!d.address_id || !d.customer_id) return null;
+  const have = await env.DB.prepare('SELECT country FROM billing_countries WHERE address_id = ?').bind(d.address_id).first();
+  if (have) return have.country;
+  const a = (await paddle(env, 'GET', '/customers/' + d.customer_id + '/addresses/' + d.address_id)).data;
+  const country = String(a.country_code || '').toUpperCase();
+  if (country) await env.DB.prepare('INSERT OR REPLACE INTO billing_countries (address_id, country) VALUES (?, ?)').bind(d.address_id, country).run();
+  return country || null;
+}
+
+// Returns the country if it isn't allowed (after cancelling or refunding), else null. A Paddle API error is
+// thrown, so the webhook answers 500 and Paddle sends the event again.
+async function countryGate(env, type, d, acc) {
+  const country = await billingCountry(env, d);
+  if (!country || allowedCountries(env).includes(country)) return null;
+  const isSub = type.startsWith('subscription.');
+  let action = '';
+  if (isSub && !['canceled', 'paused'].includes(d.status)) {
+    try { await paddle(env, 'POST', '/subscriptions/' + d.id + '/cancel', {effective_from: 'immediately'}); action = 'cancelled'; }
+    catch (e) { if (!/subscription_is_canceled|already/.test(e.message)) throw e; }
+  }
+  const total = +((d.details && d.details.totals && d.details.totals.grand_total) || 0);
+  if (!isSub && d.status === 'completed' && total > 0 &&
+      !await env.DB.prepare("SELECT 1 FROM country_blocks WHERE id = ? AND action = 'refunded'").bind(d.id).first()) {
+    try {
+      await paddle(env, 'POST', '/adjustments', {action: 'refund', type: 'full', transaction_id: d.id,
+        reason: 'SailHack Pro is only sold to customers in the UK, Channel Islands, Isle of Man and EU (billing country ' + country + ')'});
+      action = 'refunded';
+    } catch (e) { if (!/pending|already/.test(e.message)) throw e; }
+  }
+  if (action) {
+    const first = !await env.DB.prepare('SELECT 1 FROM country_blocks WHERE account_id = ?').bind(acc || '').first();
+    await env.DB.prepare('INSERT OR REPLACE INTO country_blocks (id, account_id, country, action, at) VALUES (?, ?, ?, ?, ?)')
+      .bind(d.id, acc || null, country, action, Date.now()).run();
+    console.log('country block', d.id, country, action);
+    const a = acc && first ? await env.DB.prepare('SELECT email FROM accounts WHERE id = ?').bind(acc).first() : null;
+    if (a) await sendMail(env, a.email, 'Your SailHack Pro order was cancelled',
+      'Sorry: SailHack Pro is only sold to customers whose billing address is in the UK, the Channel Islands, the Isle of Man ' +
+      'or the EU, and its tides and maps cover UK and Irish waters only. Your order with a billing address in ' + country +
+      ' has been cancelled. If a payment was taken, it is refunded in full and reaches your card in 5 to 10 working days.' +
+      '\n\nQuestions: reply to this email.\n\nSailHack');
+  }
+  return country;
 }
 
 // Returns '' when the Paddle-Signature header is valid, else a short reason (shown in Paddle's delivery log).
@@ -420,6 +481,7 @@ async function proToken(req, env) {
 }
 
 /* ---------- tide data (R2) ---------- */
+const ADM_MAX_AGE = 24 * 3600000;   // ADMIRALTY files: the most a copy may be from the UKHO's fetch
 // stream/index.json is public; per-venue stream files are Pro (tide AUTO). Venue maps are free and served
 // by GitHub Pages from sailhack.com/venues/, not from here.
 async function data(req, env, key) {
@@ -430,6 +492,14 @@ async function data(req, env, key) {
   const adm = key.startsWith('adm/');
   if (adm && !await proToken(req, env)) return json({error: 'pro'}, 402);
   if (pro && !await proToken(req, env)) return json({error: 'pro'}, 402);
+  if (adm) {
+    // Read from R2 every time (no edge cache) and never serve or keep a file older than 24 hours, even if the daily
+    // job stops: the copy a phone gets is then never more than 24 hours from the UKHO (API Terms 5.3, 5.7, 10.1(j)).
+    const obj = await env.DATA.get(key);
+    if (!obj) return json({error: 'not found'}, 404);
+    if (!(Date.now() - obj.uploaded.getTime() < ADM_MAX_AGE)) { await env.DATA.delete(key); return json({error: 'not found'}, 404); }
+    return new Response(obj.body, {headers: {'content-type': 'application/json', 'cache-control': 'private, no-store', ...cors}});
+  }
   const cache = caches.default, ck = new Request('https://cache.sailhack.internal/' + key);
   let res = await cache.match(ck);
   if (!res) {
@@ -438,5 +508,5 @@ async function data(req, env, key) {
     res = new Response(obj.body, {headers: {'content-type': 'application/json', 'cache-control': 'public, max-age=3600'}});
     await cache.put(ck, res.clone());
   }
-  return new Response(res.body, {headers: {'content-type': 'application/json', 'cache-control': (pro || adm ? 'private' : 'public') + ', max-age=3600', ...cors}});
+  return new Response(res.body, {headers: {'content-type': 'application/json', 'cache-control': (pro ? 'private' : 'public') + ', max-age=3600', ...cors}});
 }

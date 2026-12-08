@@ -22,6 +22,9 @@ The app side is built into `index.html` (upgrade sheet, PRO badges, SETTINGS pla
 
 How it fits together: the signed-in app calls `POST /checkout` with its session; the Worker makes (or finds) the Paddle customer for the account's email, creates a transaction with the account id in `custom_data`, and returns its checkout URL. Paddle's webhooks write `subs`; the app polls `/licence` for up to 20 s after `?checkout=done` and picks up the Pro token. SETTINGS shows the plan from `POST /plan` and opens Paddle's customer portal (`POST /billing`) to manage or cancel. Deleting an account cancels its subscriptions at the end of the paid period.
 
+## Who can buy Pro
+Pro is sold to billing addresses in the UK, Jersey, Guernsey, the Isle of Man and the EU 27 (`ALLOWED_COUNTRIES` in `worker/wrangler.toml`). Paddle has no setting for this, so SailHack does it twice: `checkout.html` closes Paddle's checkout as soon as another billing country is entered (before the card step), and the Worker's webhook (`countryGate` in `worker/src/index.js`) cancels any subscription from elsewhere at once, never turns Pro on for it, refunds a paid order in full, emails the buyer and logs it in `country_blocks`. The rule follows the billing address, not where the phone is. The EU is included because the EU Geo-blocking Regulation doesn't let a seller serve Ireland but refuse other EU buyers. Where SailHack works is stated on the pricing page and in the terms (both `#where`), on the upgrade sheet and at sign-up.
+
 ## Promo codes
 **Tester codes (free Pro, one account each):** sign in with an email listed in the `ADMIN_EMAILS` GitHub secret, then SETTINGS > TESTER CODES > MAKE A ONE-TIME CODE. Share it, see who used it, and turn it off there. Codes are made on the server and never appear in this public repo or its logs.
 
@@ -45,4 +48,4 @@ UPDATE grants SET revoked = 1 WHERE promo = 'FRIEND-7K2M';
 Run them with `npx wrangler d1 execute sailhack-eu --remote --command "..."`. A code can be shared as a link: `https://sailhack.com/?promo=SAIL20`.
 
 ## Accounts and the free trial
-Everyone signs in (email and password) before the app opens. The free tools are the timer, line ping, distance, burn, wind and line bias. On a new phone, signing in restores Pro. The free trial is 7 days, card first, on either plan: it is set on the Paddle trial prices, and an account gets it only on its first subscription. (The old no-card trial in the `trials` table is retired; any still running end after `TRIAL_DAYS`.)
+Everyone signs in (email and password) before the app opens. There is no free tier: a signed-in account without Pro sees only the Pro sheet and SETTINGS until it starts the trial, a plan or a code. On a new phone, signing in restores Pro. The free trial is 7 days, card first, on either plan: it is set on the Paddle trial prices, and an account gets it only on its first subscription. (The old no-card trial in the `trials` table is retired; any still running end after `TRIAL_DAYS`.)
