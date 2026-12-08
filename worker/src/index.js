@@ -2,7 +2,7 @@
    DRAFT for the paywall plan: not deployed, not wired into the app yet.
 
    Routes
-     POST /signup, /confirm, /signin, /reset/start, /reset/finish, /password, /signout, /account/delete
+     POST /signup, /confirm, /signin, /reset/start, /reset/finish, /password, /signout, /account/delete, /devices
                                                             -> email + password accounts (see auth.js); required to use the app
      POST /promo           {code}                           -> what the code gives, for the upgrade sheet
      POST /checkout        {session, plan:'year'|'month', code?} -> {url}  Paddle checkout for the signed-in account
@@ -11,23 +11,23 @@
      POST /billing         {session}                        -> {url}  Paddle customer portal (manage, change card, cancel)
      POST /webhook/paddle  Paddle Billing webhook (signed)  -> 200
      POST /admin/codes     {session, action:'list'|'make'|'off', code?} -> one-time tester codes (ADMIN_EMAILS only)
-     POST /login           {email}                          -> 204     emails a one-time link + 6-digit code
-     POST /verify          {email, code} | {link}           -> {token, session}
-     POST /licence         {session, device}                -> {token} refresh (called by the app when online)
+     POST /licence         {session, device}                -> {token} refresh (called by the app at each launch when online)
      POST /trial           (retired: the 7-day trial now starts at checkout, card first; old no-card trials still count)
-     POST /redeem          {code, email, device}            -> {session, token}  free (comp) codes, no payment
+     POST /redeem          {code, session}                  -> {session, token}  free (comp) codes, no payment, signed-in only
+     (The old passwordless /login and /verify are gone: every account signs in with a password.)
      GET  /data/stream/index.json                           -> which venues have tide files (public)
      GET  /data/stream/<venue>/latest.json                  -> 7 days of tidal stream + HW (Pro: Authorization: Bearer <licence token>)
      GET  /data/adm/<venue>/latest.json                     -> ADMIRALTY tide times and stream stations, today and tomorrow (Pro)
      GET  /data/coast/index.json, /data/coast/<i>_<j>.json   -> free UK and Ireland coast map squares (.github/workflows/coast.yml)
 
-   Bindings: DB (D1), DATA (R2 bucket sailhack-data, filled daily by .github/workflows/stream.yml)
+   Bindings: DB (D1), DATA (R2 bucket sailhack-data, filled daily by .github/workflows/stream.yml),
+     LIMIT_AUTH and LIMIT_EMAIL (Workers rate limiting, per IP address: see wrangler.toml)
    Secrets (wrangler secret put ...): PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK (ECDSA P-256 private JWK), RESEND_API_KEY,
      ADMIN_EMAILS (comma-separated emails that may make tester codes; a secret because the repo is public)
    Vars (wrangler.toml): PADDLE_API, PADDLE_CLIENT_TOKEN, PRICE_YEAR, PRICE_MONTH, PRICE_MONTH_TRIAL, APP_URL, GRACE_DAYS, MAX_DEVICES, TRIAL_DAYS, PBKDF2_ITER
 */
 
-import {makeAuth} from './auth.js';
+import {makeAuth, SESSION_DAYS} from './auth.js';
 
 const DAY = 86400000;
 const json = (o, s = 200) => new Response(JSON.stringify(o), {status: s, headers: {'content-type': 'application/json', ...cors}});
@@ -47,11 +47,23 @@ async function sendMail(env, to, subject, text) {
 let authApi;
 const auth = () => authApi || (authApi = makeAuth({json, cors, accountFor, addDevice, tokenFor, normEmail, rid, sendMail, beforeRemove: cancelSubs}));
 
+/* Per-IP rate limits, so one person or bot can't flood strangers with code emails, guess passwords across many
+   accounts, or keep a sailor locked out. Per-account limits (3 live codes, 10 wrong passwords) still apply on top. */
+const EMAIL_PATHS = new Set(['/signup', '/reset/start']);
+const AUTH_PATHS = new Set(['/signin', '/confirm', '/reset/finish', '/password', '/account/delete', '/promo', '/redeem', '/admin/codes', '/trial', '/devices']);
+async function limited(req, env, pathname) {
+  const lim = EMAIL_PATHS.has(pathname) ? env.LIMIT_EMAIL : AUTH_PATHS.has(pathname) ? env.LIMIT_AUTH : null;
+  if (!lim) return false;
+  const ip = req.headers.get('cf-connecting-ip') || 'unknown';
+  try { return !(await lim.limit({key: ip})).success; } catch (e) { console.error('ratelimit', e.message); return false; }
+}
+
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, {headers: {...cors, 'access-control-allow-methods': 'GET,POST'}});
     const {pathname} = new URL(req.url);
     try {
+      if (req.method === 'POST' && await limited(req, env, pathname)) return json({error: 'slow down'}, 429);
       if (req.method === 'POST' && pathname === '/signup') return auth().signup(req, env);
       if (req.method === 'POST' && pathname === '/confirm') return auth().confirm(req, env);
       if (req.method === 'POST' && pathname === '/signin') return auth().signin(req, env);
@@ -60,6 +72,7 @@ export default {
       if (req.method === 'POST' && pathname === '/password') return auth().password(req, env);
       if (req.method === 'POST' && pathname === '/signout') return auth().signout(req, env);
       if (req.method === 'POST' && pathname === '/account/delete') return auth().remove(req, env);
+      if (req.method === 'POST' && pathname === '/devices') return auth().devices(req, env);
       if (req.method === 'POST' && pathname === '/promo') return promoInfo(req, env);
       if (req.method === 'POST' && pathname === '/checkout') return checkout(req, env);
       if (req.method === 'GET' && pathname === '/checkout/config') return json({token: env.PADDLE_CLIENT_TOKEN || '', sandbox: /sandbox/.test(env.PADDLE_API)});
@@ -67,8 +80,6 @@ export default {
       if (req.method === 'POST' && pathname === '/billing') return billing(req, env);
       if (req.method === 'POST' && pathname === '/admin/codes') return adminCodes(req, env);
       if (req.method === 'POST' && pathname === '/webhook/paddle') return paddleWebhook(req, env);
-      if (req.method === 'POST' && pathname === '/login') return login(req, env);
-      if (req.method === 'POST' && pathname === '/verify') return verify(req, env);
       if (req.method === 'POST' && pathname === '/licence') return licence(req, env);
       if (req.method === 'POST' && pathname === '/trial') return json({error: 'gone', why: 'the free trial is now taken at checkout'}, 410);
       if (req.method === 'POST' && pathname === '/redeem') return redeem(req, env);
@@ -110,33 +121,20 @@ async function promoInfo(req, env) {
   return p ? json({kind: p.kind, plan: p.plan, label: p.label}) : json({error: 'code'}, 404);
 }
 
-/* Free (comp) codes: grant Pro with no payment. */
+/* Free (comp) codes: grant Pro with no payment. Signed-in accounts only: the account's email and password were
+   proven first, so a code can't be used to get into (or pre-claim) an email the person doesn't own. */
 async function redeem(req, env) {
-  const {code, email, device, session: sess} = await req.json();
+  const {code, session: sess} = await req.json();
+  const accId = await auth().sessionAcc(env, sess);
+  if (!accId) return json({error: 'signed out'}, 401);
   const p = await findPromo(env, code);
   if (!p || p.kind !== 'comp') return json({error: 'code'}, 404);
-  const signedIn = sess && await auth().sessionAcc(env, sess);
-  if (signedIn) {                                     // the normal path now that everyone is signed in
-    if (!await env.DB.prepare('SELECT 1 FROM grants WHERE account_id = ? AND promo = ?').bind(signedIn, p.code).first()) {
-      await env.DB.prepare('INSERT INTO grants (account_id, promo, until, created) VALUES (?, ?, ?, ?)')
-        .bind(signedIn, p.code, p.grant_days ? Date.now() + p.grant_days * DAY : null, Date.now()).run();
-      await usePromo(env, p);
-    }
-    return json({session: sess, token: await tokenFor(env, signedIn)});
-  }
-  const known = await env.DB.prepare('SELECT id FROM accounts WHERE email = ?').bind(normEmail(email)).first();
-  const acc = await accountFor(env, email);
-  const had = await env.DB.prepare('SELECT 1 FROM grants WHERE account_id = ? AND promo = ?').bind(acc.id, p.code).first();
-  if (!had) {
+  if (!await env.DB.prepare('SELECT 1 FROM grants WHERE account_id = ? AND promo = ?').bind(accId, p.code).first()) {
     await env.DB.prepare('INSERT INTO grants (account_id, promo, until, created) VALUES (?, ?, ?, ?)')
-      .bind(acc.id, p.code, p.grant_days ? Date.now() + p.grant_days * DAY : null, Date.now()).run();
+      .bind(accId, p.code, p.grant_days ? Date.now() + p.grant_days * DAY : null, Date.now()).run();
     await usePromo(env, p);
   }
-  // A new email gets Pro on this phone straight away. An email that already has an account must sign in
-  // first (the app then calls /login), so a code can't be used to take over someone else's account.
-  if (known) return json({signin: true});
-  const session = await addDevice(env, acc.id, device);
-  return json({session, token: await tokenFor(env, acc.id)});
+  return json({session: sess, token: await tokenFor(env, accId)});
 }
 
 /* ---------- checkout: a Paddle transaction for the signed-in account ----------
@@ -209,7 +207,8 @@ async function planInfo(req, env) {
 async function isAdmin(env, accId) {
   const list = String(env.ADMIN_EMAILS || '').split(',').map(normEmail).filter(Boolean);
   if (!list.length) return false;
-  const a = await env.DB.prepare('SELECT email FROM accounts WHERE id = ?').bind(accId).first();
+  // Only an account whose email was confirmed with a code and that has a password counts.
+  const a = await env.DB.prepare('SELECT a.email FROM accounts a JOIN passwords p ON p.account_id = a.id WHERE a.id = ? AND p.verified = 1').bind(accId).first();
   return !!a && list.includes(a.email);
 }
 async function adminCodes(req, env) {
@@ -243,13 +242,17 @@ async function billing(req, env) {
   return json({url: r.data.urls.general.overview});
 }
 
-/* Deleting an account stops its Paddle subscriptions at the end of the paid period, so no further charges. */
+/* Deleting an account stops its Paddle subscriptions at the end of the paid period, so no further charges.
+   Throws if any can't be cancelled: auth.js then keeps the account and tells the sailor to try again. */
 async function cancelSubs(env, accId) {
-  if (!env.PADDLE_API_KEY) return;
   const subs = (await env.DB.prepare("SELECT id FROM subs WHERE account_id = ? AND status != 'ended'").bind(accId).all()).results;
+  if (subs.length && !env.PADDLE_API_KEY) throw new Error('no PADDLE_API_KEY');
   for (const {id} of subs) {
     try { await paddle(env, 'POST', '/subscriptions/' + id + '/cancel', {effective_from: 'next_billing_period'}); }
-    catch (e) { console.error('cancel', id, e.message); }
+    catch (e) {
+      if (/subscription_locked_pending_changes|subscription_is_canceled|already/.test(e.message)) continue;   // already stopping
+      throw e;
+    }
   }
   await env.DB.prepare('DELETE FROM paddle_customers WHERE account_id = ?').bind(accId).run();
   await env.DB.prepare('DELETE FROM paddle_subs WHERE account_id = ?').bind(accId).run();
@@ -335,53 +338,13 @@ async function paddleSigWhy(header, raw, secret) {
   return 'mismatch';
 }
 
-/* ---------- email sign-in: one-time link + 6-digit code ---------- */
-async function login(req, env) {
-  const {email} = await req.json();
-  const acc = await accountFor(env, email);
-  // Accounts with a password sign in with it (auth.js): an emailed code alone must not bypass the password.
-  if (await env.DB.prepare('SELECT 1 FROM passwords WHERE account_id = ?').bind(acc.id).first()) return json({error: 'password'}, 409);
-  // at most 3 live sign-ins per account: stops someone spamming the inbox or farming fresh codes to guess
-  const live = await env.DB.prepare('SELECT COUNT(*) AS n FROM logins WHERE account_id = ? AND expires > ?').bind(acc.id, Date.now()).first();
-  if (live && live.n >= 3) return new Response(null, {status: 204, headers: cors});
-  const code = String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
-  const link = rid('l_', 24);
-  await env.DB.prepare('INSERT INTO logins (link, account_id, code, expires, tries) VALUES (?, ?, ?, ?, 0)')
-    .bind(link, acc.id, code, Date.now() + 15 * 60000).run();
-  await fetch('https://api.resend.com/emails', {
-    method: 'POST', headers: {authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json'},
-    body: JSON.stringify({
-      from: 'SailHack <hello@sailhack.com>', to: acc.email, subject: 'Your SailHack sign-in',
-      text: `Tap to sign in: ${env.APP_URL}?signin=${link}\n\nOr type this code in the app: ${code}\n\nIt expires in 15 minutes.`
-    })
-  });
-  return new Response(null, {status: 204, headers: cors});
-}
-
-async function verify(req, env) {
-  const {email, code, link, device} = await req.json();
-  const row = link
-    ? await env.DB.prepare('SELECT * FROM logins WHERE link = ?').bind(link).first()
-    : await env.DB.prepare('SELECT l.* FROM logins l JOIN accounts a ON a.id = l.account_id WHERE a.email = ? ORDER BY expires DESC LIMIT 1').bind(normEmail(email)).first();
-  if (!row || row.expires < Date.now() || row.tries >= 5) return json({error: 'expired'}, 401);
-  if (!link) {   // wrong codes count across all of the account's live sign-ins, not per emailed code
-    const t = await env.DB.prepare('SELECT SUM(tries) AS n FROM logins WHERE account_id = ? AND expires > ?').bind(row.account_id, Date.now()).first();
-    if (t && t.n >= 5) return json({error: 'expired'}, 401);
-  }
-  if (!link && row.code !== String(code)) {
-    await env.DB.prepare('UPDATE logins SET tries = tries + 1 WHERE link = ?').bind(row.link).run();
-    return json({error: 'code'}, 401);
-  }
-  if (await env.DB.prepare('SELECT 1 FROM passwords WHERE account_id = ?').bind(row.account_id).first()) return json({error: 'password'}, 409);
-  await env.DB.prepare('DELETE FROM logins WHERE link = ?').bind(row.link).run();
-  const session = await addDevice(env, row.account_id, device);
-  return json({session, token: await tokenFor(env, row.account_id)});
-}
-
 async function addDevice(env, accountId, device, pendingTx = null) {
   const session = rid('s_', 24);
   await env.DB.prepare('INSERT INTO devices (session, account_id, device, last_seen, pending_tx) VALUES (?, ?, ?, ?, ?)')
     .bind(session, accountId, String(device || '').slice(0, 64), Date.now(), pendingTx).run();
+  // Tidy up: phones not seen for SESSION_DAYS, and email codes that have run out.
+  await env.DB.prepare('DELETE FROM devices WHERE last_seen < ?').bind(Date.now() - SESSION_DAYS * DAY).run();
+  await env.DB.prepare('DELETE FROM logins WHERE expires < ?').bind(Date.now()).run();
   // Keep the newest MAX_DEVICES phones signed in; older ones keep Pro until their token runs out.
   await env.DB.prepare(
     `DELETE FROM devices WHERE account_id = ?1 AND session NOT IN
@@ -393,7 +356,7 @@ async function addDevice(env, accountId, device, pendingTx = null) {
 /* ---------- token refresh ---------- */
 async function licence(req, env) {
   const {session} = await req.json();
-  const dev = await env.DB.prepare('SELECT * FROM devices WHERE session = ?').bind(session).first();
+  const dev = await env.DB.prepare('SELECT * FROM devices WHERE session = ? AND last_seen > ?').bind(String(session || ''), Date.now() - SESSION_DAYS * DAY).first();
   if (!dev) return json({error: 'signed out'}, 401);
   if (dev.pending_tx) return json({pending: true}, 202);   // payment not confirmed yet: the app retries
   await env.DB.prepare('UPDATE devices SET last_seen = ? WHERE session = ?').bind(Date.now(), session).run();
@@ -401,24 +364,33 @@ async function licence(req, env) {
 }
 
 /* ---------- the signed licence token ---------- */
-async function tokenFor(env, accountId) {
+const COMP_TOKEN_DAYS = 30;   // free-code Pro is issued 30 days at a time (the app refreshes at every online launch)
+
+/* What Pro the account has right now: {paid (ms, 0 = none), src}. Used for tokens and for the live data check. */
+async function entitlement(env, accountId) {
   const sub = await env.DB.prepare("SELECT paid_until AS t, status FROM subs WHERE account_id = ? AND status != 'ended' ORDER BY paid_until DESC LIMIT 1").bind(accountId).first();
   const grant = await env.DB.prepare(
     "SELECT g.until FROM grants g JOIN promos p ON p.code = g.promo WHERE g.account_id = ? AND g.revoked = 0 AND p.active = 1 ORDER BY g.until IS NULL DESC, g.until DESC LIMIT 1"
   ).bind(accountId).first();
   const tr = await env.DB.prepare('SELECT started FROM trials WHERE account_id = ?').bind(accountId).first();
   const now = Date.now(), paidSub = sub && sub.t || 0;
-  // A never-ending comp grant is issued as a rolling 1-year token. The phone refreshes it whenever it is
-  // online, so it never runs out in practice, but you can still revoke it (it then lapses within a year).
-  const paidGrant = !grant ? 0 : grant.until === null ? now + 365 * DAY : grant.until;
+  // A never-ending comp grant is issued as a rolling 30-day token, so turning a code off takes effect within a month
+  // even on a phone that stays offline (and at once for tide downloads, which check this live).
+  const paidGrant = !grant ? 0 : grant.until === null ? now + COMP_TOKEN_DAYS * DAY : Math.min(grant.until, now + COMP_TOKEN_DAYS * DAY);
   const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 7) * DAY : 0;
   const paid = Math.max(paidSub, paidGrant, trialEnd);
-  // No Pro: still sign a free account token, so the app knows offline that this phone is signed in.
-  if (paid < now) return sign(env, {sub: accountId, plan: 'free', exp: iso(now + 365 * DAY), iat: iso(now)});
+  if (paid < now) return {paid: 0, src: null, trialing: false};
   const src = paid === paidSub ? 'paddle' : paid === paidGrant ? 'comp' : 'trial';
-  const trialing = src === 'trial' || (src === 'paddle' && sub.status === 'trialing');
-  const grace = trialing ? 0 : (+env.GRACE_DAYS || 14) * DAY;   // a trial ends on its day, no grace
-  return sign(env, {sub: accountId, plan: 'pro', src, paid: iso(paid), exp: iso(paid + grace), iat: iso(now)});
+  return {paid, src, trialing: src === 'trial' || (src === 'paddle' && sub.status === 'trialing')};
+}
+// No grace for trials (old no-card trials and Paddle 7-day trials end on their day) or for rolling comp tokens.
+const graceFor = (env, e) => e.trialing || e.src === 'comp' ? 0 : (+env.GRACE_DAYS || 14) * DAY;
+
+async function tokenFor(env, accountId) {
+  const now = Date.now(), e = await entitlement(env, accountId), {paid, src} = e;
+  // No Pro: still sign a free account token, so the app knows offline that this phone is signed in.
+  if (!paid) return sign(env, {sub: accountId, plan: 'free', exp: iso(now + 365 * DAY), iat: iso(now)});
+  return sign(env, {sub: accountId, plan: 'pro', src, paid: iso(paid), exp: iso(paid + graceFor(env, e)), iat: iso(now)});
 }
 
 let keyP, keyV;
@@ -439,7 +411,11 @@ async function proToken(req, env) {
     const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
     if (!await crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, await keyV, bytes(sig), new TextEncoder().encode(body))) return false;
     const c = JSON.parse(new TextDecoder().decode(bytes(body)));
-    return c.plan === 'pro' && Date.now() <= Date.parse(c.exp + 'T23:59:59Z');
+    if (c.plan !== 'pro' || Date.now() > Date.parse(c.exp + 'T23:59:59Z')) return false;
+    // The token alone isn't enough: check the account still has Pro now (not deleted, code not turned off,
+    // not refunded), so tide and ADMIRALTY data stop when Pro stops, not when the token runs out.
+    const e = await entitlement(env, c.sub);
+    return !!e.paid && Date.now() <= e.paid + graceFor(env, e);
   } catch (e) { return false; }
 }
 
