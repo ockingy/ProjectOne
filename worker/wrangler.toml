@@ -38,5 +38,7 @@ GRACE_DAYS = "14"
 MAX_DEVICES = "3"
 TRIAL_DAYS = "7"   # only for old no-card trials; new trials are set on the Paddle trial prices
 PBKDF2_ITER = "100000"
+# Billing countries that may buy Pro: UK, Jersey, Guernsey, Isle of Man and the EU 27 (index.js countryGate).
+ALLOWED_COUNTRIES = "GB,JE,GG,IM,IE,AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE"
 # Secrets, set with `wrangler secret put NAME`:
 #   PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, SIGNING_JWK, RESEND_API_KEY
