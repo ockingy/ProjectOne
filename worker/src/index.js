@@ -14,7 +14,7 @@
      POST /login           {email}                          -> 204     emails a one-time link + 6-digit code
      POST /verify          {email, code} | {link}           -> {token, session}
      POST /licence         {session, device}                -> {token} refresh (called by the app when online)
-     POST /trial           {session}                        -> {token}  starts the one free Pro trial for this account
+     POST /trial           (retired: the 7-day trial now starts at checkout, card first; old no-card trials still count)
      POST /redeem          {code, email, device}            -> {session, token}  free (comp) codes, no payment
      GET  /data/stream/index.json                           -> which venues have tide files (public)
      GET  /data/stream/<venue>/latest.json                  -> 7 days of tidal stream + HW (Pro: Authorization: Bearer <licence token>)
@@ -70,7 +70,7 @@ export default {
       if (req.method === 'POST' && pathname === '/login') return login(req, env);
       if (req.method === 'POST' && pathname === '/verify') return verify(req, env);
       if (req.method === 'POST' && pathname === '/licence') return licence(req, env);
-      if (req.method === 'POST' && pathname === '/trial') return trial(req, env);
+      if (req.method === 'POST' && pathname === '/trial') return json({error: 'gone', why: 'the free trial is now taken at checkout'}, 410);
       if (req.method === 'POST' && pathname === '/redeem') return redeem(req, env);
       if (req.method === 'GET' && pathname.startsWith('/data/')) return data(req, env, pathname.slice(6));
       return json({error: 'not found'}, 404);
@@ -96,7 +96,7 @@ async function accountFor(env, email) {
 /* ---------- promo codes ----------
    One table (promos) holds every code, so there is one place to manage them:
      kind 'discount' -> a Paddle discount (e.g. 20% or 50% off the first year, 50% off the first month)
-     kind 'trial'    -> first month free: checkout uses PRICE_MONTH_TRIAL (card taken, first charge after 1 month)
+     kind 'trial'    -> kept for old codes; every first subscription now gets the 7-day trial anyway
      kind 'comp'     -> free Pro for testers and friends, no payment; lasts until you revoke it */
 async function findPromo(env, code) {
   const p = await env.DB.prepare('SELECT * FROM promos WHERE code = ?').bind(String(code || '').trim().toUpperCase()).first();
@@ -152,10 +152,12 @@ async function checkout(req, env) {
     return json({error: 'active'}, 409);                     // already subscribed: manage it in the Paddle portal instead
   const promo = code ? await findPromo(env, code) : null;
   if (code && (!promo || promo.kind === 'comp' || (promo.plan && promo.plan !== plan))) return json({error: 'code'}, 400);
-  if (promo && promo.kind === 'trial' && await env.DB.prepare('SELECT 1 FROM subs WHERE account_id = ?').bind(accId).first())
-    return json({error: 'code'}, 400);                       // first month free is for a first subscription only
+  // 7 days free, card first: a first subscription uses the trial price for its plan (Paddle takes the card,
+  // charges nothing today, and the first payment is after the trial unless they cancel). One trial per account.
+  const trialOk = await canTrial(env, accId);
   let price = plan === 'month' ? env.PRICE_MONTH : env.PRICE_YEAR;
-  if (promo && promo.kind === 'trial') price = env.PRICE_MONTH_TRIAL;        // first month free: a monthly price with a 1-month trial
+  const trialPrice = plan === 'month' ? env.PRICE_MONTH_TRIAL : env.PRICE_YEAR_TRIAL;
+  if (trialOk && env.PRICE_MONTH_TRIAL && env.PRICE_YEAR_TRIAL) price = trialPrice;   // both set, so the app and checkout agree
   const tx = await paddle(env, 'POST', '/transactions', {
     items: [{price_id: price, quantity: 1}],
     customer_id: await paddleCustomer(env, accId),
@@ -164,6 +166,9 @@ async function checkout(req, env) {
   });
   return json({url: tx.data.checkout && tx.data.checkout.url});
 }
+
+/* A first subscription gets the free trial; any earlier subscription (even a cancelled trial) uses it up. */
+const canTrial = async (env, accId) => !await env.DB.prepare('SELECT 1 FROM subs WHERE account_id = ?').bind(accId).first();
 
 /* The account's Paddle customer, made on first checkout (so the email is filled in and receipts go to it). */
 async function paddleCustomer(env, accId) {
@@ -186,16 +191,16 @@ async function planInfo(req, env) {
   const sub = await env.DB.prepare("SELECT s.*, p.interval, p.renews FROM subs s LEFT JOIN paddle_subs p ON p.sub_id = s.id WHERE s.account_id = ? AND s.status != 'ended' ORDER BY s.paid_until DESC LIMIT 1").bind(accId).first();
   const tr = await env.DB.prepare('SELECT started FROM trials WHERE account_id = ?').bind(accId).first();
   const grant = await env.DB.prepare("SELECT g.until, p.label FROM grants g JOIN promos p ON p.code = g.promo WHERE g.account_id = ? AND g.revoked = 0 AND p.active = 1 ORDER BY g.until IS NULL DESC, g.until DESC LIMIT 1").bind(accId).first();
-  const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 14) * DAY : 0;
+  const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 7) * DAY : 0;
   const cust = await env.DB.prepare('SELECT 1 FROM paddle_customers WHERE account_id = ?').bind(accId).first();
   return json({
     sub: sub ? {status: sub.status, until: iso(sub.paid_until), interval: sub.interval || null, renews: !!sub.renews} : null,
     comp: grant ? {until: grant.until ? iso(grant.until) : null, label: grant.label} : null,
     trial: tr ? {ends: iso(trialEnd), active: trialEnd > now} : null,
-    canTrial: !tr,
+    canTrial: !!(env.PRICE_MONTH_TRIAL && env.PRICE_YEAR_TRIAL) && await canTrial(env, accId),
     manage: !!cust,
     admin: await isAdmin(env, accId),
-    trialDays: +env.TRIAL_DAYS || 14
+    trialDays: +env.TRIAL_DAYS || 7
   });
 }
 
@@ -395,20 +400,9 @@ async function licence(req, env) {
   return json({token: await tokenFor(env, dev.account_id)});
 }
 
-/* ---------- free trial: needs a signed-in account (email confirmed), one per account ---------- */
-async function trial(req, env) {
-  const {session} = await req.json();
-  const dev = await env.DB.prepare('SELECT * FROM devices WHERE session = ?').bind(session).first();
-  if (!dev || dev.pending_tx) return json({error: 'signed out'}, 401);
-  await env.DB.prepare('INSERT OR IGNORE INTO trials (account_id, started) VALUES (?, ?)').bind(dev.account_id, Date.now()).run();
-  const t = await env.DB.prepare('SELECT started FROM trials WHERE account_id = ?').bind(dev.account_id).first();
-  const used = t.started + (+env.TRIAL_DAYS || 14) * DAY < Date.now();
-  return json({token: await tokenFor(env, dev.account_id), trialUsed: used});
-}
-
 /* ---------- the signed licence token ---------- */
 async function tokenFor(env, accountId) {
-  const sub = await env.DB.prepare("SELECT MAX(paid_until) AS t FROM subs WHERE account_id = ? AND status != 'ended'").bind(accountId).first();
+  const sub = await env.DB.prepare("SELECT paid_until AS t, status FROM subs WHERE account_id = ? AND status != 'ended' ORDER BY paid_until DESC LIMIT 1").bind(accountId).first();
   const grant = await env.DB.prepare(
     "SELECT g.until FROM grants g JOIN promos p ON p.code = g.promo WHERE g.account_id = ? AND g.revoked = 0 AND p.active = 1 ORDER BY g.until IS NULL DESC, g.until DESC LIMIT 1"
   ).bind(accountId).first();
@@ -417,12 +411,13 @@ async function tokenFor(env, accountId) {
   // A never-ending comp grant is issued as a rolling 1-year token. The phone refreshes it whenever it is
   // online, so it never runs out in practice, but you can still revoke it (it then lapses within a year).
   const paidGrant = !grant ? 0 : grant.until === null ? now + 365 * DAY : grant.until;
-  const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 14) * DAY : 0;
+  const trialEnd = tr ? tr.started + (+env.TRIAL_DAYS || 7) * DAY : 0;
   const paid = Math.max(paidSub, paidGrant, trialEnd);
   // No Pro: still sign a free account token, so the app knows offline that this phone is signed in.
   if (paid < now) return sign(env, {sub: accountId, plan: 'free', exp: iso(now + 365 * DAY), iat: iso(now)});
   const src = paid === paidSub ? 'paddle' : paid === paidGrant ? 'comp' : 'trial';
-  const grace = src === 'trial' ? 0 : (+env.GRACE_DAYS || 14) * DAY;   // a trial ends on its day, no grace
+  const trialing = src === 'trial' || (src === 'paddle' && sub.status === 'trialing');
+  const grace = trialing ? 0 : (+env.GRACE_DAYS || 14) * DAY;   // a trial ends on its day, no grace
   return sign(env, {sub: accountId, plan: 'pro', src, paid: iso(paid), exp: iso(paid + grace), iat: iso(now)});
 }
 
