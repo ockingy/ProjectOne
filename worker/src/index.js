@@ -371,7 +371,7 @@ async function countryGate(env, type, d, acc) {
       'Sorry: SailHack Pro is only sold to customers whose billing address is in the UK, the Channel Islands, the Isle of Man ' +
       'or the EU, and its tides and maps cover UK and Irish waters only. Your order with a billing address in ' + country +
       ' has been cancelled. If a payment was taken, it is refunded in full and reaches your card in 5 to 10 working days.' +
-      '\n\nThe free start tools are still yours to use. Questions: reply to this email.\n\nSailHack');
+      '\n\nQuestions: reply to this email.\n\nSailHack');
   }
   return country;
 }
