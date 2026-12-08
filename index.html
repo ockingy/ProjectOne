@@ -380,7 +380,7 @@ html.signed #gate{display:none}
   </div>
   <div data-gv="signup" hidden>
     <h2>Create your account</h2>
-    <p class="hint" style="margin:0">Free. The timer, line ping, distance to line, wind and line bias are free for good.</p>
+    <p class="hint" style="margin:0">Start with 7 days free, then £21.99 a year or £3.99 a month. Cancel any time.</p>
     <label class="l" for="gEmail2">EMAIL</label><input type="text" id="gEmail2" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false">
     <label class="l" for="gPass2">PASSWORD</label><input type="password" id="gPass2" autocomplete="new-password">
     <div class="pwbar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -610,7 +610,7 @@ html.signed #gate{display:none}
   <div class="card" id="acctCard">
     <h2>Account</h2>
     <p class="hint" id="acctWho" style="margin:4px 0 8px"></p>
-    <div id="acctPlan" class="ps-plan"><b id="apTitle">FREE PLAN</b><span class="hint" id="apSub"></span></div>
+    <div id="acctPlan" class="ps-plan"><b id="apTitle">NO PLAN</b><span class="hint" id="apSub"></span></div>
     <div class="grid2" style="margin:8px 0"><button id="apUp">UPGRADE</button><button id="apCode">HAVE A CODE?</button></div>
     <button id="apManage" class="wide-btn" hidden style="margin:0 0 8px">MANAGE OR CANCEL SUBSCRIPTION</button>
     <div id="tcCard" class="ps-plan" hidden style="margin:0 0 8px">
@@ -861,7 +861,7 @@ html.signed #gate{display:none}
     <h2>SailHack Pro</h2>
     <p class="mid-read" id="psWhy" style="text-align:left;font-size:16px;margin:0 0 6px"></p>
     <ul class="hint" id="psList" style="margin:0 0 10px;padding-left:18px;font-size:14px;line-height:1.5">
-      <li>Tacks, laylines, lifts and headers</li><li>Mark 1, the course and tide AUTO</li>
+      <li>Start timer, line ping, distance and time to burn</li><li>Wind, line bias, tacks, laylines, lifts and headers</li><li>Mark 1, the course and tide AUTO</li>
       <li>Saved races, replay and GPX</li><li>Club start lines</li>
     </ul>
     <p class="ps-note" id="psNote" hidden></p>
@@ -984,7 +984,7 @@ html.signed #gate{display:none}
 
 <script>
 'use strict';
-const VERSION = '1.24.0';
+const VERSION = '1.25.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -4100,7 +4100,21 @@ const PAYWALL_ON = false;
 const paywallOn = () => { try { return PAYWALL_ON || localStorage.getItem('sl.paywall') === '1'; } catch (e) { return PAYWALL_ON; } };
 let proSeen = false;
 const isPro = () => { if (proTok()) proSeen = true; return proSeen; };
-function proClasses(){ document.documentElement.classList.toggle('paywall', paywallOn()); document.documentElement.classList.toggle('pro', isPro()); }
+// No free tier: a signed-in account without Pro (trial, plan or code) sees only the Pro sheet and SETTINGS.
+// isPro() is sticky for the session, so a plan that lapses mid-race never locks the app until the next launch.
+const proLocked = () => paywallOn() && document.documentElement.classList.contains('signed') && !isPro();
+function proClasses(){
+  document.documentElement.classList.toggle('paywall', paywallOn()); document.documentElement.classList.toggle('pro', isPro());
+  document.documentElement.classList.toggle('locked', proLocked());
+  if (proLocked() && activeTab !== 'setup' && $('proSheet').hidden) { openPro(null); PS.lockOpen = true; }
+  else if (!proLocked() && PS.lockOpen) { PS.lockOpen = false; $('proSheet').hidden = true; setText($('psClose'), 'NOT NOW'); }
+}
+// Locked: the RACE and COURSE tabs open the Pro sheet instead.
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-tab]');
+  if (!b || b.dataset.tab === 'setup' || !proLocked()) return;
+  e.preventDefault(); e.stopImmediatePropagation(); openPro(null);
+}, true);
 // Gate: a tap on a [data-pro] control opens the upgrade sheet instead (capture phase, before its own handler).
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-pro]');
@@ -4114,6 +4128,7 @@ function psRender(){
   const off = !navigator.onLine, pl = PS.plan, p = PS.promo, pro = !!proTok();
   const canTrial = !pro && (!pl || pl.canTrial) && !(p && p.kind === 'comp');
   $('psTrialSub').hidden = !canTrial;
+  if (proLocked()) setText($('psWhy'), pl && !pl.canTrial ? 'Choose a plan to keep using SailHack.' : 'Start your 7 days free to use SailHack.');
   $('psFree').hidden = !(p && p.kind === 'comp');
   $('psBuy').hidden = pro || !!(p && p.kind === 'comp');
   $('psYear').hidden = !!(p && p.plan === 'month'); $('psMonth').hidden = !!(p && p.plan === 'year');
@@ -4121,7 +4136,7 @@ function psRender(){
   $('psYear').firstChild.textContent = dY ? 'YEARLY · £21.99' : '£21.99 / YEAR'; setText($('psYear').lastChild, dY ? p.label : canTrial ? '7 days free · save 54%' : 'save 54%');
   $('psMonth').firstChild.textContent = dM ? 'MONTHLY · £3.99' : '£3.99 / MONTH'; setText($('psMonth').lastChild, dM ? p.label : canTrial ? '7 days free' : '\u00a0');
   $$('#proSheet button').forEach(b => { if (b.id !== 'psClose' && b.id !== 'psCodeBtn') b.disabled = off || PS.busy; });
-  if (off) psNote('You’re offline. Start a trial or upgrade when you have signal. The timer and line ping keep working.');
+  if (off) psNote('You’re offline. Start your trial or a plan when you have signal.');
   else if (pro) psNote('Pro is on for this phone' + (acctClaims && acctClaims.paid ? ' · until ' + fmtDay(acctClaims.paid) : ''), true);
   else if (p) psNote('✓ ' + p.label, true);
   else psNote('');
@@ -4132,15 +4147,18 @@ async function psPlan(){
   return PS.plan;
 }
 function openPro(feature, code){
-  setText($('psWhy'), feature ? feature + (/s$| and /.test(feature) ? ' are' : ' is') + ' part of SailHack Pro.' : 'Everything for racing, on top of the free start tools.');
+  const lock = proLocked();
+  setText($('psWhy'), lock ? (PS.plan && !PS.plan.canTrial ? 'Choose a plan to keep using SailHack.' : 'Start your 7 days free to use SailHack.') :
+    feature ? feature + (/s$| and /.test(feature) ? ' are' : ' is') + ' part of SailHack Pro.' : 'Everything for racing, in one app.');
+  setText($('psClose'), lock ? 'ACCOUNT SETTINGS' : 'NOT NOW');
   PS.plan = acctState().plan || null; psMsg(''); $('psCodeRow').hidden = !code; if (code) $('psCode').value = code;
   psRender(); $('proSheet').hidden = false;
   psPlan().then(psRender);
   if (code) psApply();
 }
 const openStreamPro = () => openPro('Tide AUTO');
-$('psClose').onclick = () => { $('proSheet').hidden = true; };
-$('proSheet').addEventListener('click', e => { if (e.target.id === 'proSheet') $('proSheet').hidden = true; });
+$('psClose').onclick = () => { $('proSheet').hidden = true; if (proLocked()) setTab('setup'); };
+$('proSheet').addEventListener('click', e => { if (e.target.id === 'proSheet' && !proLocked()) $('proSheet').hidden = true; });
 window.addEventListener('online', () => { if (!$('proSheet').hidden) psRender(); });
 window.addEventListener('offline', () => { if (!$('proSheet').hidden) psRender(); });
 $('psCodeBtn').onclick = () => { $('psCodeRow').hidden = !$('psCodeRow').hidden; if (!$('psCodeRow').hidden) $('psCode').focus(); };
@@ -4208,14 +4226,14 @@ async function checkoutReturn(){
 function fmtDay(d){ const t = Date.parse(d + 'T12:00:00Z'); return isNaN(t) ? d : new Date(t).toLocaleDateString([], {weekday:'short', day:'numeric', month:'short', year:'numeric'}); }
 function planUI(){
   const pl = acctState().plan, c = acctClaims, pro = !!proTok();
-  let t = 'FREE PLAN', sub = paywallOn() ? 'Timer, line ping, distance, burn, wind and line bias.' : '';
+  let t = 'NO PLAN', sub = paywallOn() ? (pl && pl.canTrial === false ? 'Choose a plan to use SailHack.' : 'Start your 7 days free to use SailHack.') : '';
   if (pl && pl.sub && pro && pl.sub.status === 'trialing') { t = 'PRO TRIAL'; sub = (pl.sub.interval === 'month' ? 'Monthly' : 'Yearly') + ' · ' + (pl.sub.renews ? 'first payment ' + fmtDay(pl.sub.until) + ' · cancel before then to pay nothing' : 'ends ' + fmtDay(pl.sub.until) + ' · won’t renew'); }
   else if (pl && pl.sub && pro) { t = 'SAILHACK PRO'; sub = (pl.sub.interval === 'month' ? 'Monthly' : pl.sub.interval === 'year' ? 'Yearly' : 'Paid') + ' · Pro until ' + fmtDay(pl.sub.until) + (pl.sub.renews ? ' · renews automatically' : ' · won’t renew'); }
   else if (pro && c && c.src === 'comp') { t = 'SAILHACK PRO'; sub = (pl && pl.comp && pl.comp.label) || 'Free Pro'; }
   else if (pro && c && c.src === 'trial') { t = 'PRO TRIAL'; sub = 'Ends ' + fmtDay(c.paid); }
   else if (pro) { t = 'SAILHACK PRO'; sub = 'Pro until ' + (c ? fmtDay(c.paid) : ''); }
   setText($('apTitle'), t); setText($('apSub'), sub);
-  $('apUp').hidden = pro && !(c && c.src === 'trial'); $('apUp').textContent = c && c.src === 'trial' && pro ? 'KEEP PRO' : 'UPGRADE';
+  $('apUp').hidden = pro && !(c && c.src === 'trial'); $('apUp').textContent = c && c.src === 'trial' && pro ? 'KEEP PRO' : pro ? 'UPGRADE' : pl && pl.canTrial === false ? 'CHOOSE A PLAN' : 'START 7 DAYS FREE';
   $('apManage').hidden = !(pl && pl.manage);
   const adm = !!(pl && pl.admin); if (adm && $('tcCard').hidden) tcCall('list'); $('tcCard').hidden = !adm;
 }
@@ -4264,7 +4282,7 @@ function proEndedUI(){
   const ended = paywallOn() && st.wasPro && c && c.plan !== 'pro';
   if (c) { st.wasPro = c.plan === 'pro' ? (c.src || 'pro') : (ended ? st.wasPro : null); save('sl.pro', st); }
   if (!ended) return;
-  setText($('pbTxt'), (st.wasPro === 'trial' ? 'Pro trial ended' : 'Pro ended') + ' · the start tools are still free');
+  setText($('pbTxt'), (st.wasPro === 'trial' ? 'Your trial has ended' : 'Your plan has ended') + ' · choose a plan to keep using SailHack');
   $('proBanner').hidden = false;
 }
 $('pbUp').onclick = () => openPro(null);
@@ -5224,7 +5242,7 @@ async function acctDevices(signout){
 }
 $('acctDevBtn').onclick = () => { const row = $('acctDevRow'); row.hidden = !row.hidden; if (!row.hidden) acctDevices(); };
 $('acctDevOut').onclick = () => { if (confirmTap($('acctDevOut'))) acctDevices('others'); };
-function acctForget(){ const st = acctState(); st.token = null; st.session = null; st.plan = null; st.wasPro = null; save('sl.pro', st); acctClaims = null; }
+function acctForget(){ proSeen = false; const st = acctState(); st.token = null; st.session = null; st.plan = null; st.wasPro = null; save('sl.pro', st); acctClaims = null; }
 $('acctOut').onclick = async () => {
   if (!navigator.onLine) return gMsg('acctMsg', 'You need signal to sign back in, so sign out when you are online.');
   try { await acctPost('/signout', {session:acctState().session}); } catch (e) {}
