@@ -265,7 +265,14 @@ async function paddleWebhook(req, env) {
   const raw = await req.text();
   if (!await paddleSigOk(req.headers.get('paddle-signature'), raw, env.PADDLE_WEBHOOK_SECRET)) return json({error: 'sig'}, 401);
   const ev = JSON.parse(raw), d = ev.data || {}, at = Date.parse(ev.occurred_at) || Date.now();
-  const acc = d.custom_data && d.custom_data.account_id;
+  // Our account id rides in custom_data; if Paddle didn't copy it onto this object, fall back to the
+  // Paddle customer we made for the account at checkout.
+  let acc = d.custom_data && d.custom_data.account_id;
+  if (!acc && d.customer_id) {
+    const c = await env.DB.prepare('SELECT account_id FROM paddle_customers WHERE customer_id = ?').bind(d.customer_id).first();
+    acc = c && c.account_id;
+  }
+  console.log('paddle', ev.event_type, d.id, d.status || '', acc ? 'account found' : 'no account');
   if (ev.event_type && ev.event_type.startsWith('subscription.') && acc) {
     if (!await env.DB.prepare('SELECT 1 FROM accounts WHERE id = ?').bind(acc).first()) return json({ok: true});   // deleted account
     const paid = d.current_billing_period ? Date.parse(d.current_billing_period.ends_at) : Date.now();
