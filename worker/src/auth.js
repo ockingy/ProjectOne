@@ -15,7 +15,7 @@
    Passwords: PBKDF2-SHA256 with a random salt (WebCrypto). Ten wrong passwords (at sign-in, confirm, change password
    or delete account) lock the account for 15 minutes. A phone not seen for SESSION_DAYS is signed out. */
 
-export const TERMS_VERSION = 1;
+export const TERMS_VERSION = 2;   // 2: who can buy Pro and where SailHack works
 export const SESSION_DAYS = 90;   // a phone that hasn't opened the app online for this long must sign in again   // bump when the terms change; the app asks again
 const MIN_LEN = 10;
 const COMMON = new Set(['password12', 'password123', '1234567890', '0123456789', 'qwertyuiop', 'sailhack123', 'iloveyou12',

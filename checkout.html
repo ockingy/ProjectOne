@@ -37,17 +37,30 @@
   try { cfg = await (await fetch(API + '/checkout/config', {cache: 'no-store'})).json(); } catch (e) {}
   if (!cfg || !cfg.token) return fail('Checkout isn’t switched on yet.');
   if (cfg.sandbox) Paddle.Environment.set('sandbox');
-  let paid = false;
+  let paid = false, blocked = false;
+  // Who can buy Pro: the buyer's billing country must be allowed (UK, Channel Islands, Isle of Man, EU). Paddle
+  // has no setting for this, so close the checkout as soon as another country is entered, before the card step.
+  // The licence Worker checks again and cancels anything that gets past this.
+  const allowed = Array.isArray(cfg.countries) ? cfg.countries : null;
+  const countryOf = ev => { const c = ev.data && ev.data.customer; return c && c.address && c.address.country_code; };
   Paddle.Initialize({
     token: cfg.token,
     checkout: {settings: {displayMode: 'overlay', theme: 'dark', allowLogout: false, locale: 'en'}},
     eventCallback: ev => {
+      const country = countryOf(ev);
+      if (!paid && allowed && country && !allowed.includes(String(country).toUpperCase())) {
+        blocked = true;
+        Paddle.Checkout.close();
+        $('h').textContent = 'Sorry, SailHack Pro isn’t sold there';
+        $('m').textContent = 'SailHack Pro is sold to sailors with a billing address in the UK, the Channel Islands, the Isle of Man or the EU, and its tides and maps cover UK and Irish waters only. Nothing has been charged.';
+        return;
+      }
       if (ev.name === 'checkout.completed') {
         paid = true;
         $('h').textContent = 'Thanks! Finishing your purchase…'; $('m').textContent = 'Taking you back to SailHack.';
         $('back').className = 'btn go'; $('back').href = './?checkout=done';
         setTimeout(done, 2500);
-      } else if (ev.name === 'checkout.closed' && !paid) {
+      } else if (ev.name === 'checkout.closed' && !paid && !blocked) {
         $('h').textContent = 'Checkout closed'; $('m').textContent = 'Nothing was charged.';
       }
     }
