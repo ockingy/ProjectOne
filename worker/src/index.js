@@ -263,9 +263,22 @@ async function paddle(env, method, path, body) {
    Events can arrive out of order or twice, so a row only changes for a newer occurred_at. */
 async function paddleWebhook(req, env) {
   const raw = await req.text();
-  if (!await paddleSigOk(req.headers.get('paddle-signature'), raw, env.PADDLE_WEBHOOK_SECRET)) return json({error: 'sig'}, 401);
+  const why = await paddleSigWhy(req.headers.get('paddle-signature'), raw, env.PADDLE_WEBHOOK_SECRET);
+  if (why) {
+    // Safe diagnostics only: never the secret, just its shape, so a wrong or padded copy is easy to spot.
+    const sec = env.PADDLE_WEBHOOK_SECRET || '';
+    console.log('paddle sig fail', why, 'secret len', sec.length, 'trimmed len', sec.trim().length, 'pdl_ntfset_', sec.trim().startsWith('pdl_ntfset_'));
+    return json({error: 'sig', why, secretLength: sec.trim().length, secretPrefixOk: sec.trim().startsWith('pdl_ntfset_')}, 401);
+  }
   const ev = JSON.parse(raw), d = ev.data || {}, at = Date.parse(ev.occurred_at) || Date.now();
-  const acc = d.custom_data && d.custom_data.account_id;
+  // Our account id rides in custom_data; if Paddle didn't copy it onto this object, fall back to the
+  // Paddle customer we made for the account at checkout.
+  let acc = d.custom_data && d.custom_data.account_id;
+  if (!acc && d.customer_id) {
+    const c = await env.DB.prepare('SELECT account_id FROM paddle_customers WHERE customer_id = ?').bind(d.customer_id).first();
+    acc = c && c.account_id;
+  }
+  console.log('paddle', ev.event_type, d.id, d.status || '', acc ? 'account found' : 'no account');
   if (ev.event_type && ev.event_type.startsWith('subscription.') && acc) {
     if (!await env.DB.prepare('SELECT 1 FROM accounts WHERE id = ?').bind(acc).first()) return json({ok: true});   // deleted account
     const paid = d.current_billing_period ? Date.parse(d.current_billing_period.ends_at) : Date.now();
@@ -294,14 +307,27 @@ async function paddleWebhook(req, env) {
   return json({ok: true});
 }
 
-async function paddleSigOk(header, raw, secret) {
-  if (!header) return false;
-  const parts = Object.fromEntries(header.split(';').map(p => p.split('=')));
-  if (!parts.ts || !parts.h1 || Math.abs(Date.now() / 1000 - +parts.ts) > 300) return false;
+// Returns '' when the Paddle-Signature header is valid, else a short reason (shown in Paddle's delivery log).
+// Header: ts=<unix>;h1=<hex>[;h1=<hex>] (more than one h1 while a secret is being rotated).
+async function paddleSigWhy(header, raw, secret) {
+  secret = (secret || '').trim();
+  if (!secret) return 'nosecret';
+  if (!header) return 'noheader';
+  let ts = '', h1s = [];
+  for (const part of header.split(';')) {
+    const k = part.slice(0, part.indexOf('=')).trim(), v = part.slice(part.indexOf('=') + 1).trim();
+    if (k === 'ts') ts = v; else if (k === 'h1') h1s.push(v.toLowerCase());
+  }
+  if (!ts || !h1s.length) return 'badheader';
+  if (Math.abs(Date.now() / 1000 - +ts) > 300) return 'skew';
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
-  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(parts.ts + ':' + raw));
-  const hex = [...new Uint8Array(mac)].map(b => b.toString(16).padStart(2, '0')).join('');
-  return hex.length === parts.h1.length && crypto.subtle.timingSafeEqual(new TextEncoder().encode(hex), new TextEncoder().encode(parts.h1));
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ts + ':' + raw));
+  const hex = new TextEncoder().encode([...new Uint8Array(mac)].map(b => b.toString(16).padStart(2, '0')).join(''));
+  for (const h of h1s) {
+    const got = new TextEncoder().encode(h);
+    if (got.length === hex.length && crypto.subtle.timingSafeEqual(hex, got)) return '';
+  }
+  return 'mismatch';
 }
 
 /* ---------- email sign-in: one-time link + 6-digit code ---------- */

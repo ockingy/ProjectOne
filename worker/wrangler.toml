@@ -16,10 +16,10 @@ bucket_name = "sailhack-data"
 
 [vars]
 PADDLE_API = "https://sandbox-api.paddle.com"   # switch to https://api.paddle.com for live
-PADDLE_CLIENT_TOKEN = ""   # Paddle > Developer tools > Authentication > client-side token (test_... in sandbox, live_... later). Not secret.
-PRICE_YEAR = "pri_REPLACE_year_1999_gbp"
-PRICE_MONTH = "pri_REPLACE_month_299_gbp"
-PRICE_MONTH_TRIAL = "pri_REPLACE_month_299_gbp_1_month_trial"
+PADDLE_CLIENT_TOKEN = "test_64a7439d4bcb8279b61022abffa"   # Paddle > Developer tools > Authentication > client-side token (test_... in sandbox, live_... later). Not secret.
+PRICE_YEAR = "pri_01m99bm7x8a2020rb5mxrxt95s"
+PRICE_MONTH = "pri_01m99bp7nstdz9tebxdw3ft11z"
+PRICE_MONTH_TRIAL = "pri_01m99bhw6h6xaxf98871j00sjc"
 APP_URL = "https://sailhack.com/"
 GRACE_DAYS = "14"
 MAX_DEVICES = "3"
