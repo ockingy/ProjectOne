@@ -198,6 +198,16 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 #scr-view.active{display:flex;flex-direction:column;height:var(--raceH,70vh)}
 #scr-view .col-a{flex:1;display:flex;flex-direction:column;min-height:0}
 .mapwrap{flex:1;min-height:140px;position:relative}
+/* map zoom: +, − and FIT (back to the automatic framing), big enough for a wet thumb */
+.zm{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:19;display:flex;flex-direction:column;gap:8px}
+.zm.row{flex-direction:row;top:auto;bottom:26px;transform:none}
+.zm button{width:52px;height:52px;min-height:52px;padding:0;border-radius:14px;border:2px solid var(--line);background:var(--panel);color:var(--fg);font-size:30px;font-weight:800;line-height:1;opacity:.92;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.zm button.fit{font-size:13px;letter-spacing:.04em;opacity:.45}
+.zm button.fit small{font-size:11px;font-weight:800;margin-top:2px}
+.zm button.fit.on{opacity:1;background:var(--accent);color:var(--bg);border-color:var(--accent)}
+body.contrast .zm button{border-width:3px;opacity:1}
+.pvwrap{position:relative}
+.pvwrap .zm{top:auto;bottom:28px;transform:none}
 .tbar{display:flex;gap:6px;align-items:stretch;margin:4px 0 6px}
 .tclock{flex:1.5;background:var(--panel);border:2px solid var(--line);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;padding:2px}
 #timer{font-size:min(10vw,46px);line-height:1;white-space:nowrap}
@@ -462,7 +472,7 @@ html.signed #gate{display:none}
     <button id="chTacks" data-pro="Tacks and laylines">TACKS<small>not set</small></button>
     <button id="chSetup" aria-label="Setup checklist">SETUP<small>0/4 set</small></button>
   </div>
-  <div class="mapwrap"><canvas id="viewCanvas"></canvas><div id="tackBanner" hidden></div><div id="venueBanner" hidden><span id="vbTxt"></span><button id="vbSave" class="vn-go">RETRY</button><button id="vbNo" aria-label="Not now">✕</button></div><div id="pvBanner" class="vbanner" hidden><span>Not at the water yet? See your venue</span><button id="pvbGo" class="vn-go">PREVIEW</button><button id="pvbNo" aria-label="Not now">✕</button></div></div>
+  <div class="mapwrap"><canvas id="viewCanvas"></canvas><div class="zm" id="vZoom" hidden><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" class="fit" aria-label="Back to the automatic zoom">FIT</button></div><div id="tackBanner" hidden></div><div id="venueBanner" hidden><span id="vbTxt"></span><button id="vbSave" class="vn-go">RETRY</button><button id="vbNo" aria-label="Not now">✕</button></div><div id="pvBanner" class="vbanner" hidden><span>Not at the water yet? See your venue</span><button id="pvbGo" class="vn-go">PREVIEW</button><button id="pvbNo" aria-label="Not now">✕</button></div></div>
  </div>
  <div class="col-b">
   <div id="vStatus">ping both ends</div>
@@ -816,7 +826,7 @@ html.signed #gate{display:none}
   <div class="sheet-in">
     <h2>Venue preview <span class="hint" id="pvSub"></span></h2>
     <div class="bname" id="pvName" style="font-size:22px;font-weight:800;margin:0 0 4px"></div>
-    <canvas id="pvCanvas" style="width:100%;height:50vh;display:block;border-radius:12px;background:var(--bg)"></canvas>
+    <div class="pvwrap"><canvas id="pvCanvas" style="width:100%;height:50vh;display:block;border-radius:12px;background:var(--bg);touch-action:none"></canvas><div class="zm" id="pvZm"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" class="fit" aria-label="Back to the whole view">FIT</button></div></div>
     <p class="hint" id="pvNote" style="margin:6px 0"></p>
     <p class="hint" style="margin:0 0 6px">Tap the map to add a tidal diamond, or the stream you know for a spot. The start line and Mark 1 are a sample. On the day, ping the real ends as you sail past them and pick Mark 1 from the buoys.</p>
     <div class="grid3 chbar" id="pvCh" style="margin-top:6px"><button data-ch="go" data-w="pv" style="grid-column:1/-1">DRAW A CHANNEL</button><button data-ch="undo" data-w="pv" hidden>UNDO</button><button data-ch="done" data-w="pv" class="vn-go" hidden>DONE</button><button data-ch="cancel" data-w="pv" hidden>CANCEL</button></div>
@@ -991,7 +1001,7 @@ html.signed #gate{display:none}
 
 <script>
 'use strict';
-const VERSION = '1.25.2';
+const VERSION = '1.25.3';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -2127,7 +2137,7 @@ function render(c, rem){
 /* ---------------- RACE map ----------------
    Pre-start: line across the screen, course side up, framed on the line and the boat.
    Racing: turned so the mean wind blows from the top, framed on the whole beat (or the next mark downwind). */
-const view = {k:null, cx:null, cy:null, mode:'COURSE', modeT:0, peekUntil:0, hits:[], anchor:null, markKey:null, markPos:null, anim:null};
+const view = {k:null, cx:null, cy:null, uz:1, mode:'COURSE', modeT:0, peekUntil:0, hits:[], anchor:null, markKey:null, markPos:null, anim:null};
 const lay = k => !S.layers || S.layers[k] !== false;
 function cssVar(n){ return getComputedStyle(document.body).getPropertyValue(n).trim(); }
 function implNow(){ return lastImpl && Date.now() - lastImpl.t < 90000 ? lastImpl.w : null; }
@@ -2165,6 +2175,7 @@ function renderView(c, rem, up){
   // world reference: the pin once the line is set, otherwise the first fix
   if (!g && !view.anchor && fixFresh()) view.anchor = {lat:fix.lat, lon:fix.lon};
   const ref = g ? g.ref : view.anchor;
+  $('vZoom').hidden = !ref; $('vZoom').classList.toggle('row', h < 200); zoomUI($('vZoom'), view.uz);
   if (!ref) {
     ctx.fillStyle = col.muted; ctx.font = '700 16px system-ui,sans-serif';
     ctx.fillText('Waiting for GPS…', w/2, h/2);
@@ -2239,8 +2250,12 @@ function renderView(c, rem, up){
   let y0 = Math.min(...pts.map(p => p.y)) - pad, y1 = Math.max(...pts.map(p => p.y)) + pad;
   const minSpan = 24; if (x1 - x0 < minSpan) { const m = (x0 + x1)/2; x0 = m - minSpan/2; x1 = m + minSpan/2; } if (y1 - y0 < minSpan) { const m = (y0 + y1)/2; y0 = m - minSpan/2; y1 = m + minSpan/2; }
   const mL = 34, mR = racing && RC.leg === 'UP' && lay('strip') ? 62 : 30, mT = racing && RC.leg === 'UP' ? 86 : 58, mB = 34;
-  const kT = Math.min((w - mL - mR)/(x1 - x0), (h - mT - mB)/(y1 - y0), 10);
-  const cxT = (x0 + x1)/2 - (mR - mL)/2/kT, cyT = (y0 + y1)/2 + (mT - mB)/2/kT;
+  const kT = Math.min((w - mL - mR)/(x1 - x0), (h - mT - mB)/(y1 - y0), 10)*view.uz;
+  let cxT = (x0 + x1)/2 - (mR - mL)/2/kT, cyT = (y0 + y1)/2 + (mT - mB)/2/kT;
+  if (view.uz > 1 && bowW) {   // zoomed in: never lose the boat off the edge
+    const bx = fx(bowW), by = fy(bowW), hx = Math.max(0, (w/2 - 70)/kT), hy = Math.max(0, (h/2 - 70)/kT);
+    cxT = Math.min(bx + hx, Math.max(bx - hx, cxT)); cyT = Math.min(by + hy, Math.max(by - hy, cyT));
+  }
   if (view.k == null || kT < view.k*0.98) view.k = kT; else view.k += (kT - view.k)*0.15;
   view.cx = view.cx == null ? cxT : view.cx + (cxT - view.cx)*0.25;
   view.cy = view.cy == null ? cyT : view.cy + (cyT - view.cy)*0.25;
@@ -2610,6 +2625,7 @@ $('chTacks').onclick = () => {
 function goWindCard(){ setTab('wind'); setTimeout(() => $('windRead').closest('.card').scrollIntoView({block:'start'}), 50); }
 function goMarkCard(){ setTab('wind'); setTimeout(() => $('cbBrg').closest('.card').scrollIntoView({block:'start'}), 50); }
 $('viewCanvas').addEventListener('pointerup', e => {
+  if (e.target._pinched) return;
   const r = e.target.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   const hit = view.hits.find(t => Math.hypot(t.x - x, t.y - y) <= t.r) ||
     (view.bhits || []).map(t => ({t, d:Math.hypot(t.x - x, t.y - y)})).filter(o => o.d <= o.t.r).sort((a, b) => a.d - b.d).map(o => o.t)[0];
@@ -2950,7 +2966,44 @@ $('legUp').onclick = () => { if (RC.leg === 'PRE') startRace(); setLeg('UP'); };
 $('legPre').onclick = () => { if (RC.leg !== 'PRE') setLeg('PRE'); };
 $('legBtn').onclick = () => setLeg(RC.leg === 'UP' ? 'REACH' : RC.leg === 'REACH' ? 'DOWN' : 'UP');
 const ZOOMS = ['COURSE', 'BOAT', 'LINE'];
-$('zoomBtn').onclick = () => { view.mode = ZOOMS[(ZOOMS.indexOf(view.mode) + 1) % ZOOMS.length]; view.modeT = Date.now(); buzz(30); renderNow(); };
+/* Map zoom: + / − buttons and a two-finger pinch. The zoom is a multiplier on the automatic framing, so the
+   map keeps following the boat; FIT puts it back to 1. */
+const ZMIN = 0.25, ZMAX = 16, zClamp = z => Math.min(ZMAX, Math.max(ZMIN, z));
+function zoomUI(box, z){
+  const f = box.querySelector('.fit'), on = Math.abs(z - 1) > 0.01;
+  f.classList.toggle('on', on);
+  const t = on ? 'FIT|' + (z >= 1 ? (Math.round(z*10)/10) + '×' : '1/' + Math.round(1/z) + '×') : 'FIT';
+  if (f.dataset.t !== t) { f.dataset.t = t; f.innerHTML = ''; const [a, b] = t.split('|'); f.append(a); if (b) { const s = document.createElement('small'); s.textContent = b; f.append(s); } }
+}
+function zoomButtons(box, get, set){
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    e.stopPropagation(); buzz(20);
+    const z = get(); set(b.dataset.z === 'in' ? zClamp(z*1.6) : b.dataset.z === 'out' ? zClamp(z/1.6) : 1, null);
+  });
+}
+// two fingers pinch (zoom about the middle of the fingers), one finger drags if pan is given
+function pinchPan(cv, {zoom, pan}){
+  const pts = new Map(); let last = null;
+  const mid = () => { const a = [...pts.values()], r = cv.getBoundingClientRect();
+    return a.length < 2 ? {x:a[0].x - r.left, y:a[0].y - r.top, d:0} : {x:(a[0].x + a[1].x)/2 - r.left, y:(a[0].y + a[1].y)/2 - r.top, d:Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y)}; };
+  cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, {x:e.clientX, y:e.clientY}); last = mid(); if (pts.size === 1) { cv._pinched = false; cv._moved = 0; } });
+  cv.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    const m = mid();
+    if (pts.size >= 2 && last && last.d && m.d) { cv._pinched = true; zoom(m.d/last.d, m.x, m.y); if (pan) pan(m.x - last.x, m.y - last.y); }
+    else if (pts.size === 1 && pan && last) { cv._moved += Math.hypot(m.x - last.x, m.y - last.y); if (cv._moved > 8) { cv._pinched = true; pan(m.x - last.x, m.y - last.y); } }
+    last = m;
+  });
+  const up = e => { pts.delete(e.pointerId); last = pts.size ? mid() : null; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  // a drag or pinch is not a tap
+  cv.addEventListener('click', e => { if (cv._pinched) { e.stopImmediatePropagation(); cv._pinched = false; } }, true);
+}
+zoomButtons($('vZoom'), () => view.uz, z => { view.uz = z; renderNow(); });
+pinchPan($('viewCanvas'), {zoom:f => { view.uz = zClamp(view.uz*f); renderNow(); }});
+$('zoomBtn').onclick = () => { view.mode = ZOOMS[(ZOOMS.indexOf(view.mode) + 1) % ZOOMS.length]; view.modeT = Date.now(); view.uz = 1; buzz(30); renderNow(); };
 $('toolsBtn').onclick = () => {
   setText($('finishBtn'), RC.leg !== 'PRE' || (T.running && remMs() <= 0) ? '🏁 FINISH RACE' : '↺ RESET');
   $('recallBtn').hidden = !(RC.leg !== 'PRE' || T.running);
@@ -3018,7 +3071,7 @@ function clearCourse(){
   Object.assign(L, {boat:null, pin:null, nudgeBoat:0, nudgePin:0, locked:false}); delete L.club; saveL();
   // keep saved club marks (typed in SETTINGS); drop pinged and committee-boat marks
   W.mark = null; W.marks = W.marks.filter(m => m.club || (!m.note && !/^Pinged \d/.test(m.name))); saveW();
-  view.anchor = null; view.k = view.cx = view.cy = null;
+  view.anchor = null; view.k = view.cx = view.cy = null; view.uz = 1;
 }
 function finishDone(msg){ $('finishSheet').hidden = true; $('dayBar').hidden = true; setTab('view'); toast(msg); buzz(60); renderNow(); }
 $('finishBtn').onclick = openFinish;
@@ -3041,7 +3094,7 @@ $('recCancel').onclick = () => { $('recallSheet').hidden = true; };
 $('recallSheet').addEventListener('click', e => { if (e.target.id === 'recallSheet') $('recallSheet').hidden = true; });
 function recall(reping){
   clearRace();
-  if (reping) { Object.assign(L, {boat:null, pin:null, nudgeBoat:0, nudgePin:0, locked:false}); delete L.club; saveL(); view.k = view.cx = view.cy = null; }
+  if (reping) { Object.assign(L, {boat:null, pin:null, nudgeBoat:0, nudgePin:0, locked:false}); delete L.club; saveL(); view.k = view.cx = view.cy = null; view.uz = 1; }
   $('recallSheet').hidden = true; setTab('view');
   toast('General recall · ' + (reping ? 'ping the line, then ' : '') + 'START at the next signal'); buzz(60); renderNow();
 }
@@ -4823,9 +4876,9 @@ function allBuoys(){
 /* Venue preview: what the race map will look like at a venue, from home. Shore, buoys, a sample start line and
    Mark 1 around the venue's open-water spot (venue file "demo"), and the tidal stream: live for Pro, one sample
    hour for free (stream/<venue>/preview.json). */
-const pv = {doc:null, st:null, live:false, id:null, area:true};
+const pv = {doc:null, st:null, live:false, id:null, area:true, z:1, c:null, k0:0, cl:1, w:0, h:0};
 async function openVenuePreview(id){
-  pv.id = id; pv.doc = null; pv.st = null; pv.live = false;
+  pv.id = id; pv.doc = null; pv.st = null; pv.live = false; pv.z = 1; pv.c = null;
   const e = venueIdx && venueIdx.venues.find(v => v.id === id);
   setText($('pvName'), e ? e.name : ''); setText($('pvSub'), e ? e.area : '');
   setText($('pvNote'), navigator.onLine ? 'Loading…' : 'Connect once to load the preview.');
@@ -4853,7 +4906,12 @@ function drawVenuePreview(){
     const R = Math.max(1000, Math.min(1852, d.demo.r*0.85)*1.2)/111195;
     la0 = d.demo.lat - R; la1 = d.demo.lat + R; lo0 = d.demo.lon - R/cl; lo1 = d.demo.lon + R/cl;
   }
-  const k = Math.min((w - 16)/((lo1 - lo0)*cl), (h - 16)/(la1 - la0));
+  const k0 = Math.min((w - 16)/((lo1 - lo0)*cl), (h - 16)/(la1 - la0)), k = k0*pv.z;
+  if (pv.c) {   // zoomed or dragged: same framing maths, new centre and scale
+    const hx = (lo1 - lo0)/2/pv.z, hy = (la1 - la0)/2/pv.z;
+    lo0 = pv.c.lon - hx; lo1 = pv.c.lon + hx; la0 = pv.c.lat - hy; la1 = pv.c.lat + hy;
+  }
+  Object.assign(pv, {k0, cl, w, h, lat:(la0 + la1)/2, lon:(lo0 + lo1)/2}); zoomUI($('pvZm'), pv.z);
   const X = lon => w/2 + (lon - (lo0 + lo1)/2)*cl*k, Y = lat => h/2 - (lat - (la0 + la1)/2)*k;
   pvInv = (x, y) => ({lat:(la0 + la1)/2 - (y - h/2)/k, lon:(lo0 + lo1)/2 + (x - w/2)/(cl*k)});
   const M = 1/111195;   // degrees of latitude per metre
@@ -4925,7 +4983,21 @@ function drawVenuePreview(){
   ctx.fillStyle = '#8aa0b8'; ctx.textAlign = 'right'; ctx.fillText('N ↑', w - 8, 8); ctx.textBaseline = 'bottom'; ctx.fillText('© OpenStreetMap' + (st ? ' · Copernicus Marine' : ''), w - 8, h - 6);
 }
 $('pvClose').onclick = () => { $('venuePv').hidden = true; };
-$('pvZoom').onclick = () => { pv.area = !pv.area; setText($('pvZoom'), pv.area ? 'WHOLE VENUE' : 'RACE AREA'); drawVenuePreview(); };
+// preview zoom: about a point (x, y) on the canvas, which stays put; z = 1 and no drag is the default framing
+function pvZoomAt(z, x, y){
+  if (!pv.doc || !pv.k0) return;
+  z = zClamp(Math.max(1/4, z));
+  const lat = pv.lat - (y - pv.h/2)/(pv.k0*pv.z), lon = pv.lon + (x - pv.w/2)/(pv.cl*pv.k0*pv.z);
+  pv.z = z; const k = pv.k0*z;
+  pv.c = {lat:lat + (y - pv.h/2)/k, lon:lon - (x - pv.w/2)/(pv.cl*k)};
+  drawVenuePreview();
+}
+zoomButtons($('pvZm'), () => pv.z, z => { if (z === 1) { pv.z = 1; pv.c = null; drawVenuePreview(); } else pvZoomAt(z, pv.w/2, pv.h/2); });
+pinchPan($('pvCanvas'), {
+  zoom:(f, x, y) => pvZoomAt(pv.z*f, x, y),
+  pan:(dx, dy) => { if (!pv.k0) return; const k = pv.k0*pv.z; pv.c = {lat:pv.lat + dy/k, lon:pv.lon - dx/(pv.cl*k)}; drawVenuePreview(); }
+});
+$('pvZoom').onclick = () => { pv.area = !pv.area; pv.z = 1; pv.c = null; setText($('pvZoom'), pv.area ? 'WHOLE VENUE' : 'RACE AREA'); drawVenuePreview(); };
 $('venuePv').addEventListener('click', e => { if (e.target.id === 'venuePv') $('venuePv').hidden = true; });
 $('pvSave').onclick = () => { $('venuePv').hidden = true; if (pv.id) saveVenue(pv.id); };
 $('pvbGo').onclick = () => openVenueSheet();
