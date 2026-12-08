@@ -175,6 +175,9 @@ input[type=number],input[type=text],input[type=time],select{
 .field{display:grid;grid-template-columns:1fr 120px;gap:8px;align-items:center;margin:8px 0;font-size:17px}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 2px;font-size:17px;border-top:1px solid var(--line)}
 .sw input{width:30px;height:30px;accent-color:var(--accent)}
+/* ADMIRALTY credit, as the UKHO Technical Overview asks: two lines, Arial 12px or more, white or black. Filled by admCreditFill(). */
+.adm-credit{font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:400;line-height:1.35;color:#fff;margin-top:4px}
+body.contrast .adm-credit{color:#000}
 .hint{font-size:13px;color:var(--muted);font-weight:500;line-height:1.35}
 .marks{list-style:none;padding:0;margin:6px 0}
 .marks li{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:4px 0;border-top:1px solid var(--line);font-size:15px}
@@ -597,6 +600,7 @@ html.signed #gate{display:none}
     <h2>Tide<button class="q" aria-label="Help">?</button></h2>
     <div class="big-read"><span id="tideArrow" style="display:inline-block;transition:transform .2s">↑</span> <span id="tideRead">OFF</span></div>
     <div class="mid-read" id="tideSub" style="font-size:16px"></div>
+    <div class="adm-credit adm-live" hidden></div>
     <div class="grid3" style="margin-top:6px">
       <button data-tide="set" data-d="-10">−10°</button><button id="tideNone">NONE</button><button data-tide="set" data-d="10">+10°</button>
       <button data-tide="rate" data-d="-0.1">−0.1kn</button><button id="tideMode">MANUAL</button><button data-tide="rate" data-d="0.1">+0.1kn</button>
@@ -791,7 +795,7 @@ html.signed #gate{display:none}
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Shoreline and buoys</b><div class="hint" style="margin-top:2px">© OpenStreetMap contributors, including OpenSeaMap. Open Database Licence: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tidal stream and tide times (tide AUTO)</b><div class="hint" style="margin-top:2px">Generated using E.U. Copernicus Marine Service Information: North West Shelf physics forecast (NWSHELF_ANALYSISFORECAST_PHY_004_013). <a href="https://marine.copernicus.eu/user-corner/service-commitments-and-licence" target="_blank" rel="noopener">Copernicus Marine licence</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times, Dublin Bay and Cork Harbour</b><div class="hint" style="margin-top:2px">Marine Institute (Ireland) tide predictions for Dublin Port and Ringaskiddy, licensed under CC BY 4.0. <a href="https://data.gov.ie/dataset/marine-institute-tide-prediction" target="_blank" rel="noopener">data.gov.ie</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. SailHack matches the model's high and low waters to these times.</div></div>
-      <div id="srcAdm" hidden style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times and Admiralty stream stations (Pro)</b><div class="hint" style="margin-top:2px">Contains ADMIRALTY® data: © Crown copyright and database right. From the UK Hydrographic Office's UK Tidal API, for today and tomorrow only, and deleted from this phone 24 hours after download. Not for navigation.</div>
+      <div id="srcAdm" hidden style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times and Admiralty stream stations (Pro)</b><div class="adm-credit"></div><div class="hint" style="margin-top:2px">From the UK Hydrographic Office's UK Tidal API, for today and tomorrow only, and deleted from this phone 24 hours after download. Not for navigation.</div>
         <label class="hint" id="srcAgreeRow" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="srcAgree"> I agree to the <a href="terms.html" target="_blank" rel="noopener">SailHack terms</a></label></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Chart diamonds, channels and learned stream</b><div class="hint" style="margin-top:2px">Added by you or your club on this phone.</div></div>
     </div>
@@ -827,7 +831,8 @@ html.signed #gate{display:none}
     <input type="range" id="tmTime" min="0" max="96" value="0" aria-label="Time" style="width:100%">
     <div class="grid3 chbar" id="tmCh" style="margin-top:6px"><button data-ch="go" data-w="tm" style="grid-column:1/-1">DRAW A CHANNEL</button><button data-ch="undo" data-w="tm" hidden>UNDO</button><button data-ch="done" data-w="tm" class="vn-go" hidden>DONE</button><button data-ch="cancel" data-w="tm" hidden>CANCEL</button></div>
     <div class="grid2" style="margin-top:6px"><button id="tmNow">NOW</button><button id="tmClose">CLOSE</button></div>
-    <p class="hint" style="margin:8px 0 0">Model forecast, corrected to the tide tables. Drag to see the next 24 hours. Tap the map to add a diamond or the stream you know for that spot (◆, amber). Generated using E.U. Copernicus Marine Service Information.<span class="adm-credit" hidden> Contains ADMIRALTY® data: © Crown copyright and database right. Not for navigation.</span></p>
+    <p class="hint" style="margin:8px 0 0">Model forecast, corrected to the tide tables. Drag to see the next 24 hours. Tap the map to add a diamond or the stream you know for that spot (◆, amber). Generated using E.U. Copernicus Marine Service Information.<span class="adm-live" hidden> Not for navigation.</span></p>
+    <div class="adm-credit adm-live" hidden></div>
   </div>
 </div>
 <div id="diaSheet" class="overlay" hidden>
@@ -1017,6 +1022,7 @@ const saveDM = () => save('sl.diamonds', DM);
 // ADMIRALTY data (Pro): off until the Foundation key and UKHO's answers are in. See admLoad().
 const ADM_ON = false;
 const ADM_TERMS = 1;   // version of terms.html the user agreed to
+const ADM_CREDIT = ['Contains ADMIRALTY® tidal data:', '© Crown Copyright and database right.'];
 const ADM = load('sl.adm', {v:{}});
 const saveADM = () => save('sl.adm', ADM);
 /* Starting channels, drawn from the OpenStreetMap shoreline. Rates are estimates until the club sets them; the phone's
@@ -1667,9 +1673,11 @@ function tackStream(gP, gS, A){
   const w = ((Math.atan2(dx, dy)*180/Math.PI - 90) % 360 + 360) % 360, vb = D/(2*Math.sin(h)), wr = w*Math.PI/180;
   return {w, vb, s:{x:(gP.x + gS.x)/2 - vb*Math.cos(h)*Math.sin(wr), y:(gP.y + gS.y)/2 - vb*Math.cos(h)*Math.cos(wr)}};
 }
-/* ADMIRALTY UK Tidal API data (adm/<venue>/latest.json). Phones may keep it 24 hours (API Terms 5.7). */
+/* ADMIRALTY UK Tidal API data (adm/<venue>/latest.json). Kept 24 hours at most (API Terms 5.7), counted from when the
+   server fetched it from the UKHO (doc.fetched), not from when this phone downloaded it, so a copy is never older. */
 const ADM_KEEP = 24*3600000;
-const admFresh = (a, now) => !!(a && a.doc && now - a.got < ADM_KEEP);
+const admStart = a => { const f = Date.parse(a.doc.fetched); return f > 0 ? Math.min(a.got, f) : a.got; };
+const admFresh = (a, now) => !!(a && a.doc && now - admStart(a) < ADM_KEEP);
 /* Model high/low waters matched to the Admiralty ones of the same kind within 150 min: warp pairs [model s, table s]. */
 function admAlign(model, table, maxMin = 150){
   const tab = (table || []).map(x => [Date.parse(x.t)/1000, x.k]), warp = [], hw = [];
@@ -4066,7 +4074,10 @@ async function admLoad(force){
   } catch (e) {}
   admBusy = false; admCreditUI();
 }
-function admCreditUI(){ const on = !!(streamDoc() && admNow(streamDoc().id)); document.querySelectorAll('.adm-credit').forEach(e => e.hidden = !on); }
+function admCreditUI(){ const on = !!(streamDoc() && admNow(streamDoc().id)); document.querySelectorAll('.adm-live').forEach(e => e.hidden = !on); }
+// One wording everywhere (UKHO Technical Overview, Branding Requirements): set as text, a line each.
+function admCreditFill(){ document.querySelectorAll('.adm-credit').forEach(e => { e.textContent = ''; ADM_CREDIT.forEach((t, i) => { if (i) e.append(document.createElement('br')); e.append(t); }); }); }
+admCreditFill();
 setInterval(() => { admPurge(); if (TD.mode === 'auto') admLoad(false); admCreditUI(); }, 10*60000);
 setTimeout(admPurge, 0);
 async function streamLoad(force){
@@ -4328,7 +4339,10 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
   for (const [S, dv, name, sm] of dias) drawDiamond(ctx, S, dv, name, vec, sm);
   ctx.fillStyle = '#b48cff'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   ctx.fillText('Stream: E.U. Copernicus Marine Service', w - 8, h - 26);
-  if (admNow(d.id)) ctx.fillText('Contains ADMIRALTY® data: © Crown copyright and database right', w - 8, h - 40);
+  if (admNow(d.id)) {   // the credit: two lines, Arial 12px, white (black in high contrast)
+    ctx.font = '400 12px Arial,Helvetica,sans-serif'; ctx.fillStyle = document.body.classList.contains('contrast') ? '#000' : '#fff';
+    ctx.fillText(ADM_CREDIT[0], w - 8, h - 58); ctx.fillText(ADM_CREDIT[1], w - 8, h - 42);
+  }
   ctx.restore();
 }
 

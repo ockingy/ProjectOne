@@ -481,6 +481,7 @@ async function proToken(req, env) {
 }
 
 /* ---------- tide data (R2) ---------- */
+const ADM_MAX_AGE = 24 * 3600000;   // ADMIRALTY files: the most a copy may be from the UKHO's fetch
 // stream/index.json is public; per-venue stream files are Pro (tide AUTO). Venue maps are free and served
 // by GitHub Pages from sailhack.com/venues/, not from here.
 async function data(req, env, key) {
@@ -491,6 +492,14 @@ async function data(req, env, key) {
   const adm = key.startsWith('adm/');
   if (adm && !await proToken(req, env)) return json({error: 'pro'}, 402);
   if (pro && !await proToken(req, env)) return json({error: 'pro'}, 402);
+  if (adm) {
+    // Read from R2 every time (no edge cache) and never serve or keep a file older than 24 hours, even if the daily
+    // job stops: the copy a phone gets is then never more than 24 hours from the UKHO (API Terms 5.3, 5.7, 10.1(j)).
+    const obj = await env.DATA.get(key);
+    if (!obj) return json({error: 'not found'}, 404);
+    if (!(Date.now() - obj.uploaded.getTime() < ADM_MAX_AGE)) { await env.DATA.delete(key); return json({error: 'not found'}, 404); }
+    return new Response(obj.body, {headers: {'content-type': 'application/json', 'cache-control': 'private, no-store', ...cors}});
+  }
   const cache = caches.default, ck = new Request('https://cache.sailhack.internal/' + key);
   let res = await cache.match(ck);
   if (!res) {
@@ -499,5 +508,5 @@ async function data(req, env, key) {
     res = new Response(obj.body, {headers: {'content-type': 'application/json', 'cache-control': 'public, max-age=3600'}});
     await cache.put(ck, res.clone());
   }
-  return new Response(res.body, {headers: {'content-type': 'application/json', 'cache-control': (pro || adm ? 'private' : 'public') + ', max-age=3600', ...cors}});
+  return new Response(res.body, {headers: {'content-type': 'application/json', 'cache-control': (pro ? 'private' : 'public') + ', max-age=3600', ...cors}});
 }
