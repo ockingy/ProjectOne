@@ -1,0 +1,8 @@
+{
+  "name": "sailhack-api",
+  "private": true,
+  "description": "Pins the wrangler version the deploy workflows use (npm ci checks every package against package-lock.json).",
+  "devDependencies": {
+    "wrangler": "4.170.0"
+  }
+}

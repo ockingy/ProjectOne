@@ -1,0 +1,4 @@
+shapely
+pyogrio
+requests
+boto3
