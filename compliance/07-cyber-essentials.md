@@ -69,7 +69,7 @@ These come from the code and are worth keeping true. The separate security revie
 | Lockout after 10 wrong passwords | `auth.js` | Done |
 | Per-IP rate limits on sign-in and email routes | `wrangler.toml` | Done |
 | Secrets only in Cloudflare secrets and GitHub Actions secrets, never in the repo (the repo is public) | `wrangler.toml`, workflows | Done. ☐ Turn on GitHub secret scanning and push protection |
-| Personal data in the EU | D1 `sailhack-eu` | Done. ☐ Run the delete-old-US-database workflow once the EU copy is confirmed |
+| Personal data in the EU | D1 `sailhack-eu` | Done. Old US database deleted 8 December 2026 |
 | No secrets or personal data in logs | `worker/src/index.js` | ☐ When a Paddle signature check fails, `paddleWebhook` (lines 278 to 279) logs the webhook secret's length and prefix, and also returns them in the 401 response to whoever called. It was added to debug the setup; remove both once Paddle webhooks work in live mode |
 | Paddle webhook signatures checked | `index.js` | Done |
 | Workflows use least-privilege `permissions:` | `.github/workflows` | Done in all 9 workflows |

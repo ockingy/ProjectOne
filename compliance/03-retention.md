@@ -15,5 +15,5 @@ UK GDPR says keep personal data no longer than needed. This table says how long 
 | Support emails | 2 years after the last message | Manual, at the yearly review | Manual |
 | Data request and breach records | 6 years (evidence of compliance) | Manual | Manual |
 | Payment and tax records | Paddle's retention (controller) | Paddle | n/a |
-| Old US database `sailhack` | Delete once the EU copy is confirmed | `.github/workflows/delete-old-db.yml` (manual, type DELETE) | ☐ Run it if it hasn't been run yet, and note the date in [08](08-annual-review.md) |
+| Old US database `sailhack` | Deleted | `.github/workflows/delete-old-db.yml` (manual, type DELETE), after it checked the EU copy held at least as much | Done, 8 December 2026 |
 | On-phone data (tracks, marks, settings) | Until the user clears it | The user. Not held by SailHack | n/a |

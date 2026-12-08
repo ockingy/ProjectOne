@@ -24,4 +24,4 @@
 
 | Date | Type | Done by | Findings and actions |
 |---|---|---|---|
-| — | — | — | First review due before Pro goes live |
+| 2026-12-08 | One-off | Oliver King | Old US database `sailhack` deleted after the EU copy `sailhack-eu` was checked. Personal data now held only in the EU. First full review due before Pro goes live |
