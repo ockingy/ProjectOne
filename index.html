@@ -417,6 +417,7 @@ html.signed #gate{display:none}
     <button class="go" id="gRetry">TRY AGAIN</button>
     <p class="hint" style="text-align:center">Tip: sign in at home or in the club bar before you launch.</p>
   </div>
+  <p class="hint" style="text-align:center;font-size:13px;margin:4px 0 0"><a href="pricing.html" style="color:var(--accent)">Pricing</a> · <a href="pricing.html#refunds" style="color:var(--accent)">Refunds</a> · <a href="terms.html" style="color:var(--accent)">Terms</a> · <a href="terms.html#privacy" style="color:var(--accent)">Privacy</a></p>
 </div></div>
 <script>
 /* Before anything draws: a phone holding an unexpired account token opens straight into the app (offline too).
@@ -611,7 +612,7 @@ html.signed #gate{display:none}
     <p class="hint" id="acctWho" style="margin:4px 0 8px"></p>
     <div id="acctPlan" class="ps-plan"><b id="apTitle">FREE PLAN</b><span class="hint" id="apSub"></span></div>
     <div class="grid2" style="margin:8px 0"><button id="apUp">UPGRADE</button><button id="apCode">HAVE A CODE?</button></div>
-    <button id="apManage" class="wide-btn" hidden style="margin:0 0 8px">MANAGE OR CANCEL (PADDLE)</button>
+    <button id="apManage" class="wide-btn" hidden style="margin:0 0 8px">MANAGE OR CANCEL SUBSCRIPTION</button>
     <div id="tcCard" class="ps-plan" hidden style="margin:0 0 8px">
       <b>TESTER CODES</b><span class="hint">Free Pro that never ends. Each code works for one account: the tester signs up, then taps HAVE A CODE. Only you see this.</span>
       <button id="tcMake" class="wide-btn">MAKE A ONE-TIME CODE</button>
@@ -859,9 +860,8 @@ html.signed #gate{display:none}
     </ul>
     <p class="ps-note" id="psNote" hidden></p>
     <div id="psBuy">
-      <button id="psTrial" class="wide-btn vn-go" hidden>START 14-DAY FREE TRIAL</button>
-      <p class="hint" id="psTrialSub" style="text-align:center;margin:4px 0 8px" hidden>No card needed</p>
-      <div class="grid2"><button id="psYear">£19.99 / YEAR<small>save 44%</small></button><button id="psMonth">£2.99 / MONTH<small>&nbsp;</small></button></div>
+      <p class="hint" id="psTrialSub" style="text-align:center;margin:0 0 8px" hidden><b style="color:var(--fg)">7 days free on either plan.</b> Your card is charged when the trial ends. Cancel before then in SETTINGS and you pay nothing.</p>
+      <div class="grid2"><button id="psYear">£21.99 / YEAR<small>save 54%</small></button><button id="psMonth">£3.99 / MONTH<small>&nbsp;</small></button></div>
     </div>
     <button id="psFree" class="wide-btn vn-go" hidden>GET PRO FREE</button>
     <button id="psCodeBtn" class="wide-btn" style="margin-top:6px">HAVE A CODE?</button>
@@ -869,7 +869,7 @@ html.signed #gate{display:none}
       <input type="text" id="psCode" placeholder="Promo code" autocapitalize="characters" autocomplete="off"><button id="psApply">APPLY</button>
     </div>
     <p class="hint" id="psMsg" style="margin:8px 0 0;text-align:center"></p>
-    <p class="hint" style="margin:8px 0 0;text-align:center;font-size:12px">Payments by Paddle. Plans renew automatically; cancel any time in SETTINGS. <a href="terms.html" target="_blank" rel="noopener">Terms</a> · <a href="terms.html#privacy" target="_blank" rel="noopener">Privacy</a></p>
+    <p class="hint" style="margin:8px 0 0;text-align:center;font-size:12px">Payments by Paddle. Plans renew automatically; cancel any time in SETTINGS. <a href="pricing.html" target="_blank" rel="noopener">Pricing</a> · <a href="pricing.html#refunds" target="_blank" rel="noopener">Refunds</a> · <a href="terms.html" target="_blank" rel="noopener">Terms</a> · <a href="terms.html#privacy" target="_blank" rel="noopener">Privacy</a></p>
     <button id="psClose" class="wide-btn" style="margin-top:6px;background:none;border:0">NOT NOW</button>
   </div>
 </div>
@@ -4106,15 +4106,14 @@ const psMsg = t => setText($('psMsg'), t);
 function psNote(t, ok){ $('psNote').hidden = !t; setText($('psNote'), t || ''); $('psNote').classList.toggle('ok', !!ok); }
 function psRender(){
   const off = !navigator.onLine, pl = PS.plan, p = PS.promo, pro = !!proTok();
-  const canTrial = !pro && (!pl || pl.canTrial) && !p;
-  $('psTrial').hidden = $('psTrialSub').hidden = !canTrial;
-  if (pl) setText($('psTrial'), 'START ' + (pl.trialDays || 14) + '-DAY FREE TRIAL');
+  const canTrial = !pro && (!pl || pl.canTrial) && !(p && p.kind === 'comp');
+  $('psTrialSub').hidden = !canTrial;
   $('psFree').hidden = !(p && p.kind === 'comp');
   $('psBuy').hidden = pro || !!(p && p.kind === 'comp');
   $('psYear').hidden = !!(p && p.plan === 'month'); $('psMonth').hidden = !!(p && p.plan === 'year');
   const dY = p && p.kind === 'discount' && p.plan === 'year', dM = p && (p.kind === 'trial' || (p.kind === 'discount' && p.plan === 'month'));
-  $('psYear').firstChild.textContent = dY ? 'YEARLY · £19.99' : '£19.99 / YEAR'; setText($('psYear').lastChild, dY ? p.label : 'save 44%');
-  $('psMonth').firstChild.textContent = dM ? 'MONTHLY · £2.99' : '£2.99 / MONTH'; setText($('psMonth').lastChild, dM ? p.label : '\u00a0');
+  $('psYear').firstChild.textContent = dY ? 'YEARLY · £21.99' : '£21.99 / YEAR'; setText($('psYear').lastChild, dY ? p.label : canTrial ? '7 days free · save 54%' : 'save 54%');
+  $('psMonth').firstChild.textContent = dM ? 'MONTHLY · £3.99' : '£3.99 / MONTH'; setText($('psMonth').lastChild, dM ? p.label : canTrial ? '7 days free' : '\u00a0');
   $$('#proSheet button').forEach(b => { if (b.id !== 'psClose' && b.id !== 'psCodeBtn') b.disabled = off || PS.busy; });
   if (off) psNote('You’re offline. Start a trial or upgrade when you have signal. The timer and line ping keep working.');
   else if (pro) psNote('Pro is on for this phone' + (acctClaims && acctClaims.paid ? ' · until ' + fmtDay(acctClaims.paid) : ''), true);
@@ -4165,14 +4164,6 @@ async function psBusy(fn){
   try { await fn(); } catch (e) { psMsg('Could not reach SailHack. Try again with signal.'); }
   PS.busy = false; psRender();
 }
-$('psTrial').onclick = () => psBusy(async () => {
-  psMsg('Starting your trial…');
-  const r = await acctPost('/trial', {session:acctState().session});
-  const c = r.ok && await acctVerify(r.out.token);
-  if (c && c.plan === 'pro') return proGot(r.out.token, 'Pro trial on · until ' + fmtDay(c.paid));
-  psMsg(r.status === 401 ? 'Sign in again to start the trial.' : 'Your free trial has been used. Pick a plan to keep Pro.');
-  if (PS.plan) PS.plan.canTrial = false;
-});
 $('psFree').onclick = () => psBusy(async () => {
   psMsg('Turning Pro on…');
   const r = await acctPost('/redeem', {code:PS.code, session:acctState().session, device:acctDevice()});
@@ -4205,14 +4196,15 @@ async function checkoutReturn(){
       if (c && c.plan === 'pro' && c.src === 'paddle') return proGot(r.out.token, 'Thanks! Pro until ' + fmtDay(c.paid));
     } catch (e) {}
   }
-  toast('Payment received? Pro will switch on within a few minutes. Check SETTINGS.', 6000);
+  toast('All done? Pro will switch on within a few minutes. Check SETTINGS.', 6000);
 }
 // SETTINGS: what the account has, and the Paddle portal to manage or cancel.
 function fmtDay(d){ const t = Date.parse(d + 'T12:00:00Z'); return isNaN(t) ? d : new Date(t).toLocaleDateString([], {weekday:'short', day:'numeric', month:'short', year:'numeric'}); }
 function planUI(){
   const pl = acctState().plan, c = acctClaims, pro = !!proTok();
   let t = 'FREE PLAN', sub = paywallOn() ? 'Timer, line ping, distance, burn, wind and line bias.' : '';
-  if (pl && pl.sub && pro) { t = 'SAILHACK PRO'; sub = (pl.sub.interval === 'month' ? 'Monthly' : pl.sub.interval === 'year' ? 'Yearly' : 'Paid') + ' · Pro until ' + fmtDay(pl.sub.until) + (pl.sub.renews ? ' · renews automatically' : ' · won’t renew'); }
+  if (pl && pl.sub && pro && pl.sub.status === 'trialing') { t = 'PRO TRIAL'; sub = (pl.sub.interval === 'month' ? 'Monthly' : 'Yearly') + ' · ' + (pl.sub.renews ? 'first payment ' + fmtDay(pl.sub.until) + ' · cancel before then to pay nothing' : 'ends ' + fmtDay(pl.sub.until) + ' · won’t renew'); }
+  else if (pl && pl.sub && pro) { t = 'SAILHACK PRO'; sub = (pl.sub.interval === 'month' ? 'Monthly' : pl.sub.interval === 'year' ? 'Yearly' : 'Paid') + ' · Pro until ' + fmtDay(pl.sub.until) + (pl.sub.renews ? ' · renews automatically' : ' · won’t renew'); }
   else if (pro && c && c.src === 'comp') { t = 'SAILHACK PRO'; sub = (pl && pl.comp && pl.comp.label) || 'Free Pro'; }
   else if (pro && c && c.src === 'trial') { t = 'PRO TRIAL'; sub = 'Ends ' + fmtDay(c.paid); }
   else if (pro) { t = 'SAILHACK PRO'; sub = 'Pro until ' + (c ? fmtDay(c.paid) : ''); }

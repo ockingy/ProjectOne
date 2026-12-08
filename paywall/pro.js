@@ -129,7 +129,7 @@ async function proStartTrial() {
   if (!r.ok) { $('proMsg').textContent = 'Could not start the trial. Try again when you have signal.'; return; }
   const {token, trialUsed} = await r.json();
   await setToken(token);
-  $('proMsg').textContent = token ? 'Your 14-day Pro trial has started.' : trialUsed ? 'This email has already had its free trial.' : '';
+  $('proMsg').textContent = token ? 'Your 7-day Pro trial has started.' : trialUsed ? 'This email has already had its free trial.' : '';
 }
 /* Promo codes: typed on the upgrade sheet, or opened from a link like sailhack.com/?promo=FRIENDS-7K2M */
 async function proPromoCheck() {
