@@ -169,6 +169,11 @@ test('admiralty data is fresh for 24 hours only', () => {
   assert.equal(T.admFresh({doc: {}, got}, got + 23.9 * 3600000), true);
   assert.equal(T.admFresh({doc: {}, got}, got + 24 * 3600000), false);
   assert.equal(T.admFresh(null, got), false);
+  // counted from the server's fetch when that was earlier than this phone's download
+  const fetched = '2026-12-08T05:30Z';
+  assert.equal(T.admFresh({doc: {fetched}, got}, Z(fetched) + 23.9 * 3600000), true);
+  assert.equal(T.admFresh({doc: {fetched}, got}, Z(fetched) + 24 * 3600000), false);
+  assert.equal(T.admFresh({doc: {fetched: 'junk'}, got}, got + 23.9 * 3600000), true);
 });
 
 test('model high and low waters take the Admiralty times', () => {
