@@ -618,6 +618,12 @@ html.signed #gate{display:none}
       <div id="tcList" style="display:grid;gap:4px;margin-top:4px"></div>
     </div>
     <div class="grid2"><button id="acctPwBtn">CHANGE PASSWORD</button><button id="acctOut">SIGN OUT</button></div>
+    <button id="acctDevBtn" class="wide-btn" style="margin-top:8px">SIGNED-IN PHONES</button>
+    <div id="acctDevRow" hidden style="margin-top:8px;display:grid;gap:6px">
+      <div id="acctDevList" style="display:grid;gap:4px"></div>
+      <p class="hint" style="margin:0">A phone that hasn’t opened SailHack online for 90 days is signed out.</p>
+      <button id="acctDevOut">SIGN OUT OTHER PHONES</button>
+    </div>
     <div id="acctPwRow" hidden style="margin-top:8px;display:grid;gap:6px">
       <input type="password" id="acctOld" placeholder="Current password" autocomplete="current-password">
       <input type="password" id="acctNew" placeholder="New password (10+ characters)" autocomplete="new-password">
@@ -5009,6 +5015,7 @@ async function acctPost(path, body){
 }
 const acctDevice = () => navigator.userAgent.slice(0, 64);
 const gMsg = (id, t) => { $(id).textContent = t; };
+let confPw = '';   // the password typed on the way to the confirm screen (sign-up or sign-in), kept in memory only
 const pwWhy = w => w === 'short' ? 'Use at least 10 characters.' : w === 'common' ? 'That password is too common. Try a short sentence.' : 'Choose a different password.';
 async function gateBusy(btn, fn){
   if (!navigator.onLine) return gateView('offline');
@@ -5021,7 +5028,7 @@ $('gSignIn').onclick = () => gateBusy($('gSignIn'), async () => {
   if (!email || !password) return gMsg('gMsgIn', 'Enter your email and password.');
   gMsg('gMsgIn', 'Signing in…');
   const r = await acctPost('/signin', {email, password, device:acctDevice()});
-  if (r.out.confirm) { $('gConfEmail').textContent = email; gMsg('gMsgIn', ''); return gateView('confirm'); }
+  if (r.out.confirm) { $('gConfEmail').textContent = email; confPw = password; gMsg('gMsgIn', ''); return gateView('confirm'); }
   if (r.ok && await acctSignedIn(r.out, email)) { gMsg('gMsgIn', ''); return; }
   gMsg('gMsgIn', r.status === 429 ? 'Too many tries. Wait 15 minutes, or reset your password.' : 'Email or password not recognised.');
 });
@@ -5045,24 +5052,28 @@ $('gCreate').onclick = () => gateBusy($('gCreate'), async () => {
   if (!$('gTerms').checked) return gMsg('gMsgUp', 'Tick the box to agree to the terms.');
   gMsg('gMsgUp', 'Creating your account…');
   const r = await acctPost('/signup', {email, password, terms:true, marketing:$('gNews').checked});
-  if (r.out.confirm) { $('gConfEmail').textContent = email; gMsg('gMsgUp', ''); $('gCode').value = ''; return gateView('confirm'); }
-  gMsg('gMsgUp', r.out.error === 'exists' ? 'That email already has an account. Sign in instead.' : r.out.error === 'password' ? pwWhy(r.out.why) : 'Could not create the account. Try again.');
+  if (r.out.confirm) { $('gConfEmail').textContent = email; confPw = password; gMsg('gMsgUp', ''); $('gCode').value = ''; return gateView('confirm'); }
+  gMsg('gMsgUp', r.status === 429 ? 'Too many tries. Wait a minute and try again.' : r.out.error === 'exists' ? 'That email already has an account. Sign in instead.' : r.out.error === 'password' ? pwWhy(r.out.why) : 'Could not create the account. Try again.');
 });
 $('gConfirm').onclick = () => gateBusy($('gConfirm'), async () => {
   const email = $('gConfEmail').textContent, code = $('gCode').value.trim();
   if (!/^\d{6}$/.test(code)) return gMsg('gMsgConf', 'Enter the 6-digit code from the email.');
-  const r = await acctPost('/confirm', {email, code, device:acctDevice()});
+  // The password goes too, so nobody else can swap it in between sign-up and this code (worker/src/auth.js confirm).
+  const r = await acctPost('/confirm', {email, code, password:confPw, device:acctDevice()});
   if (r.ok && await acctSignedIn(r.out, email)) { gMsg('gMsgConf', ''); return; }
-  gMsg('gMsgConf', 'That code did not work. Check the newest email, or send again.');
+  gMsg('gMsgConf', r.status === 429 ? 'Too many tries. Wait 15 minutes, or reset your password.' :
+    r.out.error === 'wrong' ? 'The password for this email has changed. Go back and create the account again, or reset your password.' :
+    'That code did not work. Check the newest email, or send again.');
 });
 $('gResend').onclick = () => gateBusy($('gResend'), async () => {
-  const email = $('gConfEmail').textContent, password = $('gPass2').value || $('gPass').value;
+  const email = $('gConfEmail').textContent, password = confPw;
   await acctPost('/signin', {email, password, device:acctDevice()});   // an unconfirmed account gets a fresh code
   gMsg('gMsgConf', 'Sent again. Check your inbox and spam.');
 });
 $('gResetSend').onclick = () => gateBusy($('gResetSend'), async () => {
   const email = $('gEmail3').value.trim(); if (!email) return gMsg('gMsgReset', 'Enter your email.');
-  await acctPost('/reset/start', {email});
+  const r = await acctPost('/reset/start', {email});
+  if (r.status === 429) return gMsg('gMsgReset', 'Too many tries. Wait a minute and try again.');
   $('gResetRest').hidden = false; gMsg('gMsgReset', 'If that email has an account, a code is on its way.');
 });
 $('gResetGo').onclick = () => gateBusy($('gResetGo'), async () => {
@@ -5086,10 +5097,30 @@ $('acctPwGo').onclick = async () => {
   if ($('acctNew').value.length < 10) return gMsg('acctMsg', pwWhy('short'));
   try {
     const r = await acctPost('/password', {session:acctState().session, old:$('acctOld').value, password:$('acctNew').value});
-    gMsg('acctMsg', r.ok ? 'Password changed. Other phones will need to sign in again.' : r.out.error === 'password' ? pwWhy(r.out.why) : 'Current password not recognised.');
+    gMsg('acctMsg', r.ok ? 'Password changed. Other phones will need to sign in again.' : r.out.error === 'password' ? pwWhy(r.out.why) :
+      r.status === 429 ? 'Too many tries. Wait 15 minutes and try again.' : 'Current password not recognised.');
     if (r.ok) { $('acctPwRow').hidden = true; $('acctOld').value = $('acctNew').value = ''; }
   } catch (e) { gMsg('acctMsg', 'Could not reach SailHack. Try again with signal.'); }
 };
+// Signed-in phones: a list, and sign out every phone but this one.
+async function acctDevices(signout){
+  if (!navigator.onLine) return gMsg('acctMsg', 'This needs signal.');
+  try {
+    const r = await acctPost('/devices', {session:acctState().session, signout});
+    if (!r.ok) return gMsg('acctMsg', 'Could not load your signed-in phones.');
+    const list = $('acctDevList'); list.textContent = '';
+    for (const d of r.out.devices) {
+      const row = document.createElement('div'); row.className = 'hint'; row.style.cssText = 'font-size:13px;border-top:1px solid var(--line);padding-top:4px';
+      const b = document.createElement('b'); b.textContent = d.current ? 'This phone' : (/iPhone|iPad/.test(d.device) ? 'iPhone or iPad' : /Android/.test(d.device) ? 'Android phone' : /Mac|Windows|Linux/.test(d.device) ? 'Computer' : 'Phone');
+      row.append(b, document.createElement('br'), 'Last online ' + new Date(d.last_seen).toLocaleDateString([], {day:'numeric', month:'short', year:'numeric'}));
+      list.append(row);
+    }
+    $('acctDevOut').hidden = r.out.devices.length < 2;
+    gMsg('acctMsg', signout ? 'Other phones are signed out.' : '');
+  } catch (e) { gMsg('acctMsg', 'Could not reach SailHack. Try again with signal.'); }
+}
+$('acctDevBtn').onclick = () => { const row = $('acctDevRow'); row.hidden = !row.hidden; if (!row.hidden) acctDevices(); };
+$('acctDevOut').onclick = () => { if (confirmTap($('acctDevOut'))) acctDevices('others'); };
 function acctForget(){ const st = acctState(); st.token = null; st.session = null; st.plan = null; st.wasPro = null; save('sl.pro', st); acctClaims = null; }
 $('acctOut').onclick = async () => {
   if (!navigator.onLine) return gMsg('acctMsg', 'You need signal to sign back in, so sign out when you are online.');
@@ -5100,7 +5131,8 @@ $('acctDelGo').onclick = async () => {
   if (!navigator.onLine) return gMsg('acctMsg', 'Delete your account when you have signal.');
   try {
     const r = await acctPost('/account/delete', {session:acctState().session, password:$('acctDelPw').value});
-    if (!r.ok) return gMsg('acctMsg', 'Password not recognised.');
+    if (!r.ok) return gMsg('acctMsg', r.out.error === 'billing' ? 'Could not cancel your plan with Paddle, so nothing was deleted. Try again in a few minutes.' :
+      r.status === 429 ? 'Too many tries. Wait 15 minutes and try again.' : 'Password not recognised.');
     acctForget(); gateShow('signup');
   } catch (e) { gMsg('acctMsg', 'Could not reach SailHack. Try again with signal.'); }
 };
