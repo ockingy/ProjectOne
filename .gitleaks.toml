@@ -1,0 +1,9 @@
+# gitleaks settings for .github/workflows/secret-scan.yml: the standard rules, plus the few values that look like
+# keys but are public by design.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Paddle client-side token: Paddle publishes it in the checkout page, so it is not a secret"
+regexTarget = "line"
+regexes = ['''PADDLE_CLIENT_TOKEN\s*=\s*"(test|live)_[0-9a-f]+"''']
