@@ -21,7 +21,7 @@
 <div class="box">
   <h1 id="h">Opening secure checkout…</h1>
   <p id="m">Payments are handled by Paddle, SailHack's reseller. Card details never reach SailHack.</p>
-  <a class="btn" id="back" href="./">BACK TO SAILHACK</a>
+  <a class="btn" id="back" href="./app/">BACK TO SAILHACK</a>
 </div>
 <!-- Paddle's "default payment link" points here. Paddle.js opens the checkout for the ?_ptxn= transaction
      that the licence Worker created (POST /checkout). When it's paid, the sailor goes back to the app. -->
@@ -29,7 +29,7 @@
 <script>
 (async () => {
   const $ = id => document.getElementById(id), API = 'https://api.sailhack.com';
-  const done = () => location.replace('./?checkout=done');
+  const done = () => location.replace('./app/?checkout=done');
   const fail = msg => { $('h').textContent = 'Checkout didn’t open'; $('m').textContent = msg; };
   if (!new URLSearchParams(location.search).get('_ptxn')) return fail('Start from SailHack: open the app and tap a price.');
   if (!window.Paddle) return fail('Couldn’t reach Paddle. Check your signal and try again.');
@@ -58,7 +58,7 @@
       if (ev.name === 'checkout.completed') {
         paid = true;
         $('h').textContent = 'Thanks! Finishing your purchase…'; $('m').textContent = 'Taking you back to SailHack.';
-        $('back').className = 'btn go'; $('back').href = './?checkout=done';
+        $('back').className = 'btn go'; $('back').href = './app/?checkout=done';
         setTimeout(done, 2500);
       } else if (ev.name === 'checkout.closed' && !paid && !blocked) {
         $('h').textContent = 'Checkout closed'; $('m').textContent = 'Nothing was charged.';

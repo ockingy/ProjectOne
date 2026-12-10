@@ -5,7 +5,7 @@ UK GDPR Article 30. Small organisations are partly exempt from keeping this reco
 **Controller:** Oliver King, trading as SailHack, United Kingdom. Contact: hello@sailhack.com.
 **ICO registration number:** _add once paid_ (☐ Oliver to add)
 **Data protection lead:** Oliver King (no DPO required: SailHack is not a public body and does not do large-scale monitoring or special category processing).
-**Last checked against the code:** December 2026, `worker/schema.sql`, `worker/src/auth.js`, `worker/src/index.js`, `index.html`.
+**Last checked against the code:** December 2026, `worker/schema.sql`, `worker/src/auth.js`, `worker/src/index.js`, `app/index.html`.
 
 ## Processing activities
 

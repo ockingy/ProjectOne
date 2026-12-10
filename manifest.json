@@ -3,7 +3,7 @@
   "short_name": "SailHack",
   "description": "Start timer, distance and time-to-burn to the start line, line bias and wind shifts. Works offline.",
   "id": "./",
-  "start_url": "./",
+  "start_url": "app/",
   "scope": "./",
   "display": "standalone",
   "display_override": [
