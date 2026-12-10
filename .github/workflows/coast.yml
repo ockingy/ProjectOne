@@ -1,11 +1,11 @@
 # Builds the free UK and Ireland coast map squares from OpenStreetMap and uploads them to the R2 bucket
-# (served free by api.sailhack.com/data/coast/...). Weekly, by hand, and when the builder changes.
+# (served free by api.sailhack.com/data/coast/...). Twice a month (1st and 15th) and by hand
+# (Actions -> Build coast maps -> Run workflow, e.g. after changing the builder or data/lakes.json).
+# Not weekly and not on every push: each build takes ~45 minutes of the private repo's Actions allowance.
 name: Build coast maps
 on:
-  schedule: [{cron: '0 4 * * 1'}]
+  schedule: [{cron: '0 4 1,15 * *'}]
   workflow_dispatch:
-  push:
-    paths: ['data/build_coast.py', 'data/lakes.json', '.github/workflows/coast.yml']
 permissions:
   contents: read
 concurrency:

@@ -1,12 +1,14 @@
 # Builds the free venue map files (venues/*.json) from OpenStreetMap and commits them, so GitHub Pages serves
 # them from sailhack.com next to the app. Weekly, by hand (Actions -> Build venue maps -> Run workflow),
-# and whenever the venue list or builder changes on a branch.
+# and when data/venues.json changes on main. A push only builds new or changed venues (a full build is
+# ~45 minutes of the private repo's Actions allowance); builder changes are picked up by the next weekly run.
 name: Build venue maps
 on:
   schedule: [{cron: '0 3 * * 1'}]
   workflow_dispatch:
   push:
-    paths: ['data/venues.json', 'data/build_venues.py', 'data/build_coast.py', '.github/workflows/venues.yml']
+    branches: [main]
+    paths: ['data/venues.json']
 permissions:
   contents: write
 concurrency:
@@ -29,7 +31,9 @@ jobs:
           path: land.zip
           key: land-${{ steps.week.outputs.w }}
       - run: test -s land.zip || curl -fL --retry 3 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
-      - run: python -u data/build_venues.py "$PWD/land.zip"
+      - name: Build venue maps (on a push, only new or changed venues)
+        env: {CHANGED_ONLY: "${{ github.event_name == 'push' && '1' || '' }}"}
+        run: python -u data/build_venues.py "$PWD/land.zip"
       - name: Commit changed venue files
         run: |
           git config user.name 'sailhack-bot'

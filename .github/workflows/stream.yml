@@ -1,4 +1,4 @@
-# Daily tidal stream + high water files from the Copernicus Marine NW Shelf model (Pro: tide AUTO).
+# Daily (and by hand: Actions -> Build tide stream -> Run workflow) tidal stream + high water files from the Copernicus Marine NW Shelf model (Pro: tide AUTO).
 # Needs secrets CMEMS_USERNAME, CMEMS_PASSWORD (Copernicus Marine account) and, to publish,
 # R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT. Without the R2 secrets it still runs and
 # leaves the files and a model-check report in the run (Summary tab + "stream" artifact).
@@ -6,8 +6,6 @@ name: Build tide stream
 on:
   schedule: [{cron: '0 5 * * *'}]
   workflow_dispatch:
-  push:
-    paths: ['data/stream.py', '.github/workflows/stream.yml']
 permissions:
   contents: read
 concurrency:

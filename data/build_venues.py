@@ -5,6 +5,9 @@ from OpenStreetMap seamark tags (the data OpenSeaMap draws) via the Overpass API
 Both are ODbL: the app shows "(c) OpenStreetMap contributors".
 
 Usage: python data/build_venues.py <path to land-polygons-split-4326.zip>
+With CHANGED_ONLY=1 (set on pushes to main), only venues with no file yet, or whose name, area, bbox, ref or
+inland flag in data/venues.json differ from their file, are rebuilt; the rest keep last week's file. A full
+rebuild takes ~45 minutes of Actions time, so that is left to the weekly run.
 Runs weekly in .github/workflows/venues.yml. Needs: shapely, pyogrio, requests.
 """
 import json, os, sys, time, hashlib
@@ -137,6 +140,23 @@ def buoys_for(bbox, attempts=3):
     return out
 
 
+CHANGED_ONLY = os.environ.get('CHANGED_ONLY') == '1'
+
+
+def unchanged(v, path):
+    """True when the venue's file exists and was built from the same settings as data/venues.json has now."""
+    try:
+        doc = json.load(open(path))
+    except (OSError, ValueError):
+        return False
+    return (doc.get('name'), doc.get('area', ''), doc.get('bbox'), doc.get('ref'), bool(doc.get('inland'))) == \
+           (v['name'], v.get('area', ''), v['bbox'], v.get('ref'), bool(v.get('inland')))
+
+
+def index_entry(v, text):
+    return {k: v.get(k) for k in ('id', 'name', 'area', 'bbox', 'ref', 'region', 'covers')} | {'inland': bool(v.get('inland')), 'quality': v.get('quality', 'good')} | {'kb': len(text) // 1024 + 1, 'v': hashlib.sha1(text.encode()).hexdigest()[:10]}
+
+
 def main():
     zip_path = sys.argv[1]
     cfg = json.load(open(os.path.join(ROOT, 'data', 'venues.json')))
@@ -148,8 +168,12 @@ def main():
     retried = set()
     while todo:
         v = todo.pop(0)
-        print('venue', v['id'])
         old = os.path.join(OUT, v['id'] + '.json')
+        if CHANGED_ONLY and unchanged(v, old):
+            text = open(old).read()
+            index.append(index_entry(v, text))
+            continue
+        print('venue', v['id'])
         if v.get('inland'):
             try:
                 if over_budget():
@@ -179,7 +203,7 @@ def main():
             f.write(text)
         pts = sum(len(r) for p in land for r in p)
         print(f'  {len(land)} land polygons, {pts} points, {len(buoys)} buoys, {len(text) // 1024} KB')
-        index.append({k: v.get(k) for k in ('id', 'name', 'area', 'bbox', 'ref', 'region', 'covers')} | {'inland': bool(v.get('inland')), 'quality': v.get('quality', 'good')} | {'kb': len(text) // 1024 + 1, 'v': hashlib.sha1(text.encode()).hexdigest()[:10]})
+        index.append(index_entry(v, text))
         time.sleep(3)   # be gentle with Overpass
     with open(os.path.join(OUT, 'index.json'), 'w') as f:
         json.dump({'venues': sorted(index, key=lambda x: order[x['id']])}, f, separators=(',', ':'))
