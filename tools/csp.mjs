@@ -6,7 +6,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
-const FILE = new URL('../index.html', import.meta.url);
+const FILE = new URL('../app/index.html', import.meta.url);
 
 export function policy(html) {
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]

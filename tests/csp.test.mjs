@@ -5,6 +5,6 @@ import {readFileSync} from 'node:fs';
 import {tagFor} from '../tools/csp.mjs';
 
 test('index.html CSP matches its inline scripts (fix: node tools/csp.mjs)', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
   assert.ok(html.includes(tagFor(html)));
 });

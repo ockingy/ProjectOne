@@ -8,11 +8,11 @@ Illustrates the code in the paywall plan. Nothing here is loaded by the live app
 | `worker/schema.sql` | D1 tables (email is the only personal data) |
 | `worker/wrangler.toml` | Worker config; Paddle sandbox by default |
 | `worker/make-keys.mjs` | Makes the ECDSA P-256 signing key pair |
-| `paywall/pro.js` | Client code to paste into `index.html`: verify token offline, `isPro()`, `needsPro()`, email sign-in, free trial, refresh |
+| `paywall/pro.js` | Client code to paste into `app/index.html`: verify token offline, `isPro()`, `needsPro()`, email sign-in, free trial, refresh |
 | `paywall/pro-sheet.html` | Upgrade / restore / promo-code sheet markup |
 
 ## Setting it up (Paddle sandbox first)
-The app side is built into `index.html` (upgrade sheet, PRO badges, SETTINGS plan card) and `checkout.html` (Paddle's payment page). The gates are behind `PAYWALL_ON` in `index.html`; add `?paywall=1` to the address to preview them on one phone (`?paywall=0` to stop).
+The app side is built into `app/index.html` (upgrade sheet, PRO badges, SETTINGS plan card) and `checkout.html` (Paddle's payment page). The gates are behind `PAYWALL_ON` in `app/index.html`; add `?paywall=1` to the address to preview them on one phone (`?paywall=0` to stop).
 1. Paddle sandbox: product "SailHack Pro" with four prices in GBP, tax included: 21.99 yearly, 3.99 monthly, and the same two with a 7-day free trial (PRICE_YEAR_TRIAL, PRICE_MONTH_TRIAL). A first subscription gets the trial price; the card is taken at checkout and charged when the trial ends.
 2. Developer tools > Authentication: an API key (GitHub secret `PADDLE_API_KEY`) and a client-side token (`PADDLE_CLIENT_TOKEN` in `worker/wrangler.toml`, not secret).
 3. Developer tools > Notifications: a webhook to `https://api.sailhack.com/webhook/paddle` for `subscription.*` and `transaction.completed`; its secret is the GitHub secret `PADDLE_WEBHOOK_SECRET`.
