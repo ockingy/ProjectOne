@@ -7,7 +7,7 @@ import argparse,json,time
 from pathlib import Path
 import numpy as np
 from pyproj import Transformer,Geod
-from hydro_solver import G,DRY,state,velocities,step
+from hydro_solver import G,DRY,state,velocities,step,coriolis_parameter
 from hydro_forcing import DOMAINS,acquire
 
 STATIC="cmems_mod_nws_phy_anfc_1.5km_static"
@@ -67,7 +67,9 @@ def ghost(q,z,ext_h,ext_u,ext_v,normal,mask):
     return state(np.where(mask,h,0),np.where(mask,ug*nx-tang*ny,0),
                  np.where(mask,ug*ny+tang*nx,0))
 
-def run(p,venue,hours=24):
+def run(p,venue,hours=24,dx=1500.,rotation=False):
+    if dx not in (1500.,750.,500.):raise ValueError('Unsupported research spacing')
+    DX=dx
     import xarray as xr
     with xr.open_dataset(p/"ssh.nc") as s,xr.open_dataset(p/"barotropic.nc") as c,xr.open_dataset(p/"parent-bed.nc") as b:
         if s.zos.attrs.get("standard_name")!="sea_surface_height_above_geoid" or b.depth.attrs.get("standard_name")!="sea_floor_depth_below_geoid":
@@ -76,7 +78,10 @@ def run(p,venue,hours=24):
         fwd=Transformer.from_crs(4326,epsg,always_xy=True)
         inv=Transformer.from_crs(epsg,4326,always_xy=True)
         x0,y0=fwd.transform(w,so);x1,y1=fwd.transform(e,n)
-        x=np.arange(x0+DX/2,x1,DX);y=np.arange(y0+DX/2,y1,DX)
+        # Retain exactly the original coarse footprint for grid sensitivity.
+        nx=len(np.arange(x0+750,x1,1500));ny=len(np.arange(y0+750,y1,1500))
+        x=x0+(np.arange(nx*int(1500/DX))+.5)*DX
+        y=y0+(np.arange(ny*int(1500/DX))+.5)*DX
         X,Y=np.meshgrid(x,y);lo,la=inv.transform(X,Y)
         def extract(d,name):
             d=d.sortby("latitude").sortby("longitude")
@@ -97,6 +102,7 @@ def run(p,venue,hours=24):
     # Fixed deep wet footprint: exclude shallow/missing corners; no fictitious infill.
     active=np.isfinite(bed)&(bed>0)&np.isfinite(eta).all(axis=0)&np.isfinite(u).all(axis=0)&np.isfinite(v).all(axis=0)
     active &= np.min(np.where(np.isfinite(eta),eta,-np.inf)+bed,axis=0)>2
+    f=coriolis_parameter(la) if rotation else 0.
     z=np.where(active,-bed,0.)
     eta=np.where(active,eta,0);u=np.where(active,u,0);v=np.where(active,v,0)
     if not active.any():raise ValueError("No active parent cells")
@@ -132,30 +138,33 @@ def run(p,venue,hours=24):
             mask=active[idx]
             if mask.any():
                 opens[k]=(mask,ghost(q[(slice(None),)+idx],z[idx],ee[idx]-z[idx],eu[idx],ev[idx],normal,mask))
-        q,dv=step(q,z,active,dt,DX,open_state=opens)
+        q,dv=step(q,z,active,dt,DX,open_state=opens,coriolis=f)
         net+=dv;t+=dt;steps+=1
         if abs(t/3600-round(t/3600))<1e-8:
             t=round(t/3600)*3600.;record()
     report={"status":"parent-grid historical integration only; not independent validation or 100 m forecast",
-            "venue":venue,"grid_m":DX,"epsg":epsg,"shape":list(z.shape),"active_cells":int(active.sum()),
+            "venue":venue,"grid_m":DX,"coriolis_enabled":rotation,"epsg":epsg,"shape":list(z.shape),"active_cells":int(active.sum()),
             "open_face_counts":counts,"duration_hours":hours,"steps":steps,"runtime_s":time.monotonic()-start,
             "initial_volume_m3":initial,"net_influx_m3":net,"final_mass_residual_m3":records[-1]["mass_residual_m3"],
             "hourly":records,"limitations":["Parent geoid-referenced bed only; no ODN or LAT merge.",
                 "Fixed wet footprint excludes shallow areas and may artificially close channels.",
-                "First-order solver, approximate projected square cells; no calibrated friction, wind, Coriolis or rivers.",
+                "First-order solver, approximate projected square cells; no calibrated friction, real wind or rivers.",
                 "Boundary characteristics use parent states; parent comparison is not field validation."]}
     if abs(report["final_mass_residual_m3"])>max(1.,initial*1e-9):
         raise ValueError("Mass conservation tolerance exceeded")
-    (p/"parent-pilot-report.json").write_text(json.dumps(report,indent=2)+"\n")
-    np.savez_compressed(p/"parent-pilot.npz",x=x,y=y,bed_geoid=z,active=active,states=np.asarray(snapshots),
+    tag=f"{int(DX)}m"+("-rotating" if rotation else "-baseline")
+    (p/f"parent-pilot-{tag}-report.json").write_text(json.dumps(report,indent=2)+"\n")
+    np.savez_compressed(p/f"parent-pilot-{tag}.npz",x=x,y=y,bed_geoid=z,active=active,states=np.asarray(snapshots),
         epsg=epsg,hours=np.array([r["hour"] for r in records]))
     print(json.dumps(report,indent=2),flush=True)
 
 if __name__=="__main__":
     a=argparse.ArgumentParser(description=__doc__);a.add_argument("--venue",choices=tuple(CUTS),required=True)
     a.add_argument("--out",type=Path,required=True);a.add_argument("--hours",type=int,default=24)
+    a.add_argument('--dx',type=float,choices=(1500.,750.,500.),default=1500.)
+    a.add_argument('--coriolis',action='store_true')
     a.add_argument("--reuse",action="store_true");p=a.parse_args()
     if not p.reuse:
         acquire(p.out,"2026-08-01T00:00:00","2026-08-02T00:00:00",p.venue)
         fetch_bed(p.out,p.venue)
-    run(p.out,p.venue,p.hours)
+    run(p.out,p.venue,p.hours,p.dx,p.coriolis)
