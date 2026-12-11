@@ -134,3 +134,27 @@ class SolverTests(unittest.TestCase):
         self.assertGreater(q[1,0,1],q[1,0,2])
         with self.assertRaises(ValueError):
             momentum_sources(q,np.ones_like(h,bool),10.,manning=-.01)
+
+
+    def test_survey_face_aperture(self):
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
+        try:
+            from hydro_face_geometry import face_curves,audit_storage
+        finally:
+            sys.path.pop(0)
+        a=np.full((2,50),-2.)
+        b=np.full((2,50),-1.)
+        b[0,25:]=1.
+        b[1,0]=np.nan
+        known,w,area,k=face_curves(a,b,[-2.,0.,2.])
+        self.assertEqual(known.tolist(),[50,49])
+        np.testing.assert_allclose(w[:,0],[0,50,100])
+        np.testing.assert_allclose(area[:,0],[0,50,200])
+        self.assertAlmostEqual(k[1,0],50.)
+        self.assertTrue(np.all(np.diff(area,axis=0)>=0))
+        self.assertEqual(audit_storage(np.array([0.,1.]),np.array([[2]]),
+            np.array([[[1]],[[2]]]),np.array([[[2.]],[[8.]]]),np.array([[True]])),1)
+        with self.assertRaises(ValueError):
+            audit_storage(np.array([0.,1.]),np.array([[2]]),
+                np.array([[[1]],[[2]]]),np.array([[[2.]],[[20.]]]),np.array([[True]]))
