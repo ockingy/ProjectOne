@@ -9,10 +9,10 @@ SSH="cmems_mod_nws_phy-ssh_anfc_1.5km-2D_PT15M-i"
 CUR="cmems_mod_nws_phy-cur_anfc_1.5km-2D_PT15M-i"
 PRODUCT="NWSHELF_ANALYSISFORECAST_PHY_004_013"
 
-def check_time(t):
+def check_time(t,interval=900):
     t=np.asarray(t,dtype="datetime64[s]")
-    if t.ndim!=1 or len(t)<2 or np.isnat(t).any() or not np.all(np.diff(t)==np.timedelta64(900,"s")):
-        raise ValueError("Expected uninterrupted native 15-minute UTC samples")
+    if t.ndim!=1 or len(t)<2 or np.isnat(t).any() or not np.all(np.diff(t)==np.timedelta64(interval,"s")):
+        raise ValueError("Expected uninterrupted native UTC samples")
     return t
 
 def align_vertical(z,offset,source_datum,target_datum,provenance):
@@ -36,10 +36,31 @@ def acquire(out,start,end):
         minimum_latitude=50.4,maximum_latitude=51.,
         start_datetime=start,end_datetime=end)
     records={}
-    for dataset,names in ((SSH,["zos"]),(CUR,["ubar","vbar"])):
-        with cm.open_dataset(dataset_id=dataset,variables=names,**kw) as ds:
+    hourly="cmems_mod_nws_phy-cur_anfc_1.5km-3D_PT1H-i"
+    for dataset,standards in ((SSH,["sea_surface_height_above_geoid"]),
+            (CUR,["barotropic_eastward_sea_water_velocity","barotropic_northward_sea_water_velocity"])):
+        chosen=dataset
+        ds=cm.open_dataset(dataset_id=chosen,**kw)
+        def inventory(d):
+            return {name:{"standard_name":a.attrs.get("standard_name"),"long_name":a.attrs.get("long_name"),
+                           "dims":list(a.dims)} for name,a in d.data_vars.items()}
+        def select(d):
+            return [next((k for k,a in d.data_vars.items() if a.attrs.get("standard_name")==std),None)
+                    for std in standards]
+        names=select(ds)
+        print("Source variable inventory:",chosen,json.dumps(inventory(ds)))
+        interval=900
+        if None in names and dataset==CUR:
+            ds.close()
+            chosen=hourly
+            ds=cm.open_dataset(dataset_id=chosen,**kw)
+            names=select(ds); interval=3600
+            print("Hourly alternative inventory:",chosen,json.dumps(inventory(ds)))
+        with ds:
+            if None in names:
+                raise ValueError("Required physical standard names unavailable")
             ds=ds[names].load()
-            times=check_time(ds.time.values)
+            times=check_time(ds.time.values,interval)
             expected_start=np.datetime64(start,"s")
             expected_end=np.datetime64(end,"s")
             if times[0]>expected_start or times[-1]<expected_end:
@@ -56,7 +77,7 @@ def acquire(out,start,end):
                     "valid_values":int(np.isfinite(v).sum())}
             file=out/("ssh.nc" if dataset==SSH else "barotropic.nc")
             ds.to_netcdf(file)
-            records[dataset]={"time_start":str(times[0]),"time_end":str(times[-1]),
+            records[chosen]={"interval_seconds":interval,"time_start":str(times[0]),"time_end":str(times[-1]),
                 "samples":len(times),"sha256":hashlib.sha256(file.read_bytes()).hexdigest(),
                 "bytes":file.stat().st_size}
     # Staggered source grids retained independently. No nearest wet extrapolation.
