@@ -146,6 +146,28 @@ def nearest(sts, lat, lon):
     return min(sts, key=lambda s: dist_km((lat, lon), (s['lat'], s['lon'])), default=None)
 
 
+def height_station(venue, stations):
+    """Require an explicit station identity; geographic proximity alone is not enough.
+    The 5 km limit is a conservative review gate, not a hydraulic validation.
+    An explicit ID is allowed only when configured after reviewing the station.
+    """
+    def norm(s):
+        return re.sub(r'[^a-z0-9]+', '', str(s).lower())
+    sid = venue.get('admHeightStationId')
+    ref = venue.get('ref')
+    matches = [s for s in stations if (s['id'] == str(sid) if sid is not None
+               else bool(ref) and norm(s['name']) == norm(ref))]
+    if len(matches) != 1:
+        raise ValueError('height station identity missing or ambiguous; review station mapping')
+    st = matches[0]
+    if dist_km(venue['refPos'], (st['lat'], st['lon'])) > 5:
+        raise ValueError('height station more than 5 km from requested reference; review mapping')
+    # A borrowed port's clock cannot be used to retime a different local stream.
+    if venue.get('hwFrom'):
+        raise ValueError('borrowed reference requires separate reviewed phase mapping')
+    return st
+
+
 def in_box(sts, bbox, pad=PAD, limit=MAX_DIA):
     """Stream stations inside the venue box, nearest the middle first, at most limit."""
     w, s, e, n = bbox
@@ -195,9 +217,7 @@ def main():
         if v.get('inland') or not v.get('refPos'):
             continue
         try:
-            st = nearest(hst, *v['refPos'])
-            if not st or dist_km(v['refPos'], (st['lat'], st['lon'])) > 25:
-                raise RuntimeError('no height station within 25 km')
+            st = height_station(v, hst)
             eraw = get(P_EVENTS.format(id=st['id'], days=DAYS), key); calls += 1
             if 'events' not in shown:
                 sample(rep, 'Tidal events', eraw); shown.add('events')
