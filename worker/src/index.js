@@ -19,6 +19,8 @@
      GET  /data/stream/<venue>/latest.json                  -> 7 days of tidal stream + HW (Pro: Authorization: Bearer <licence token>)
      GET  /data/adm/<venue>/latest.json                     -> ADMIRALTY tide times and stream stations, today and tomorrow (Pro)
      GET  /data/coast/index.json, /data/coast/<i>_<j>.json   -> free UK and Ireland coast map squares (.github/workflows/coast.yml)
+     GET  /data/bathymetry/<venue>/latest.json, /data/bathymetry/<venue>/<64 hex>/(manifest.json|elevation.i16.gz|contours.json.gz)
+                                                            -> free experimental EMODnet seabed preview (.github/workflows/seabed-release.yml)
 
    Bindings: DB (D1), DATA (R2 bucket sailhack-data, filled daily by .github/workflows/stream.yml),
      LIMIT_AUTH and LIMIT_EMAIL (Workers rate limiting, per IP address: see wrangler.toml)
@@ -484,6 +486,7 @@ const ADM_MAX_AGE = 24 * 3600000;   // ADMIRALTY files: the most a copy may be f
 // stream/index.json is public; per-venue stream files are Pro (tide AUTO). Venue maps are free and served
 // by GitHub Pages from sailhack.com/venues/, not from here.
 async function data(req, env, key) {
+  if (key.startsWith('bathymetry/')) return seabed(env, key);
   const m = /^(stream\/(index\.json|[a-z0-9-]+\/(latest|preview|\d{4}-\d{2}-\d{2})\.json)|coast\/(index\.json|\d{1,3}_\d{1,3}\.json)|adm\/[a-z0-9-]+\/latest\.json)$/.exec(key);
   if (!m) return json({error: 'not found'}, 404);
   const pro = key.startsWith('stream/') && key !== 'stream/index.json' && !key.endsWith('/preview.json');   // coast squares and the one-hour preview are free
@@ -508,4 +511,23 @@ async function data(req, env, key) {
     await cache.put(ck, res.clone());
   }
   return new Response(res.body, {headers: {'content-type': 'application/json', 'cache-control': (pro ? 'private' : 'public') + ', max-age=3600', ...cors}});
+}
+
+/* Seabed preview (free): EMODnet depths below LAT, unvalidated, not for navigation. Exact names only, no listing.
+   The gzip files are opaque bytes (no Content-Encoding): the app checks their SHA-256 before it unpacks them.
+   Versioned files never change, so they cache for a year; latest.json points at the newest version. */
+async function seabed(env, key) {
+  const m = /^bathymetry\/[a-z0-9_-]{1,40}\/(latest\.json|[a-f0-9]{64}\/(manifest\.json|elevation\.i16\.gz|contours\.json\.gz))$/.exec(key);
+  if (!m) return json({error: 'not found'}, 404);
+  const latest = m[1] === 'latest.json', type = key.endsWith('.gz') ? 'application/octet-stream' : 'application/json';
+  const cc = latest ? 'public, max-age=300' : 'public, max-age=31536000, immutable';
+  const cache = caches.default, ck = new Request('https://cache.sailhack.internal/' + key);
+  let res = await cache.match(ck);
+  if (!res) {
+    const obj = await env.DATA.get(key);
+    if (!obj) return json({error: 'not found'}, 404);
+    res = new Response(obj.body, {headers: {'content-type': type, 'cache-control': cc}});
+    await cache.put(ck, res.clone());
+  }
+  return new Response(res.body, {headers: {'content-type': type, 'cache-control': cc, 'x-content-type-options': 'nosniff', ...cors}});
 }
