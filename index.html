@@ -25,10 +25,11 @@
 </head>
 <body>
 
+<p class="beta-bar">SailHack is in <b>beta</b>. Testers welcome: <a href="mailto:hello@sailhack.com?subject=SailHack%20beta%20tester">hello@sailhack.com</a></p>
 <header class="top">
-  <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32"><span>SailHack</span></a>
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32"><span>SailHack</span><span class="beta-tag">BETA</span></a>
   <nav class="links">
-    <a href="#features">Features</a><a href="#video">Video</a><a href="#pricing">Pricing</a><a href="#get">Get the app</a>
+    <a href="#features">Features</a><a href="#video">Video</a><a href="#pricing">Pricing</a><a href="#beta">Beta testers</a><a href="#get">Get the app</a>
   </nav>
   <a class="btn primary small" href="app/">Open web app</a>
 </header>
@@ -43,6 +44,7 @@
       <a class="btn primary" href="app/">Open web app</a>
       <a class="btn" href="#get" data-install>Install on your phone</a>
     </div>
+    <p class="fine">SailHack is in beta: new features land every week, and we want to hear what works and what doesn't. <a href="#beta">Become a tester</a>.</p>
     <p class="fine">7 days free, then £21.99 a year or £3.99 a month. Works offline once loaded. Made for racing in UK and Irish waters.</p>
   </div>
   <div class="hero-phone">
@@ -60,7 +62,7 @@
 
 <section id="video" class="video">
   <h2>See a race in a minute</h2>
-  <p class="sub">Preview venues ashore, start off the favoured end on the gun, and see how SailHack takes the tide out of your GPS track to read the real wind shifts.</p>
+  <p class="sub">Preview venues ashore, start off the favoured end on the gun, see how SailHack takes the tide out of your GPS track to read the real wind shifts, and get a first look at the seabed depth preview.</p>
   <div class="video-wrap">
     <video controls playsinline preload="metadata" poster="site/img/video-poster.jpg" width="540" height="960">
       <source src="site/sailhack-demo.mp4" type="video/mp4">
@@ -109,6 +111,7 @@
     <div>
       <h3>Venue maps and buoys, saved for offline</h3>
       <p>Shoreline and buoys from OpenStreetMap for the UK and Irish coast. Preview a venue before you go, save the map on your phone, and tap a buoy to use it as Mark 1. Or enter Mark 1 as a bearing and distance from the committee boat.</p>
+      <p><span class="preview-tag">PREVIEW</span> <b>Seabed depth shading.</b> At the Solent and Brightlingsea, the map can now shade the seabed by depth and draw depth contours, from EMODnet survey data, so you can see where the shallows are. It's a preview for planning ashore and is not for navigation. More venues to follow.</p>
     </div>
   </article>
 
@@ -154,6 +157,20 @@
   <p class="fine center">SailHack Pro is sold to customers with a billing address in the UK, the Channel Islands, the Isle of Man or the EU. Its venues, tides and maps cover UK and Irish waters. <a href="pricing.html#where">Where SailHack works</a> · <a href="pricing.html#refunds">Refunds</a></p>
 </section>
 
+<section id="beta" class="beta">
+  <h2>SailHack is in beta, and testers are welcome</h2>
+  <p class="sub">SailHack is new and still growing. Everything on this page works today, but you may find rough edges, and we're adding features all the time. If you race and would like to help shape it, we'd love to hear from you.</p>
+  <div class="beta-card">
+    <ul>
+      <li>Try it at your club and tell us what helped and what got in the way.</li>
+      <li>Report anything that looks wrong: the line, the timer, the tide or the map.</li>
+      <li>Suggest your venue, club start lines or marks to add.</li>
+    </ul>
+    <a class="btn primary wide" href="mailto:hello@sailhack.com?subject=SailHack%20beta%20tester">Email hello@sailhack.com</a>
+    <p class="fine center">Tell us your boat, your club and the phone you use. We read every message.</p>
+  </div>
+</section>
+
 <section id="get" class="get">
   <h2>Get SailHack</h2>
   <p class="sub">SailHack runs in your phone's browser. Install it to your home screen and it opens full screen like any other app, and keeps working with no signal.</p>
@@ -191,6 +208,7 @@
 
 <section class="faq">
   <h2>Questions</h2>
+  <details><summary>What does beta mean?</summary><p>SailHack is finished enough to race with, but it's new and we're still improving it. Some things may change, and the seabed depth shading is an early preview. If something doesn't look right, email <a href="mailto:hello@sailhack.com">hello@sailhack.com</a> and we'll fix it.</p></details>
   <details><summary>Do I need signal on the water?</summary><p>You don't need phone signal, a SIM card or mobile data afloat, but you do need GPS. GPS comes straight from satellites, so it works anywhere with a clear view of the sky, even with no phone signal. Turn Location on and allow SailHack to use it. GPS powers distance and time to the line, line pings, COG, VMG and wind shifts. The start timer works without it. Before you go out, open SailHack while you still have signal so the app loads, save your venue map and let Tide AUTO fetch its forecast.</p></details>
   <details><summary>Which phones does it work on?</summary><p>Any recent iPhone or Android phone with GPS and an up-to-date browser. Every modern phone has GPS, but some tablets don't (including Wi-Fi-only iPads), so check yours before relying on it. It works in portrait and held sideways.</p></details>
   <details><summary>Can I navigate with it?</summary><p>No. SailHack is a racing tactics aid, not a navigation device. Its maps, tides and distances are there to help you race, not to keep you off the rocks. Use proper charts, local knowledge and your own judgement to stay safe.</p></details>
@@ -212,7 +230,7 @@
     <a href="mailto:hello@sailhack.com">hello@sailhack.com</a>
   </nav>
   <p class="fine">SailHack is a racing tactics aid, not a navigation device. Do not use it for navigation or safety.</p>
-  <p class="fine">SailHack is made by Oliver King, United Kingdom. Payments are handled by our reseller Paddle.com, the Merchant of Record for all orders. Maps © OpenStreetMap contributors. Tidal stream: E.U. Copernicus Marine Service.</p>
+  <p class="fine">SailHack is made by Oliver King, United Kingdom. Payments are handled by our reseller Paddle.com, the Merchant of Record for all orders. Maps © OpenStreetMap contributors. Tidal stream: E.U. Copernicus Marine Service. Seabed depths (preview): EMODnet Bathymetry, CC BY 4.0.</p>
 </footer>
 </body>
 </html>
