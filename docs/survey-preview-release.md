@@ -1,0 +1,95 @@
+# DEFRA SurfZone preview — Solent and Brightlingsea
+
+This is an optional **survey elevation** layer, not a replacement for the
+EMODnet LAT seabed layer or a flow forecast. Native survey data are 2 m
+EPSG:27700 ODN. Display packs use the mean of a 10 m sample lattice on
+100 m UTM cells, accepting at least 90/100 valid samples; outside the
+survey or venue is missing. This sampling is for visualisation only, not
+subgrid hydraulics. The two datums are never merged, and no current
+calculations, Copernicus feed or ADMIRALTY provider are changed.
+
+Source: EA SurfZone 2019, OGL with regional attribution:
+https://environment.data.gov.uk/dataset/77e6f743-d708-4909-a80f-9510b7dbaa16
+The dataset includes historical surveys and interpolated gaps. Source
+GeoPackage metadata is inspected and unknown regional attribution fails
+closed. Native ZIPs remain local. Other formats (multibeam archives,
+LiDAR point clouds) are not imported by this pilot. No promise that
+all files downloaded by the owner's RPA are compatible.
+
+## Build from Windows, in the repository checkout
+
+Use Python 3.12+ in a virtual environment (rasterio, numpy, pyproj,
+contourpy). The Windows folder is not accessible to the cloud chat; run
+locally with Codex or PowerShell. No R2 key needed to build or transfer.
+
+```powershell
+py -3.12 -m venv .venv-survey
+.\.venv-survey\Scripts\python.exe -m pip install numpy pyproj contourpy rasterio
+$py = ".\.venv-survey\Scripts\python.exe"
+$tiles = "C:\Users\olive\Documents\Codex\2026-12-11\can-you-create-an-agent-to\sailhack-defra\tiles"
+& $py data/survey_preview.py --tiles $tiles --venues solent brightlingsea
+& $py data/survey_preview_release.py
+& $py data/survey_preview_transfer.py export --venue solent --payload out/solent-odn.txt
+& $py data/survey_preview_transfer.py export --venue brightlingsea --payload out/brightlingsea-odn.txt
+```
+
+The recursive inventory accepts original SurfZone 2 m ZIPs containing the
+matching numerical TIFF and metadata GeoPackage; verifies grid registration,
+rejects conflicting duplicates and preserves hashes. Do not commit the raw
+files, generated packs or payloads. The output defaults to
+out/survey-preview/bathymetry/<venue>-odn/. Use a different folder if
+running a second independent build.
+
+## Release after PR review and merge only
+
+The existing Worker route from PR76 accepts these distinct venue IDs.
+No Worker route change is needed if that Worker is already deployed.
+Check both original EMODnet and Copernicus routes first. Manual workflow
+"Release DEFRA survey preview" uses existing R2 secrets. GitHub CLI must
+already be authenticated to the repo. First run with publish=false:
+```powershell
+gh workflow run survey-preview-release.yml --ref main -f venue=solent -F pack=@out/solent-odn.txt -f publish=false
+gh workflow run survey-preview-release.yml --ref main -f venue=brightlingsea -F pack=@out/brightlingsea-odn.txt -f publish=false
+```
+Review both workflow results, then rerun with publish=true only when
+approved. Input is one base64 ZIP of four derived files (60 kB max), no
+raw tiles or secrets. Large packs fail export and must be reviewed via
+the manual local publisher with existing authorized R2 credentials.
+The workflow cannot publish from non-main refs. Each versioned object
+is read back; latest.json written last, no deletion, original LAT paths
+untouched. Release remains opt-in. No new bucket or subscription.
+
+## Actual local pilot samples
+
+25 original user-provided SurfZone ZIPs (10 Solent, 15 Brightlingsea)
+were processed in the chat's local environment using equivalent sampling,
+packing and contour routines. This is not a repeat of the owner's full
+Windows inventory.
+
+| Venue | Eligible 100 m cells | Pack bytes including pointer |
+|---|---:|---:|
+| Solent | 15,822 | 34,883 |
+| Brightlingsea | 21,152 | 38,088 |
+
+The 10 m sampling is distinct from the 2 m sampling in PR70. Missing
+cells remain clear. The pack is a preview relative to ODN, not a chart
+depth product. The original source surveys are retained for solver work.
+
+## Claude acceptance checklist
+
+- Review the source metadata, coordinates and attribution. Review the
+  real sample packs, not just synthetic depth gradients.
+- Pixel/iPhone mobile test: select Solent and Brightlingsea, open venue
+  preview and race map, verify separate ODN switch defaults off, shading
+  and contour labels explicitly say ODN, and holes remain unfilled.
+- Toggle back to LAT, verify correct EMODnet credits and no overlap.
+- Save venue offline, enable survey preview with signal, reload offline
+  and switch between both saved layers. Check venue change/cache eviction,
+  interrupted update, hash rejection and unavailable survey messaging.
+- Verify public current sample is clearly labelled and live Pro forecast
+  remains unchanged. Never use the sample as live input to laylines.
+- Verify layout/contrast and app loading, run all CI tests. No claim of
+  real mobile rendering until this has been performed.
+- Leave PR70–73 in research, no vertical datum merge, no 100 m currents
+  or ADMIRALTY activation. The live preview can remain on LAT when ODN
+  is not selected. No publication without owner/Claude review.
