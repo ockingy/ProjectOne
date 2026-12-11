@@ -1,12 +1,8 @@
 # Development only: no R2 credentials, no deployment, no scheduled execution.
 name: Hydro seabed validation
 on:
-  pull_request:
-    paths:
-      - 'data/bathymetry.py'
-      - 'tests/test_bathymetry.py'
-      - 'data/venues.json'
-      - '.github/workflows/bathymetry.yml'
+  push:
+    branches: [hydro/seabed-geometry-v1]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +19,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install prototype dependencies
-        run: python -m pip install --only-binary=:all: numpy==2.2.6 pyproj==3.7.1
+        run: |
+          python -m pip install --only-binary=:all: numpy==2.2.6 pyproj==3.7.1
       - name: Run seabed tests
         run: |
           python -c 'import numpy, pyproj'
