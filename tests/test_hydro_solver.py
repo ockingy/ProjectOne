@@ -103,3 +103,34 @@ class SolverTests(unittest.TestCase):
         self.assertAlmostEqual(remap(np.arange(2),np.arange(2),a,.5,.5),2.5)
         a[0,0]=np.nan
         self.assertTrue(np.isnan(remap(np.arange(2),np.arange(2),a,.5,.5)))
+
+
+    def test_coriolis_exact_inertial_rotation(self):
+        from hydro_solver import momentum_sources,coriolis_parameter
+        h=np.full((2,3),4.)
+        q=state(h,np.ones_like(h),np.zeros_like(h))
+        f=float(coriolis_parameter(51.))
+        momentum_sources(q,np.ones_like(h,bool),np.pi/(2*f),manning=0.,coriolis=f)
+        np.testing.assert_allclose(q[0],h)
+        np.testing.assert_allclose(velocities(q)[0],0.,atol=1e-14)
+        np.testing.assert_allclose(velocities(q)[1],-1.,atol=1e-14)
+
+    def test_wind_stress_and_dry_guard(self):
+        from hydro_solver import momentum_sources,RHO_WATER
+        h=np.array([[2.,4.,0.]])
+        q=state(h,np.zeros_like(h),np.zeros_like(h))
+        tau=np.zeros((2,1,3));tau[0]=.1
+        momentum_sources(q,np.ones_like(h,bool),10.,manning=0.,wind_stress=tau)
+        np.testing.assert_allclose(q[0],h)
+        np.testing.assert_allclose(q[1],[[1/RHO_WATER,1/RHO_WATER,0.]])
+        self.assertGreater(velocities(q)[0,0,0],velocities(q)[0,0,1])
+
+    def test_spatial_friction_and_bad_inputs(self):
+        from hydro_solver import momentum_sources
+        h=np.full((1,3),4.)
+        q=state(h,np.ones_like(h),np.zeros_like(h))
+        momentum_sources(q,np.ones_like(h,bool),10.,manning=np.array([[0.,.02,.04]]))
+        self.assertGreater(q[1,0,0],q[1,0,1])
+        self.assertGreater(q[1,0,1],q[1,0,2])
+        with self.assertRaises(ValueError):
+            momentum_sources(q,np.ones_like(h,bool),10.,manning=-.01)
