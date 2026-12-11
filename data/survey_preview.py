@@ -20,6 +20,7 @@ REGIONS = {
     "Southwest Regional Coastal Monitoring Programme": "Data/image courtesy of the Southwest Regional Coastal Monitoring Programme. Data available under Teignbridge District Council.",
     "Northwest Regional Coastal Monitoring Programme": "Data/image courtesy of the Northwest Regional Coastal Monitoring Programme. Data available under Sefton Council."
 }
+SUPPORTED = {"solent", "brightlingsea"}
 NOTICE = "Survey elevation relative to ODN (Newlyn), not chart datum or present water depth. Experimental; not for navigation."
 SAMPLE = 10
 N = 100 // SAMPLE
@@ -147,7 +148,7 @@ def sample(tiles,bbox,m):
 
 
 def stage(venue,bbox,m,mean,credit,used,out):
-    if not re.fullmatch(r"[a-z0-9_-]{1,36}",venue) or venue.endswith("-odn"):
+    if venue not in SUPPORTED:
         raise ValueError("Invalid venue ID")
     if mean.shape!=(m["ny"],m["nx"]) or not np.isfinite(mean).any():
         raise ValueError("Empty or mismatched survey grid")
@@ -184,6 +185,7 @@ def main():
     cfg={v["id"]:v for v in json.loads((b.ROOT/"data/venues.json").read_text())["venues"]}
     results=[]
     for id in a.venues:
+        if id not in SUPPORTED:raise ValueError('Only reviewed Solent/Brightlingsea pilots are supported')
         v=cfg[id]
         if v.get("inland"):raise ValueError("Inland venue")
         box=v["bbox"];m=geometry(box)
