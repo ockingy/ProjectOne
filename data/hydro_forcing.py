@@ -1,0 +1,78 @@
+"""Acquire a small research forcing subset. Never publish or use unaligned heights."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import numpy as np
+
+SSH="cmems_mod_nws_phy-ssh_anfc_1.5km-2D_PT15M-i"
+CUR="cmems_mod_nws_phy-cur_anfc_1.5km-2D_PT15M-i"
+PRODUCT="NWSHELF_ANALYSISFORECAST_PHY_004_013"
+
+def check_time(t):
+    t=np.asarray(t,dtype="datetime64[s]")
+    if t.ndim!=1 or len(t)<2 or np.isnat(t).any() or not np.all(np.diff(t)==np.timedelta64(900,"s")):
+        raise ValueError("Expected uninterrupted native 15-minute UTC samples")
+    return t
+
+def align_vertical(z,offset,source_datum,target_datum,provenance):
+    """Offset = source-datum zero elevation minus target-datum zero elevation.
+    Do not estimate it by subtracting survey depths or matching mean tides.
+    """
+    if not provenance or not source_datum or not target_datum:
+        raise ValueError("Explicit transformation provenance and datums required")
+    if source_datum==target_datum:
+        raise ValueError("Transformation not required")
+    z=np.asarray(z,dtype=float); offset=np.asarray(offset,dtype=float)
+    if offset.shape!=z.shape[-2:] or not np.isfinite(offset).all():
+        raise ValueError("Complete spatial datum transformation grid required")
+    return z+offset
+
+def acquire(out,start,end):
+    import copernicusmarine as cm
+    out.mkdir(parents=True,exist_ok=True)
+    # Extended offshore envelope for future domain design, not yet boundary nodes.
+    kw=dict(minimum_longitude=-1.9,maximum_longitude=-.7,
+        minimum_latitude=50.4,maximum_latitude=51.,
+        start_datetime=start,end_datetime=end)
+    records={}
+    for dataset,names in ((SSH,["zos"]),(CUR,["ubar","vbar"])):
+        with cm.open_dataset(dataset_id=dataset,variables=names,**kw) as ds:
+            ds=ds[names].load()
+            times=check_time(ds.time.values)
+            expected_start=np.datetime64(start,"s")
+            expected_end=np.datetime64(end,"s")
+            if times[0]>expected_start or times[-1]<expected_end:
+                raise ValueError("Incomplete requested forcing interval")
+            for name in names:
+                if set(ds[name].dims)!={"time","latitude","longitude"}:
+                    raise ValueError("Unexpected dimension order: "+name)
+                v=ds[name].transpose("time","latitude","longitude").values
+                if not np.isfinite(v).any():
+                    raise ValueError("No wet data for "+name)
+                records[name]={"shape":list(v.shape),"units":ds[name].attrs.get("units"),
+                    "standard_name":ds[name].attrs.get("standard_name"),
+                    "min":float(np.nanmin(v)),"max":float(np.nanmax(v)),
+                    "valid_values":int(np.isfinite(v).sum())}
+            file=out/("ssh.nc" if dataset==SSH else "barotropic.nc")
+            ds.to_netcdf(file)
+            records[dataset]={"time_start":str(times[0]),"time_end":str(times[-1]),
+                "samples":len(times),"sha256":hashlib.sha256(file.read_bytes()).hexdigest(),
+                "bytes":file.stat().st_size}
+    # Staggered source grids retained independently. No nearest wet extrapolation.
+    report={"status":"raw research forcing; not coupled to solver","product":PRODUCT,
+        "bbox":[-1.9,50.4,-.7,51.],"water_level_reference":"Copernicus model geoid; NOT LAT or ODN",
+        "current_reference":"east/north depth-averaged velocity, not surface current",
+        "source":"Copernicus Marine Service, DOI 10.48670/moi-00054","records":records,
+        "gates":["verify model zero reference and spatial datum conversion",
+                 "choose wider wet domain and boundary faces; rotate true east/north to grid axes",
+                 "map source wet cells and validate transport; no interpolation across land",
+                 "spin up and validate with independent observations"]}
+    (out/"forcing-report.json").write_text(json.dumps(report,indent=2)+"\n")
+    print(json.dumps(report,indent=2))
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--out",type=Path,default=Path("out/hydro-forcing"))
+    p.add_argument("--start",required=True);p.add_argument("--end",required=True)
+    a=p.parse_args(); acquire(a.out,a.start,a.end)
