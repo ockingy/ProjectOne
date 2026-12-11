@@ -28,12 +28,15 @@ def align_vertical(z,offset,source_datum,target_datum,provenance):
         raise ValueError("Complete spatial datum transformation grid required")
     return z+offset
 
-def acquire(out,start,end):
+DOMAINS={"solent":(-1.9,50.4,-.7,51.),"brightlingsea":(.45,51.45,1.65,52.10)}
+
+def acquire(out,start,end,venue="solent"):
+    w,s,e,n=DOMAINS[venue]
     import copernicusmarine as cm
     out.mkdir(parents=True,exist_ok=True)
     # Extended offshore envelope for future domain design, not yet boundary nodes.
-    kw=dict(minimum_longitude=-1.9,maximum_longitude=-.7,
-        minimum_latitude=50.4,maximum_latitude=51.,
+    kw=dict(minimum_longitude=w,maximum_longitude=e,
+        minimum_latitude=s,maximum_latitude=n,
         start_datetime=start,end_datetime=end)
     records={}
     hourly="cmems_mod_nws_phy-cur_anfc_1.5km-3D_PT1H-i"
@@ -82,7 +85,7 @@ def acquire(out,start,end):
                 "bytes":file.stat().st_size}
     # Staggered source grids retained independently. No nearest wet extrapolation.
     report={"status":"raw research forcing; not coupled to solver","product":PRODUCT,
-        "bbox":[-1.9,50.4,-.7,51.],"water_level_reference":"Copernicus model geoid; NOT LAT or ODN",
+        "venue":venue,"bbox":[w,s,e,n],"water_level_reference":"Copernicus model geoid; NOT LAT or ODN",
         "current_reference":"east/north depth-averaged velocity, not surface current",
         "source":"Copernicus Marine Service, DOI 10.48670/moi-00054","records":records,
         "gates":["verify model zero reference and spatial datum conversion",
@@ -96,4 +99,5 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out",type=Path,default=Path("out/hydro-forcing"))
     p.add_argument("--start",required=True);p.add_argument("--end",required=True)
-    a=p.parse_args(); acquire(a.out,a.start,a.end)
+    p.add_argument("--venue",choices=tuple(DOMAINS),default="solent")
+    a=p.parse_args(); acquire(a.out,a.start,a.end,a.venue)
