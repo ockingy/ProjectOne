@@ -34,7 +34,7 @@ def flux(a,b,za,zb,axis):
     right[normal]+=.5*G*(b[0]**2-hb**2)
     return left,right
 
-def step(q,z,active,dt,dx,manning=.025,stage=None):
+def step(q,z,active,dt,dx,manning=.025,stage=None,open_state=None):
     """One conservative update, excluding masked cells as artificial walls."""
     ny,nx=z.shape
     if q.shape!=(3,ny,nx) or active.shape!=z.shape:
@@ -64,6 +64,23 @@ def step(q,z,active,dt,dx,manning=.025,stage=None):
                 raise ValueError("Unsupported dry/supercritical open boundary")
             ug=u[:,side]+(1 if k==0 else -1)*2*(np.sqrt(G*hg)-np.sqrt(G*q[0,:,side]))
             xp[:,:,side]=state(hg,ug,v[:,side])
+    # Explicit exterior states, with incoming/outgoing characteristics
+    # constructed by caller. Reflect elsewhere, including inactive faces.
+    if open_state is not None:
+        if stage is not None:
+            raise ValueError("Choose one boundary interface")
+        edges={"west":(xp[:,:,0],active[:,0]),"east":(xp[:,:,-1],active[:,-1]),
+               "south":(yp[:,0,:],active[0,:]),"north":(yp[:,-1,:],active[-1,:])}
+        for name,(mask,ghost) in open_state.items():
+            target,edge=edges[name]
+            if mask.shape!=edge.shape or ghost.shape!=target.shape or np.any(mask&~edge):
+                raise ValueError("Invalid open edge")
+            if not np.isfinite(ghost[:,mask]).all() or np.any(ghost[0,mask]<=DRY):
+                raise ValueError("Invalid open ghost state")
+            target[:,mask]=ghost[:,mask]
+            gu,gv=velocities(ghost)
+            if dt/dx*np.max(abs(gu)+abs(gv)+2*np.sqrt(np.maximum(ghost[0],0)*G))>.45+1e-12:
+                raise ValueError("CFL exceeded by boundary")
     def faces(p,bed,mask,axis):
         if axis==0:
             a,b=p[:,:,:-1].copy(),p[:,:,1:].copy()
