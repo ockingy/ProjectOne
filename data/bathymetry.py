@@ -9,9 +9,13 @@ import hashlib
 import io
 import json
 import math
+import time
+import http.client
+import socket
 from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 
 import numpy as np
 from pyproj import Transformer
@@ -26,6 +30,57 @@ CREDIT = ("Created by EMODnet (https://emodnet.ec.europa.eu/en/), owned by the E
           "and licensed under CC BY 4.0. Resampled and quantised by SailHack.")
 NOTICE = "Indicative seabed geometry relative to LAT; not for navigation or safety at sea."
 
+def download_native(req):
+    """Retry only transient transport failures, with a bounded request/backoff budget.
+    Data validation remains outside the retry loop; never retry invalid rasters.
+    """
+    delays = (10, 30)
+    for attempt in range(len(delays) + 1):
+        try:
+            with urlopen(req, timeout=60) as response:
+                return response.read(32 * 1024 * 1024 + 1)
+        except HTTPError as exc:
+            # Permanent errors (e.g. bad query, missing dataset) fail immediately.
+            if exc.code not in (408, 429, 500, 502, 503, 504):
+                raise
+            retry_after = exc.headers.get("Retry-After", "") if exc.headers else ""
+            exc.close()
+            if attempt == len(delays):
+                raise
+            # Never override an explicit long server cooldown. Leave the venue
+            # failed for a later manual retry rather than hammer the service.
+            if retry_after:
+                try:
+                    wait = int(retry_after)
+                except ValueError:
+                    from email.utils import parsedate_to_datetime
+                    try:
+                        wait = max(0, parsedate_to_datetime(retry_after).timestamp() - time.time())
+                    except (TypeError, ValueError, OverflowError):
+                        raise exc
+                if wait > 60:
+                    raise
+            else:
+                wait = 0
+            delay = max(delays[attempt], wait)
+            reason = "HTTP " + str(exc.code)
+        except (URLError, TimeoutError, ConnectionError, http.client.IncompleteRead,
+                http.client.RemoteDisconnected) as exc:
+            if isinstance(exc, URLError) and isinstance(exc.reason, socket.gaierror) and exc.reason.errno != socket.EAI_AGAIN:
+                raise
+            # Certificate verification is a configuration/trust error, not transient.
+            import ssl
+            if isinstance(exc, URLError) and isinstance(exc.reason, ssl.SSLError):
+                raise
+            if attempt == len(delays):
+                raise
+            delay = delays[attempt]
+            reason = type(exc).__name__
+        print(f"EMODnet transient failure ({reason}); retry {attempt+1}/{len(delays)} in {delay}s", flush=True)
+        time.sleep(delay)
+    raise AssertionError("unreachable")
+
+
 def fetch_native(bbox):
     """Download native centres plus interpolation provenance, with a small margin."""
     w, s, e, n = bbox
@@ -34,8 +89,7 @@ def fetch_native(bbox):
     query = ",".join(v + subset for v in ("elevation", "interpolation_flag"))
     url = SOURCE + ".csv0?" + quote(query, safe=",")
     req = Request(url, headers={"User-Agent": "SailHack seabed prototype (sailhack.com)"})
-    with urlopen(req, timeout=180) as response:
-        raw = response.read(32 * 1024 * 1024 + 1)
+    raw = download_native(req)
     if len(raw) > 32 * 1024 * 1024:
         raise ValueError("Source response too large; split the venue")
     return (*parse_native(raw, bbox), url)

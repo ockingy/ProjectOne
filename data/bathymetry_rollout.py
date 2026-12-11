@@ -67,7 +67,7 @@ def run_batch(venues,output,publish=False):
         row={"venue":venue,"status":"failed","published":False}
         try:
             subprocess.run([sys.executable,str(ROOT/"data/bathymetry.py"),"--venue",venue,"--out",str(source)],
-                           check=True,timeout=240)
+                           check=True,timeout=330)
             summary=pack.stage(source/venue,stage)
             objects=release_objects(stage,venue)
             native=json.loads((source/venue/"report.json").read_text())
