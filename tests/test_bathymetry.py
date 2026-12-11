@@ -38,3 +38,32 @@ class BathymetryTests(unittest.TestCase):
         self.assertTrue((elev[wet] == -50).all())
         self.assertTrue((flags[wet] == 1).all())
         self.assertTrue((flags[~wet] == 255).all())
+
+    def test_csv_native_coordinate_order_and_flags(self):
+        # Two native centres in each dimension, straddling the requested bounds.
+        a,b = 50.0, -1.0
+        d = 1/960
+        rows = [(a,b,-12,0),(a,b+d,2,1),(a+d,b,float("nan"),127),(a+d,b+d,-5,0)]
+        raw = ("\n".join(",".join(str(x) for x in row) for row in rows)).encode()
+        box = [b+0.0001,a+0.0001,b+d-0.0001,a+d-0.0001]
+        lat,lon,z,q = self.b.parse_native(raw,box)
+        self.assertEqual(z[0,0],-12)
+        self.assertEqual(z[0,1],2)
+        self.assertTrue(np.isnan(z[1,0]))
+        self.assertEqual(q.tolist(),[[0,1],[255,0]])
+        swapped = ("\n".join(",".join(str(x) for x in (row[1],row[0],*row[2:])) for row in rows)).encode()
+        with self.assertRaises(ValueError):
+            self.b.parse_native(swapped,box)
+
+    def test_gzip_roundtrip(self):
+        import gzip
+        import hashlib
+        import tempfile
+        a = self.b.pack(np.array([[-3.2,0,2.1,np.nan]]))
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/"grid.gz"
+            meta = self.b.write_gzip(p,a)
+            payload = p.read_bytes()
+            self.assertEqual(gzip.decompress(payload),a.tobytes())
+            self.assertEqual(meta["sha256"],hashlib.sha256(payload).hexdigest())
+            self.assertEqual(meta["bytes"],len(payload))
