@@ -67,3 +67,25 @@ class BathymetryTests(unittest.TestCase):
             self.assertEqual(gzip.decompress(payload),a.tobytes())
             self.assertEqual(meta["sha256"],hashlib.sha256(payload).hexdigest())
             self.assertEqual(meta["bytes"],len(payload))
+
+
+    def test_coastal_context_classes(self):
+        try:
+            import shapely
+        except ImportError:
+            self.skipTest("coastal audit dependencies not installed")
+        import sys
+        data_dir = str(Path(__file__).resolve().parents[1] / "data")
+        sys.path.insert(0,data_dir)
+        try:
+            import bathymetry_quality as q
+            e = np.array([[-32768,-32768,10,-10,-10,0,-32768]])
+            inside = np.array([[False,True,True,True,True,True,True]])
+            land = np.array([[False,True,True,True,False,False,False]])
+            self.assertEqual(q.classify(e,inside,land).tolist(),[[0,1,2,3,4,5,6]])
+            doc = {"land":[[[[0,0],[2,0],[2,2],[0,2],[0,0]],
+                             [[.5,.5],[1.5,.5],[1.5,1.5],[.5,1.5],[.5,.5]]]]}
+            self.assertEqual(q.mapped_land(doc,np.array([.25,1.,3.]),np.array([.25,1.,3.])).tolist(),
+                             [True,False,False])
+        finally:
+            sys.path.remove(data_dir)
