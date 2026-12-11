@@ -8,10 +8,11 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
-import math
+import io
+import zipfile
 
 import numpy as np
 import rasterio
@@ -82,6 +83,83 @@ def acquire(dest):
     (dest/"survey.json").write_text(json.dumps(meta,indent=2)+"\n")
     return path,meta
 
+CATALOGUE="https://environment.data.gov.uk/tiles/collections/survey/search"
+MAX_TILE_BYTES=64*1024*1024
+
+def bounded_read(req,limit,timeout=120):
+    with urlopen(req,timeout=timeout) as response:
+        data=response.read(limit+1)
+    if len(data)>limit:
+        raise ValueError("Survey response exceeds size limit")
+    return data
+
+def survey_candidates(results):
+    """Only the published 2019 2 m numerical SurfZone product."""
+    return [r for r in results
+            if "surfzone" in (str(r["product"]["id"])+str(r["product"]["label"])).lower().replace(" ","").replace("_","").replace("-","")
+            and str(r["year"]["id"])=="2019"
+            and str(r["resolution"]["id"])=="2"
+            and "hillshade" not in str(r["product"]).lower()]
+
+def validate_tiff(path):
+    with rasterio.open(path) as src:
+        if (src.crs is None or src.crs.to_epsg()!=27700 or src.count!=1
+            or src.nodata is None or max(src.width,src.height)>2600
+            or not np.allclose(np.abs(src.res),[2,2],atol=.01,rtol=0)):
+            raise ValueError("Expected a numerical 2 m EPSG:27700 SurfZone raster with explicit nodata")
+        if src.dtypes[0] not in ("float32","float64","int16","int32"):
+            raise ValueError("Unexpected elevation encoding")
+        if not np.any(np.isfinite(src.read(1,masked=True).astype(float).filled(np.nan))):
+            raise ValueError("Survey contains no valid elevation")
+
+def survey_metadata(path,source_url):
+    validate_tiff(path)
+    return {"source":"EA SurfZone DEM 2019","url":source_url,"metadata":METADATA,
+            "licence":LICENCE,"credit":CREDIT,"vertical_datum":"ODN","positive":"up",
+            "units":"m","sha256":sha(path),"independence":"unknown; may share underlying surveys with EMODnet",
+            "redistribution_review":"pending source-index and region attribution review"}
+
+def acquire_tile(dest):
+    """Use the official survey-download catalogue, not another WCS request.
+    One small search polygon and at most one advertised 5 km tile per run.
+    """
+    dest.mkdir(parents=True,exist_ok=True)
+    w,s,e,n=-1.321,50.819,-1.319,50.821
+    polygon={"type":"Polygon","coordinates":[[[w,s],[e,s],[e,n],[w,n],[w,s]]]}
+    raw=bounded_read(Request(CATALOGUE,data=json.dumps(polygon).encode(),
+                            headers={"Content-Type":"application/geo+json","User-Agent":"SailHack Hydro research (sailhack.com)"},
+                            method="POST"),4*1024*1024)
+    doc=json.loads(raw)
+    candidates=survey_candidates(doc["results"])
+    # Only log catalogue metadata and tile names; signed download URLs are not logged.
+    inventory=[{k:r.get(k) for k in ("product","year","resolution","tile")} for r in doc["results"]]
+    (dest/"catalogue.json").write_text(json.dumps(inventory,indent=2)+"\n")
+    if not candidates:
+        raise ValueError("No matching 2019 2 m SurfZone tile at pilot point; see catalogue.json")
+    r=sorted(candidates,key=lambda r:str(r["tile"]["label"]))[0]
+    url=r["uri"]
+    parsed=urlparse(url)
+    if parsed.scheme!="https" or parsed.hostname not in ("environment.data.gov.uk","dsp.environment.data.gov.uk"):
+        raise ValueError("Unrecognised catalogue download host; review advertised link")
+    print("Selected catalogue tile:",r["tile"]["label"])
+    data=bounded_read(Request(url,headers={"User-Agent":"SailHack Hydro research (sailhack.com)"}),MAX_TILE_BYTES)
+    path=dest/"surfzone-calshot.tif"
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        entries=[f for f in z.infolist() if f.filename.lower().endswith((".tif",".tiff")) and not f.is_dir()]
+        if len(entries)!=1 or entries[0].file_size>MAX_TILE_BYTES:
+            raise ValueError("Expected exactly one bounded GeoTIFF in survey zip")
+        with z.open(entries[0]) as entry:
+            contents=entry.read(MAX_TILE_BYTES+1)
+        if len(contents)>MAX_TILE_BYTES:
+            raise ValueError("Uncompressed survey exceeds limit")
+        path.write_bytes(contents)
+        metadata_names=[f.filename for f in z.infolist() if not f.is_dir() and f.filename.lower().endswith((".xml",".gpkg",".pdf",".txt"))]
+        (dest/"tile-inventory.json").write_text(json.dumps({"tile":r["tile"],"files":z.namelist(),"metadata_files":metadata_names},indent=2)+"\n")
+    meta=survey_metadata(path,CATALOGUE)
+    meta["tile"]=r["tile"]["label"]
+    (dest/"survey.json").write_text(json.dumps(meta,indent=2)+"\n")
+    return path,meta
+
 def metrics(base, reference, offset=None, eligible=None):
     """offset = elevation_LAT - elevation_ODN for the same physical point."""
     mask=np.isfinite(base)&np.isfinite(reference)
@@ -148,9 +226,26 @@ def compare(pack, path, meta, dest):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--pack",type=Path,default=Path("out/bathymetry/solent"))
+    p.add_argument("--source",choices=("tile","wcs","local"),default="tile")
+    p.add_argument("--raster",type=Path,help="Locally downloaded official EA 2019 2 m GeoTIFF")
+    p.add_argument("--metadata",type=Path,help="Verified source metadata JSON with SHA-256, source, licence, datum, sign, units and credit")
     p.add_argument("--out",type=Path,default=Path("out/hydro-survey"))
     args=p.parse_args()
-    path,meta=acquire(args.out)
+    if args.source=="local":
+        if not args.raster or not args.metadata:
+            p.error("Local import requires both raster and reviewed metadata")
+        path=args.raster
+        meta=json.loads(args.metadata.read_text())
+        if (meta.get("source")!="EA SurfZone DEM 2019" or meta.get("vertical_datum")!="ODN"
+            or meta.get("positive")!="up" or meta.get("units")!="m"
+            or meta.get("licence")!=LICENCE or not meta.get("credit") or not meta.get("url")
+            or meta.get("sha256")!=sha(path)):
+            p.error("Unverified local source metadata")
+        validate_tiff(path)
+    elif args.source=="wcs":
+        path,meta=acquire(args.out)
+    else:
+        path,meta=acquire_tile(args.out)
     compare(args.pack,path,meta,args.out)
 
 if __name__=="__main__":
