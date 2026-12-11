@@ -34,9 +34,10 @@ def fetch_public(url,limit):
         if len(data)>limit:raise ValueError("Oversized response")
         return data
 
-def verify_public(venue,version):
+def verify_public(venue,version=None):
     base="https://api.sailhack.com/data/bathymetry/"+venue+"/"
     p=json.loads(fetch_public(base+"latest.json?audit="+str(int(time.time())),4096))
+    if version is None:version=p.get("version","")
     if (p.get("schema")!=1 or p.get("venue")!=venue or p.get("version")!=version
         or p.get("manifest")!=version+"/manifest.json" or not re.fullmatch(r"[a-f0-9]{64}",version)):
         raise ValueError("Public pointer differs from released version")
@@ -49,7 +50,7 @@ def verify_public(venue,version):
         entry=m["files"][name]
         if len(data)!=entry["bytes"] or hashlib.sha256(data).hexdigest()!=entry["sha256"]:
             raise ValueError("Public layer integrity")
-    return True
+    return version
 
 def run_batch(venues,output,publish=False):
     if publish:
@@ -80,7 +81,8 @@ def run_batch(venues,output,publish=False):
                                check=True,timeout=180)
                 row.update(status="published_readback",published=True,public_verified=False)
                 try:
-                    row["public_verified"]=verify_public(venue,summary["version"])
+                    verify_public(venue,summary["version"])
+                    row["public_verified"]=True
                     row["status"]="public_verified"
                 except Exception as ex:
                     row.update(status="published_api_unverified",api_error=type(ex).__name__)
@@ -95,7 +97,7 @@ def run_batch(venues,output,publish=False):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode",choices=("plan","build"));p.add_argument("--venues",default="all")
+    p.add_argument("mode",choices=("plan","build","audit"));p.add_argument("--venues",default="all")
     p.add_argument("--out",type=Path,default=Path("out/coastal-rollout"));p.add_argument("--publish",action="store_true")
     a=p.parse_args()
     cfg=json.loads((ROOT/"data/venues.json").read_text())["venues"]
@@ -105,6 +107,17 @@ def main():
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"],"a") as f:
                 f.write("matrix="+json.dumps(matrix,separators=(",",":"))+"\n")
+        return
+    if a.mode=="audit":
+        rows=[]
+        for batch in matrix["include"]:
+            for venue in batch["venues"].split():
+                try:rows.append({"venue":venue,"status":"public_verified","version":verify_public(venue)})
+                except Exception as ex:rows.append({"venue":venue,"status":"public_unverified","error":type(ex).__name__})
+        a.out.mkdir(parents=True,exist_ok=True)
+        (a.out/"public-coverage.json").write_text(json.dumps(rows,indent=2)+"\n")
+        print(json.dumps(rows,indent=2))
+        if any(r["status"]!="public_verified" for r in rows):sys.exit(1)
         return
     if a.venues=="all" or summary["selected"]>BATCH:raise ValueError("Build at most eight venues per batch")
     results=run_batch(a.venues.split(),a.out,a.publish)
