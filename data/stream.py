@@ -318,7 +318,10 @@ def build(venue, uv_id, ssh_id, t0, report):
     try:   # 15-minute sea level at the same cell, when available, for sharper times
         lat, lon = float(zl[rj]), float(zo[ri])
         z15 = open_vars(SSH15, ['zos'], [lon - 0.01, lat - 0.01, lon + 0.01, lat + 0.01], t0, t1)['zos']
-        a = z15.sel(latitude=lat, longitude=lon, method='nearest').values
+        series = z15.sel(latitude=lat, longitude=lon, method='nearest')
+        if abs(float(series.latitude)-lat)>1e-5 or abs(float(series.longitude)-lon)>1e-5:
+            raise ValueError('15-minute SSH returned a different reference cell')
+        a = series.values
         if np.isnan(a).mean() < 0.2:
             hw = extremes(a, z15['time'].values.astype('datetime64[s]').astype('int64').astype(float))
             ssh_source = SSH15
@@ -369,9 +372,11 @@ def write_report(rep, venue, doc, lats, lons, U, V, wet, cells):
     if doc.get('tideTable'):
         rep.append(f"Times taken from the {doc['tideTable']} (CC BY 4.0); the stream is stretched to match.\n")
     if doc.get('fix'):
-        rep.append(f"Times corrected to the tide tables: HW {doc['fix'].get('hw', 0):+d} min, LW {doc['fix'].get('lw', 0):+d} min.\n")
-    if doc.get('hwFrom'):
-        rep.append(f"High water is taken from {doc['ref']} (the model can't see this port well).\n")
+        rep.append(f"Configured timing offsets (not independent current validation): HW {doc['fix'].get('hw', 0):+d} min, LW {doc['fix'].get('lw', 0):+d} min.\n")
+    if ref['borrowedFrom']:
+        rep.append(f"High water is taken from {height['name']}; local currents are not warped to this borrowed port.\n")
+    elif doc.get('hwFrom'):
+        rep.append('Requested borrowed port unavailable; local SSH proxy used.\n')
     rep.append('| Tide | Time (UTC) | Model time | Height above model geoid (m; not chart datum) |\n|---|---|---|---|')
     raw = doc.get('hwModel') or []
     same = len(raw) == len(doc['hw'])
