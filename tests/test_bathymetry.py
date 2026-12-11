@@ -108,3 +108,75 @@ class BathymetryTests(unittest.TestCase):
         self.assertEqual(len(c["levels"]["20"]),0)
         e[:,1]=-32768
         self.assertEqual(contours(e,100)["levels"]["2"],[])
+
+
+    def test_preview_publisher_order_and_failure(self):
+        import sys
+        import io
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
+        try:
+            import bathymetry_publish as p
+        finally:
+            sys.path.pop(0)
+        class FakeR2:
+            def __init__(self, fail=False):
+                self.objects={}
+                self.fail=fail
+            def put_object(self,**kw):
+                self.objects[kw["Key"]]=kw["Body"]
+                self.assert_no_http_encoding(kw)
+            def assert_no_http_encoding(self,kw):
+                if "ContentEncoding" in kw:
+                    raise AssertionError("Compressed bytes must remain opaque")
+            def get_object(self,**kw):
+                data=self.objects[kw["Key"]]
+                return {"Body":io.BytesIO(b"bad" if self.fail else data)}
+        objects=[(p.PREFIX+"/solent/version/elevation.i16.gz",b"grid","application/octet-stream"),
+                 (p.PREFIX+"/solent/latest.json",b"pointer","application/json")]
+        ok=FakeR2()
+        p.publish_preview(ok,"preview",objects)
+        self.assertEqual(list(ok.objects),[x[0] for x in objects])
+        bad=FakeR2(True)
+        with self.assertRaises(ValueError):
+            p.publish_preview(bad,"preview",objects)
+        self.assertNotIn(objects[-1][0],bad.objects)
+        with self.assertRaises(ValueError):
+            p.publish_preview(ok,"preview",[("coast/latest.json",b"x","application/json")])
+
+    def test_staged_pack_validation_and_tamper(self):
+        import sys
+        import tempfile
+        import gzip
+        import json
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
+        try:
+            import bathymetry_publish as p
+        finally:
+            sys.path.pop(0)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            files={"elevation.i16.gz":gzip.compress(b"\x00"*8),
+                   "quality.u8.gz":gzip.compress(b"\x00"*4),
+                   "contours.json.gz":gzip.compress(p.canonical({"schema":1,"levels":{"2":[]}}))}
+            # bytes literals above are actual zero bytes in Python source.
+            m={"schema":1,"venue":"solent","status":"experimental","validated_for_navigation":False,
+               "datum":"LAT","source":"EMODnet DTM 2024","licence":"https://creativecommons.org/licenses/by/4.0/",
+               "positive":"up","step_m":100,"row_order":"south_to_north","registration":"cell_center",
+               "elevation_encoding":"int16_le","quality_encoding":"uint8","scale_m":.1,"nodata":-32768,
+               "nx":2,"ny":2,"contour_levels_m":[2],
+               "files":{k:{"bytes":len(v),"sha256":p.sha(v)} for k,v in files.items()}}
+            ver=p.sha(p.canonical(m))
+            m["version"]=ver
+            base=root/"bathymetry"/"solent"
+            dest=base/ver
+            dest.mkdir(parents=True)
+            for name,data in files.items():
+                (dest/name).write_bytes(data)
+            manifest=p.canonical(m)
+            (dest/"manifest.json").write_bytes(manifest)
+            (base/"latest.json").write_bytes(p.canonical({"schema":1,"venue":"solent","version":ver,
+                "status":"experimental","manifest":ver+"/manifest.json","manifest_sha256":p.sha(manifest)}))
+            self.assertEqual(len(p.validate(root,"solent")),5)
+            (dest/"elevation.i16.gz").write_bytes(b"tampered")
+            with self.assertRaises(ValueError):
+                p.validate(root,"solent")
