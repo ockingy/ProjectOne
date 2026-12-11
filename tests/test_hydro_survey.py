@@ -42,3 +42,46 @@ class SurveyTests(unittest.TestCase):
     def test_wrong_offset_shape(self):
         with self.assertRaises(ValueError):
             metrics(np.array([1.,2.]),np.array([1.,2.]),np.array([1.]))
+
+
+    def test_survey_catalogue_filters(self):
+        from hydro_survey import survey_candidates
+        def row(product, year="2019", resolution="2"):
+            return {"product":{"id":product,"label":product},
+                    "year":{"id":year},"resolution":{"id":resolution}}
+        good=row("surfzone_dem")
+        self.assertEqual(survey_candidates([good,row("surfzone_hillshade"),
+            row("surfzone_dem","2014"),row("surfzone_dem",resolution="1"),
+            row("lidar_composite_dtm")]),[good])
+
+    def test_local_raster_coverage_and_orientation(self):
+        import tempfile, gzip, hashlib, json
+        from rasterio.transform import from_origin
+        from hydro_survey import compare, sha, validate_tiff
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            path=root/"survey.tif"
+            # North half -2 ODN, south half -5 ODN. Explicit missing corner.
+            a=np.full((100,100),-2,dtype=np.float32)
+            a[50:,:]=-5
+            a[:50,:50]=-9999
+            with rasterio.open(path,"w",driver="GTiff",width=100,height=100,
+                count=1,dtype="float32",crs="EPSG:27700",
+                transform=from_origin(450000,100200,2,2),nodata=-9999) as dst:
+                dst.write(a,1)
+            validate_tiff(path)
+            grid=np.array([[-30,-30],[-32768,0]],dtype="<i2")
+            raw=gzip.compress(grid.tobytes())
+            (root/"elevation.i16.gz").write_bytes(raw)
+            m={"datum":"LAT","positive":"up","nx":2,"ny":2,"step_m":100,
+               "epsg":27700,"x0":450000,"y0":100000,"scale_m":0.1,
+               "elevation":{"file":"elevation.i16.gz","bytes":len(raw),
+                            "sha256":hashlib.sha256(raw).hexdigest()}}
+            (root/"manifest.json").write_text(json.dumps(m))
+            compare(root,path,{"vertical_datum":"ODN","sha256":sha(path)},root)
+            with np.load(root/"survey-grid-ODN.npz") as z:
+                np.testing.assert_allclose(z["elevation_ODN"],[[-5,-5],[np.nan,-2]],equal_nan=True)
+                self.assertEqual(z["sample_count"].tolist(),[[100,100],[0,100]])
+            r=json.loads((root/"comparison.json").read_text())
+            self.assertEqual(r["cells_with_90pct_coverage"],3)
+            self.assertFalse(r["comparison"]["absolute_comparison"])
