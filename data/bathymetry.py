@@ -38,6 +38,10 @@ def fetch_native(bbox):
         raw = response.read(32 * 1024 * 1024 + 1)
     if len(raw) > 32 * 1024 * 1024:
         raise ValueError("Source response too large; split the venue")
+    return (*parse_native(raw, bbox), url)
+
+def parse_native(raw, bbox):
+    """Validate the ERDDAP CSV0 coordinate order and native cell spacing."""
     rows = np.loadtxt(io.BytesIO(raw), delimiter=",", ndmin=2)
     if rows.shape[1] != 4 or not np.isfinite(rows[:, :2]).all():
         raise ValueError("Unexpected ERDDAP CSV layout")
@@ -47,12 +51,19 @@ def fetch_native(bbox):
         raise ValueError("Source is not a complete rectangular grid")
     if np.unique(iy*len(lon)+ix).size != len(rows):
         raise ValueError("Duplicate source cells")
+    w,s,e,n = bbox
+    spacing = 1/960
+    for axis, lo, hi in ((lat,s,n),(lon,w,e)):
+        if not np.allclose(np.diff(axis), spacing, rtol=0, atol=1e-7):
+            raise ValueError("Unexpected native grid spacing")
+        if axis[0] > lo or axis[-1] < hi or axis[0] < lo-0.006 or axis[-1] > hi+0.006:
+            raise ValueError("Source coordinates do not cover requested bounds")
     z = np.full((len(lat), len(lon)), np.nan)
     flags = np.full(z.shape, 255, dtype=np.uint8)
     z[iy, ix] = rows[:, 2]
     f = rows[:, 3]
     flags[iy, ix] = np.where(np.isin(f, [0, 1]), f, 255).astype(np.uint8)
-    return lat, lon, z, flags, url
+    return lat, lon, z, flags
 
 def nearest(axis, target):
     right = np.clip(np.searchsorted(axis, target), 1, len(axis)-1)
@@ -149,8 +160,29 @@ def main():
         "resampling":"nearest native centre","credit":CREDIT,"licence":"https://creativecommons.org/licenses/by/4.0/",
         "notice":NOTICE,"valid_cells":int(np.count_nonzero(elev!=NODATA)),
         "interpolated_cells":int(np.count_nonzero(q==1))})
+    # Native, unquantised elevations and flags are retained for later solver development.
+    # This archive is a development artifact, not part of the customer download.
+    np.savez_compressed(dest/"native.npz", latitude=lat, longitude=lon,
+                        elevation=z, interpolation_flag=flags)
     meta["elevation"]=write_gzip(dest/"elevation.i16.gz",elev)
     meta["quality"]=write_gzip(dest/"quality.u8.gz",q)
+    valid = elev != NODATA
+    wet = valid & (elev < 0)
+    raw_bytes = elev.nbytes + q.nbytes
+    packed_bytes = meta["elevation"]["bytes"] + meta["quality"]["bytes"]
+    report = {"native_grid_shape":list(z.shape), "output_grid_shape":list(elev.shape),
+              "cells":int(elev.size), "valid_cells":int(valid.sum()),
+              "missing_cells":int((~valid).sum()), "below_LAT_cells":int(wet.sum()),
+              "at_or_above_LAT_cells":int((valid & ~wet).sum()),
+              "flagged_interpolated_cells":int((q==1).sum()),
+              "unknown_quality_valid_cells":int((valid & (q==255)).sum()),
+              "min_elevation_m_LAT":float(elev[valid].min()*SCALE),
+              "max_elevation_m_LAT":float(elev[valid].max()*SCALE),
+              "raw_grid_bytes":raw_bytes,"compressed_grid_bytes":packed_bytes,
+              "compression_ratio":round(raw_bytes/packed_bytes,3),
+              "native_archive_bytes":(dest/"native.npz").stat().st_size,
+              "note":"Below LAT is not a validated water mask; grid statistics are not accuracy validation."}
+    (dest/"report.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     (dest/"manifest.json").write_text(json.dumps(meta,indent=2)+"\n",encoding="utf-8")
     preview(dest/"preview.html",elev,q,meta)
     print(json.dumps(meta,indent=2))
