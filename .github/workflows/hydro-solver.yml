@@ -135,7 +135,10 @@ jobs:
         env:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.CMEMS_USERNAME }}
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.CMEMS_PASSWORD }}
-        run: python data/hydro_parent_pilot.py --venue ${{ matrix.venue }} --out out/parent-${{ matrix.venue }}
+        run: |
+          python data/hydro_parent_pilot.py --venue ${{ matrix.venue }} --out out/parent-${{ matrix.venue }}
+          python data/hydro_parent_pilot.py --venue ${{ matrix.venue }} --out out/parent-${{ matrix.venue }} --reuse --coriolis
+          python data/hydro_parent_pilot.py --venue ${{ matrix.venue }} --out out/parent-${{ matrix.venue }} --reuse --coriolis --dx 750
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
