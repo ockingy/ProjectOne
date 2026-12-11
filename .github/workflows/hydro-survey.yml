@@ -1,0 +1,44 @@
+# Isolated scientific pilot. No secrets, deployment or scheduled runs.
+name: Hydro survey pilot
+on:
+  push:
+    branches: [hydro/survey-validation-v1]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hydro-survey-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  survey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install pilot dependencies
+        run: |
+          python -m pip install --only-binary=:all: numpy==2.2.6 pyproj==3.7.1 contourpy==1.3.3 rasterio==1.4.3
+          python -c 'import numpy, pyproj, contourpy, rasterio'
+      - name: Test datum and coverage guards
+        run: python -m unittest discover -s tests -p test_hydro_survey.py -v
+      - name: Build baseline Solent pack
+        run: python data/bathymetry.py --venue solent
+      - name: Acquire bounded SurfZone sample and compare
+        run: python data/hydro_survey.py
+      - name: Record result
+        run: |
+          printf '## Survey comparison (ODN vs LAT, not absolute validation)\n\n```json\n' >> "$GITHUB_STEP_SUMMARY"
+          cat out/hydro-survey/comparison.json >> "$GITHUB_STEP_SUMMARY"
+          printf '\n```\n' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: hydro-survey-pilot-diagnostics
+          path: |
+            out/hydro-survey/*.xml
+            out/hydro-survey/*.json
+          if-no-files-found: warn
+          retention-days: 7
