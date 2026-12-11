@@ -158,3 +158,20 @@ class SolverTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit_storage(np.array([0.,1.]),np.array([[2]]),
                 np.array([[[1]],[[2]]]),np.array([[[2.]],[[20.]]]),np.array([[True]]))
+
+
+    def test_gauge_anomaly_not_absolute_datum(self):
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
+        try:
+            from hydro_gauge_compare import anomaly_metrics
+            from hydro_gauges import parse_archive
+        finally:
+            sys.path.pop(0)
+        a=np.arange(24,dtype=float)
+        self.assertAlmostEqual(anomaly_metrics(a,a+3.)["centred_rmse_m"],0.)
+        self.assertAlmostEqual(anomaly_metrics(a,a+3.)["correlation"],1.)
+        with self.assertRaises(ValueError):
+            anomaly_metrics(a[:4],a[:4])
+        raw=b"dateTime,measure,value\n2026-08-01T00:00:00Z,http://example/measure1,1.2\n2026-08-01T00:15:00Z,http://example/measure2,8.0\n"
+        self.assertEqual(parse_archive(raw,["measure1"]),{"measure1":{"2026-08-01T00:00:00Z":1.2}})
