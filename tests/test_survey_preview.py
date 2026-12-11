@@ -4,6 +4,7 @@ import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
 import survey_preview as s
 from survey_preview_release import objects
+from survey_preview_transfer import export, unpack
 
 class SurveyPreview(unittest.TestCase):
     def test_tile_registration(self):
@@ -51,6 +52,10 @@ class SurveyPreview(unittest.TestCase):
             self.assertTrue(all(k.startswith("bathymetry/solent-odn/") for k,_,_ in a))
             self.assertEqual(a[-1][0],"bathymetry/solent-odn/latest.json")
             ptr=json.loads(a[-1][1]);self.assertEqual(ptr["version"],r["version"])
+            payload=export(p,"solent")
+            with tempfile.TemporaryDirectory() as other:
+                self.assertEqual(unpack(payload,Path(other),"solent"),a)
+                with self.assertRaises(ValueError):unpack(payload,Path(other),"brightlingsea")
             with self.assertRaises(ValueError):objects(p,"other")
             layer=p/"bathymetry/solent-odn"/r["version"]/"elevation.i16.gz"
             layer.write_bytes(b"bad")
