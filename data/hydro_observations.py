@@ -10,9 +10,10 @@ COLS=["PLATFORMCODE","call_name","latitude","longitude","firstdateobservation",
       "lastdateobservation","platformtypedescription","dataownername","platformpagelink"]
 QUERY=",".join(COLS)+"&latitude>=50.4&latitude<=51&longitude>=-1.9&longitude<=-0.7&p33_currents=1"
 
-def discover(out):
+def discover(out,venue="solent"):
     out.mkdir(parents=True,exist_ok=True)
-    url=BASE+quote(QUERY,safe=",=&")
+    query=QUERY if venue=="solent" else ",".join(COLS)+"&latitude>=51.45&latitude<=52.1&longitude>=0.45&longitude<=1.65&p33_currents=1"
+    url=BASE+quote(query,safe=",=&")
     report={"status":"metadata candidates only; review coordinates, instrument, dates, licences and actual data",
             "source":url,"candidates":[]}
     try:
@@ -34,4 +35,5 @@ def discover(out):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out",type=Path,default=Path("out/hydro-observations"))
-    discover(p.parse_args().out)
+    p.add_argument("--venue",choices=("solent","brightlingsea"),default="solent")
+    a=p.parse_args();discover(a.out,a.venue)
