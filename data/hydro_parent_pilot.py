@@ -28,8 +28,13 @@ def fetch_bed(p,venue):
         if len(names)!=1:
             raise ValueError("Cannot uniquely establish parent bathymetry reference")
         a=ds[names[0]].squeeze(drop=True)
-        if set(a.dims)!={"latitude","longitude"} or a.attrs.get("units") not in ("m","metre","meters"):
-            raise ValueError("Unexpected bathymetry dimensions or units")
+        if set(a.dims)!={"latitude","longitude"}:
+            raise ValueError("Unexpected bathymetry dimensions")
+        # Static ARCO product omits units; PUM issue 3.0 (Nov 2025), p14 explicitly defines deptho in m.
+        if a.attrs.get("units") is None and names[0]=="deptho":
+            a=a.assign_attrs(units="m",units_source="CMEMS-NWS-PUM-013 issue 3.0, p14: https://documentation.marine.copernicus.eu/PUM/CMEMS-NWS-PUM-004-013.pdf")
+        if a.attrs.get("units") not in ("m","metre","meters"):
+            raise ValueError("Unexpected bathymetry units")
         a.rename("depth").load().to_dataset().to_netcdf(p/"parent-bed.nc")
 
 def remap(lon,lat,a,lo,la):
