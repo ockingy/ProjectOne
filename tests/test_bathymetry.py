@@ -89,3 +89,22 @@ class BathymetryTests(unittest.TestCase):
                              [True,False,False])
         finally:
             sys.path.remove(data_dir)
+
+
+    def test_contour_coordinates_and_missing_data(self):
+        import sys
+        from pathlib import Path
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
+        try:
+            from bathymetry_pack import contours
+        except ImportError:
+            self.skipTest("contour dependencies not installed")
+        finally:
+            sys.path.pop(0)
+        e=np.tile(np.array([-10,-30,-70,-150],dtype=np.int16),(4,1))
+        c=contours(e,100)
+        self.assertEqual(len(c["levels"]["2"]),1)
+        self.assertTrue(all(x==100 for x,y in c["levels"]["2"][0]))
+        self.assertEqual(len(c["levels"]["20"]),0)
+        e[:,1]=-32768
+        self.assertEqual(contours(e,100)["levels"]["2"],[])
