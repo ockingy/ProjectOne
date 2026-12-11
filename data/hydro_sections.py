@@ -8,6 +8,9 @@ from contextlib import ExitStack
 SECTIONS={"Bramble western":(452000,94500,452000,102000),
           "Central Solent":(456000,94500,456000,102000),
           "Eastern Solent":(459000,94500,459000,101000)}
+BRIGHTLINGSEA_SECTIONS={"Colne near Brightlingsea":(606403,214793,609896,215033),
+                      "Lower Colne":(606505,213296,609998,213536),
+                      "Inner Blackwater":(596076,204559,595734,209549)}
 LEVELS=[-2.,0.,2.]
 
 def area(z,spacing,level):
@@ -25,7 +28,8 @@ def area(z,spacing,level):
     return {"known_length_m":float(good.sum()*spacing),"wet_width_m":float(width.sum()),
             "section_area_m2":float(crossarea.sum())}
 
-def run(directory,out):
+def run(directory,out,sections=None):
+    sections=SECTIONS if sections is None else sections
     out.mkdir(parents=True,exist_ok=True)
     result={}
     with ExitStack() as stack:
@@ -35,7 +39,7 @@ def run(directory,out):
         for src in tiles:
             if src.crs.to_epsg()!=27700 or src.nodata is None or src.count!=1 or not np.allclose(src.res,[2,2]):
                 raise ValueError("Invalid SurfZone raster")
-        for name,(x0,y0,x1,y1) in SECTIONS.items():
+        for name,(x0,y0,x1,y1) in sections.items():
             length=np.hypot(x1-x0,y1-y0)
             n=int(np.ceil(length/2)); d=np.linspace(0,length,n+1); t=d/length
             x=x0+t*(x1-x0); y=y0+t*(y1-y0); z=np.full(x.shape,np.nan)
@@ -60,5 +64,6 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("directory",type=Path)
     p.add_argument("out",type=Path)
+    p.add_argument('--venue',choices=('solent','brightlingsea'),default='solent')
     a=p.parse_args()
-    print(json.dumps(run(a.directory,a.out),indent=2))
+    print(json.dumps(run(a.directory,a.out,BRIGHTLINGSEA_SECTIONS if a.venue=='brightlingsea' else SECTIONS),indent=2))
