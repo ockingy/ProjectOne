@@ -1,7 +1,7 @@
 """Build a separate survey-only ODN preview; never merge with EMODnet LAT.
 Local input ZIPs stay outside Git. No network or upload in this program.
 """
-import argparse, gzip, hashlib, json, math, re, sqlite3, tempfile, zipfile
+import argparse, gzip, json, math, re, sqlite3, tempfile, zipfile
 from pathlib import Path
 import numpy as np
 from pyproj import Transformer
@@ -18,7 +18,6 @@ REGIONS = {
     "Northeast Regional Coastal Monitoring Programme": "Data/image courtesy of the Northeast Regional Coastal Monitoring Programme. Data available under Scarborough Borough Council.",
     "East Riding of Yorkshire Coastal Monitoring Programme": "Data/image courtesy of the East Riding of Yorkshire Coastal Monitoring Programme. Data available under East Riding of Yorkshire Council.",
     "Southwest Regional Coastal Monitoring Programme": "Data/image courtesy of the Southwest Regional Coastal Monitoring Programme. Data available under Teignbridge District Council.",
-    "Northwest Regional Coastal Monitoring Programme": "Data/image courtesy of the Northwest Regional Coastal Monitoring Programme. Data available under Sefton Council."
 }
 SUPPORTED = {"solent", "brightlingsea"}
 NOTICE = "Survey elevation relative to ODN (Newlyn), not chart datum or present water depth. Experimental; not for navigation."
