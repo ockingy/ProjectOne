@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-nxPu9whxBUZONSoJO5vODPi2LCVOp7EsTLSPKzxbP8g='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-2EBV8P+9/pUYf63Z9tuWCMXd76pWU+g8sDI22OMYqqY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -806,6 +806,7 @@ html.signed #gate{display:none}
     <div class="src-list">
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Shoreline and buoys</b><div class="hint" style="margin-top:2px">© OpenStreetMap contributors, including OpenSeaMap. Open Database Licence: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tidal stream and tide times (tide AUTO)</b><div class="hint" style="margin-top:2px">Generated using E.U. Copernicus Marine Service Information: North West Shelf physics forecast (NWSHELF_ANALYSISFORECAST_PHY_004_013). <a href="https://marine.copernicus.eu/user-corner/service-commitments-and-licence" target="_blank" rel="noopener">Copernicus Marine licence</a></div></div>
+      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>DEFRA SurfZone survey elevations (optional preview)</b><div class="hint" style="margin-top:2px">© Environment Agency copyright and/or database right 2019. All rights reserved. Data/image courtesy of the Channel Coastal Observatory. Data available under New Forest District Council. <a href="https://environment.data.gov.uk/dataset/77e6f743-d708-4909-a80f-9510b7dbaa16" target="_blank" rel="noopener">Source</a> · <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence</a>. Resampled to 100 m by SailHack. Elevation relative to ODN, NOT chart datum or present water depth; not for navigation. See the venue preview for pack-specific credits.</div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Seabed depths (preview)</b><div class="hint" style="margin-top:2px">Created by EMODnet (<a href="https://emodnet.ec.europa.eu/en/" target="_blank" rel="noopener">emodnet.ec.europa.eu</a>), owned by the EU and licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Resampled to 100 m and quantised by SailHack. Depths are below chart datum (LAT), not today's water depth. Not yet validated: not for navigation.</div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times, Dublin Bay and Cork Harbour</b><div class="hint" style="margin-top:2px">Marine Institute (Ireland) tide predictions for Dublin Port and Ringaskiddy, licensed under CC BY 4.0. <a href="https://data.gov.ie/dataset/marine-institute-tide-prediction" target="_blank" rel="noopener">data.gov.ie</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. SailHack matches the model's high and low waters to these times.</div></div>
       <div id="srcAdm" hidden style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times and Admiralty stream stations (Pro)</b><div class="adm-credit"></div><div class="hint" style="margin-top:2px">From the UK Hydrographic Office's UK Tidal API, for today and tomorrow only, and deleted from this phone 24 hours after download. Not for navigation.</div>
@@ -1005,7 +1006,7 @@ html.signed #gate{display:none}
 
 <script>
 'use strict';
-const VERSION = '1.27.1';
+const VERSION = '1.27.2';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -2143,7 +2144,7 @@ function render(c, rem){
    Pre-start: line across the screen, course side up, framed on the line and the boat.
    Racing: turned so the mean wind blows from the top, framed on the whole beat (or the next mark downwind). */
 const view = {k:null, cx:null, cy:null, uz:1, mode:'COURSE', modeT:0, peekUntil:0, hits:[], anchor:null, markKey:null, markPos:null, anim:null};
-const lay = k => !S.layers || S.layers[k] !== false;
+const lay = k => k === 'surveyODN' ? S.layers?.surveyODN === true : !S.layers || S.layers[k] !== false;
 function cssVar(n){ return getComputedStyle(document.body).getPropertyValue(n).trim(); }
 function implNow(){ return lastImpl && Date.now() - lastImpl.t < 90000 ? lastImpl.w : null; }
 function arrowHead(ctx, x, y, dx, dy, s){ const px = -dy, py = dx; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dx*s + px*s*0.6, y - dy*s + py*s*0.6); ctx.lineTo(x - dx*s - px*s*0.6, y - dy*s - py*s*0.6); ctx.closePath(); ctx.fill(); }
@@ -2720,12 +2721,14 @@ function raceReadouts(){
 }
 const shortName = n => n.length > 18 ? n.slice(0, 17) + '…' : n;
 
-const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)'], ['land', 'Shoreline (venue map)'], ['buoys', 'Buoys (venue map)'], ['stream', 'Tidal stream arrows (tide AUTO)'], ['seabed', 'Seabed depth shading (preview)'], ['contours', 'Depth contours (preview)']];
+const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)'], ['land', 'Shoreline (venue map)'], ['buoys', 'Buoys (venue map)'], ['stream', 'Tidal stream arrows (tide AUTO)'], ['seabed', 'Seabed depth shading (preview)'], ['contours', 'Depth contours (preview)'], ['surveyODN', 'Use DEFRA survey elevations (ODN, separate preview)']];
 function buildLayers(){
   $$('.layers').forEach(box => {
     box.innerHTML = LAYERS.map(([k, t]) => '<label class="sw">' + t + '<input type="checkbox" data-layer="' + k + '"></label>').join('');
     box.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => {
       S.layers = Object.assign({}, S.layers, {[inp.dataset.layer]:inp.checked}); saveS(); syncLayers(); renderNow();
+      if (inp.dataset.layer === 'surveyODN') { if (venue) sbLoadVenue(venue.id, true); if (pv.id && !$('venuePv').hidden) sbLoadVenue(pv.id, !!(venue && venue.id === pv.id)); }
+      if (pv.id && !$('venuePv').hidden) drawVenuePreview();
     }));
   });
   syncLayers();
@@ -3834,7 +3837,7 @@ function venueAt(p){   // the smallest venue box you're in (a reservoir inside a
 }
 const venueInland = id => !!(venueIdx && (venueIdx.venues.find(v => v.id === id) || {}).inland);
 function venueDist(v, p){ const c = {lat:(v.bbox[1] + v.bbox[3])/2, lon:(v.bbox[0] + v.bbox[2])/2}, d = toXY(c, p); return Math.hypot(d.x, d.y); }
-function setVenue(doc){ venue = doc; landVer++; renderVenueUI(); renderNow(); streamLoad(false); if (doc && !doc.inland) sbLoad(doc.id, true); }
+function setVenue(doc){ venue = doc; landVer++; renderVenueUI(); renderNow(); streamLoad(false); if (doc && !doc.inland) sbLoadVenue(doc.id, true); }
 async function venueInit(){
   try { venueIdx = await vGet('index.json', false); } catch (e) {}
   if (!venueIdx) try { venueIdx = await vGet('index.json', true); } catch (e) {}
@@ -3999,7 +4002,7 @@ async function openVenueSheet(){
   if (venue) {
     const li = document.createElement('li'), s = document.createElement('span'), u = document.createElement('button');
     s.innerHTML = '<span class="hint">Remove the saved map from this phone</span>'; u.textContent = 'REMOVE';
-    u.onclick = async () => { try { (await caches.open(VDATA)).delete(vUrl(venue.id + '.json')); } catch (e) {} sbDrop(venue.id); VN.noAuto = [...(VN.noAuto || []), venue.id]; VN.id = null; VN.v = null; saveVN(); venue = null; landVer++; closeVenueSheet(); renderVenueUI(); renderNow(); };
+    u.onclick = async () => { try { (await caches.open(VDATA)).delete(vUrl(venue.id + '.json')); } catch (e) {} sbDrop(venue.id); sbDrop(venue.id + '-odn'); VN.noAuto = [...(VN.noAuto || []), venue.id]; VN.id = null; VN.v = null; saveVN(); venue = null; landVer++; closeVenueSheet(); renderVenueUI(); renderNow(); };
     li.append(s, u); ul.append(li);
   }
 }
@@ -4040,7 +4043,7 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   // world metres -> screen, the same mapping as S2(), so the shore rotates and zooms with the race map
   const a = k*ux.x, c = k*ux.y, e = w/2 - k*(ux.x*O.x + ux.y*O.y + cx);
   const b = -k*uy.x, d = -k*uy.y, f = h/2 + k*(uy.x*O.x + uy.y*O.y + cy);
-  const sb = venue && sbPacks[venue.id], sbOn = !!sb && drawSeabed(ctx, sb, [dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f], S2, onScreen, k, hc, ref);
+  const sb = venue && sbSelected(venue.id), sbOn = !!sb && drawSeabed(ctx, sb, [dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f], S2, onScreen, k, hc, ref);
   if (lay('land')) {
     ctx.save();
     ctx.setTransform(dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f);
@@ -4061,7 +4064,8 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   }
   ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText('© OpenStreetMap', 8, h - 10);
-  if (sbOn) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText('Seabed PREVIEW (EMODnet), not for navigation', 8, h - 42); }
+  if (venue && lay('surveyODN') && sbSurveySupported(venue.id) && !sb && (lay('seabed') || lay('contours'))) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText('ODN survey unavailable — switch layer for LAT', 8, h - 42); }
+  if (sbOn) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText(sb.m.datum === 'ODN' ? 'Survey PREVIEW (EA), ODN, not for navigation' : 'Seabed PREVIEW (EMODnet), not for navigation', 8, h - 42); }
   ctx.textAlign = 'center';
 }
 let buoyNow = null;
@@ -4888,10 +4892,11 @@ function sbCheck(ptr, m, id){
   if (!ptr || ptr.schema !== 1 || ptr.venue !== id || !hex.test(ptr.version || '') || ptr.manifest !== ptr.version + '/manifest.json' || !hex.test(ptr.manifest_sha256 || '')) return 'pointer';
   if (!m) return null;
   const zone = m.epsg - 32600;
-  if (m.version !== ptr.version || m.venue !== id || m.schema !== 1 || m.status !== 'experimental' || m.datum !== 'LAT' || m.positive !== 'up' ||
+  if (m.version !== ptr.version || m.venue !== id || m.schema !== 1 || m.status !== 'experimental' || m.datum !== (id.endsWith('-odn') ? 'ODN' : 'LAT') || m.positive !== 'up' ||
       m.step_m !== 100 || m.row_order !== 'south_to_north' || m.registration !== 'cell_center' || m.elevation_encoding !== 'int16_le' ||
       m.scale_m !== 0.1 || m.nodata !== -32768 || !(zone >= 1 && zone <= 60) || !Number.isInteger(m.nx) || !Number.isInteger(m.ny) ||
       m.nx < 2 || m.ny < 2 || m.nx*m.ny > 2e6 || !Number.isFinite(m.x0) || !Number.isFinite(m.y0)) return 'manifest';
+  if (id.endsWith('-odn') && (m.base_venue !== id.slice(0,-4) || m.source !== 'EA SurfZone DEM 2019' || typeof m.credit !== 'string' || !m.credit.startsWith('© Environment Agency') || m.licence !== 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/' || m.validated_for_navigation !== false)) return 'survey';
   for (const f of ['elevation.i16.gz', 'contours.json.gz']) { const e = m.files && m.files[f]; if (!e || !hex.test(e.sha256 || '') || !(e.bytes > 0 && e.bytes <= 16777216)) return 'files'; }
   return null;
 }
@@ -4914,6 +4919,7 @@ function sbElev(raw, m){
 // Contour polylines: integer metres east/north of the grid origin -> [lon, lat, lon, lat, ...] per line.
 function sbLines(doc, m){
   if (!doc || doc.schema !== 1 || !doc.levels) throw new Error('contours');
+  if ((m.datum === 'ODN' && doc.level_unit !== 'metres below ODN') || (m.datum === 'LAT' && doc.level_unit && doc.level_unit !== 'metres below LAT')) throw new Error('contour datum');
   const zone = m.epsg - 32600, W = m.nx*m.step_m, H = m.ny*m.step_m, out = {};
   for (const lv of SB_LEVELS) {
     out[lv] = (doc.levels[String(lv)] || []).map(line => {
@@ -4944,6 +4950,15 @@ const SBK = load('sl.seabed', {});     // venue id -> version of the complete pa
 const saveSBK = () => save('sl.seabed', SBK);
 const sbPacks = {}, sbState = {};      // decoded packs; per venue: 'loading' | 'ok' | 'none' | 'error'
 let sbVer = 0;
+const sbBase = id => id.endsWith('-odn') ? id.slice(0,-4) : id;
+const sbSurveySupported = id => id === 'solent' || id === 'brightlingsea';
+const sbChoice = id => lay('surveyODN') && sbSurveySupported(id) ? id + '-odn' : id;
+const sbSelected = id => sbPacks[sbChoice(id)];
+function sbLoadVenue(id, keep){
+  if (!id || venueInland(id)) return;
+  sbLoad(id, keep);
+  if (sbSurveySupported(id) && (lay('surveyODN') || (keep && SBK[id + '-odn']))) sbLoad(id + '-odn', keep);
+}
 const sbFile = (id, v, f) => SBAPI + id + '/' + v + '/' + f;
 async function sbBytes(url, c, fresh){
   if (!fresh && c) { const r = await c.match(url); if (r) return new Uint8Array(await r.arrayBuffer()); }
@@ -4952,6 +4967,7 @@ async function sbBytes(url, c, fresh){
 }
 // Check a whole pack (lengths and SHA-256 before unpacking), then decode it. Throws on anything wrong.
 async function sbFetchPack(id, ptr, c){
+  if (sbCheck(ptr, null, id)) throw new Error('pointer');
   const mb = await sbBytes(sbFile(id, ptr.version, 'manifest.json'), c, false);
   if (await sbHex(mb) !== ptr.manifest_sha256) throw new Error('manifest hash');
   const m = JSON.parse(new TextDecoder().decode(mb));
@@ -4979,9 +4995,9 @@ async function sbKeep(p){
   const c = 'caches' in window ? await caches.open(VDATA).catch(() => null) : null; if (!c) return;
   for (const [f, b] of Object.entries(p.raw)) await c.put(sbFile(p.id, p.v, f), new Response(b, {headers:{'content-type':f.endsWith('.json') ? 'application/json' : 'application/octet-stream'}}));
   await c.put(SBAPI + p.id + '/latest.json', new Response(JSON.stringify(p.ptr), {headers:{'content-type':'application/json'}}));
-  for (const [id, v] of Object.entries(SBK)) if (id !== p.id || v !== p.v) for (const f of Object.keys(p.raw)) c.delete(sbFile(id, v, f)).catch(() => {});
-  for (const id of Object.keys(SBK)) if (id !== p.id) c.delete(SBAPI + id + '/latest.json').catch(() => {});
-  for (const k of Object.keys(SBK)) delete SBK[k];
+  for (const [id, v] of Object.entries(SBK)) if (sbBase(id) !== sbBase(p.id) || (id === p.id && v !== p.v)) for (const f of Object.keys(p.raw)) c.delete(sbFile(id, v, f)).catch(() => {});
+  for (const id of Object.keys(SBK)) if (sbBase(id) !== sbBase(p.id)) c.delete(SBAPI + id + '/latest.json').catch(() => {});
+  for (const k of Object.keys(SBK)) if (sbBase(k) !== sbBase(p.id)) delete SBK[k];
   SBK[p.id] = p.v; saveSBK();
 }
 async function sbDrop(id){
@@ -4995,15 +5011,15 @@ const sbChecked = {};
 // The seabed for a venue: the saved pack at once (offline), then with signal a newer one if there is one.
 // keep: save it for offline (the saved venue map); a preview only holds it in memory.
 async function sbLoad(id, keep){
-  if (!id || venueInland(id) || sbState[id] === 'loading') return;
+  if (!id || venueInland(sbBase(id)) || sbState[id] === 'loading') return;
   const c = 'caches' in window ? await caches.open(VDATA).catch(() => null) : null;
-  const done = () => { sbVer++; renderNow(); if (pv.id === id) drawVenuePreview(); };
+  const done = () => { sbVer++; renderNow(); if (pv.id === sbBase(id)) drawVenuePreview(); };
   if (!sbPacks[id] && SBK[id] && c) {
     try { const r = await c.match(SBAPI + id + '/latest.json'); if (r) { sbPacks[id] = await sbFetchPack(id, await r.json(), c); sbState[id] = 'ok'; done(); } } catch (e) {}
   }
   if (keep && sbPacks[id] && SBK[id] !== sbPacks[id].v) { try { await sbKeep(sbPacks[id]); } catch (e) {} }
   if (!navigator.onLine || Date.now() - (sbChecked[id] || 0) < 6*3600000) return;
-  sbState[id] = sbPacks[id] ? 'ok' : 'loading'; if (pv.id === id) drawVenuePreview();
+  sbState[id] = sbPacks[id] ? 'ok' : 'loading'; if (pv.id === sbBase(id)) drawVenuePreview();
   try {
     const r = await fetch(SBAPI + id + '/latest.json', {cache:'no-store'});
     sbChecked[id] = Date.now();
@@ -5065,7 +5081,7 @@ function drawSeabed(ctx, p, T, S2, onScreen, k, hc, ref){
     for (const [lv, q] of sp.labels) {
       if (put.length >= 14) break;
       const P = S2(q); if (!onScreen(P, 16) || put.some(o => Math.hypot(o.x - P.x, o.y - P.y) < 70)) continue;
-      put.push(P); sbLabel(ctx, lv + 'm', P.x, P.y, hc);
+      put.push(P); sbLabel(ctx, lv + (p.m.datum === 'ODN' ? 'm ODN↓' : 'm'), P.x, P.y, hc);
     }
   }
   return true;
@@ -5089,7 +5105,7 @@ function drawSeabedPv(ctx, p, X, Y, w, h, hc){
     }
     ctx.stroke();
   }
-  for (const [lv, x, y] of put) sbLabel(ctx, lv + 'm', x, y, hc);
+  for (const [lv, x, y] of put) sbLabel(ctx, lv + (p.m.datum === 'ODN' ? 'm ODN↓' : 'm'), x, y, hc);
   ctx.restore();
 }
 
@@ -5146,7 +5162,7 @@ async function openVenuePreview(id){
   localStorage.setItem('sl.pvSeen', '1'); renderVenueUI();
   try { pv.doc = await vGet(id + '.json', false); } catch (er) { try { pv.doc = await vGet(id + '.json', true); } catch (e2) {} }
   drawVenuePreview();
-  if (!venueInland(id)) sbLoad(id, !!(venue && venue.id === id));
+  if (!venueInland(id)) sbLoadVenue(id, !!(venue && venue.id === id));
   /* Tidal stream: the free sample hour first (about 4 KB, so the arrows show at once), then for Pro the live
      forecast (about 150 KB). If the live forecast fails, the sample stays up, labelled as a sample. Before, the
      preview said "No tide model here yet" while the live download was still on its way, or when it failed. */
@@ -5191,12 +5207,12 @@ function drawVenuePreview(){
   const X = lon => w/2 + (lon - (lo0 + lo1)/2)*cl*k, Y = lat => h/2 - (lat - (la0 + la1)/2)*k;
   pvInv = (x, y) => ({lat:(la0 + la1)/2 - (y - h/2)/k, lon:(lo0 + lo1)/2 + (x - w/2)/(cl*k)});
   const M = 1/111195;   // degrees of latitude per metre
-  const sb = sbPacks[pv.id];
+  const sb = sbSelected(pv.id);
   if (sb) drawSeabedPv(ctx, sb, X, Y, w, h, hc);
-  { const e = $('pvSeabed'), stt = sbState[pv.id];
+  { const e = $('pvSeabed'), stt = sbState[sbChoice(pv.id)];
     e.hidden = venueInland(pv.id) || !stt;
-    setText(e, sb ? 'Seabed PREVIEW, not yet checked, not for navigation: depths below chart datum (LAT) from EMODnet, 100 m grid. Shading 0–2, 2–5, 5–10, 10–20, 20+ m; lines at ' + SB_LEVELS.join(', ') + ' m. Switch it off in the map layers.' :
-      stt === 'loading' ? 'Loading the seabed preview…' : stt === 'none' ? 'No seabed depths for this venue yet.' : stt === 'error' ? 'Could not load the seabed preview.' : ''); }
+    setText(e, sb ? (sb.m.datum === 'ODN' ? 'DEFRA survey PREVIEW: elevations relative to Ordnance Datum Newlyn (ODN), NOT chart depth or current water depth. Blank = no survey coverage. Contours in metres below ODN. Not for navigation. ' + sb.m.credit : 'Seabed PREVIEW, not yet checked, not for navigation: depths below chart datum (LAT) from EMODnet, 100 m grid. Shading 0–2, 2–5, 5–10, 10–20, 20+ m; lines at ' + SB_LEVELS.join(', ') + ' m. Switch it off in the map layers.') :
+      stt === 'loading' ? 'Loading the seabed preview…' : stt === 'none' ? (sbChoice(pv.id).endsWith('-odn') ? 'No DEFRA survey preview here yet. Switch off the ODN layer to return to EMODnet.' : 'No seabed depths for this venue yet.') : stt === 'error' ? 'Could not load the seabed preview.' : ''); }
   ctx.fillStyle = hc ? 'rgba(60,90,60,.25)' : 'rgba(95,138,108,.3)'; ctx.beginPath();
   for (const poly of d.land) poly.forEach((ring0, ri) => {
     const ring = (ri === 0) === (ringArea(ring0) > 0) ? ring0 : ring0.slice().reverse();
@@ -5264,7 +5280,7 @@ function drawVenuePreview(){
   ctx.save(); ctx.translate(22, 30); ctx.rotate((wd + 180)*D2R); ctx.strokeStyle = ctx.fillStyle = '#3cc8ff'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(0, 8); ctx.stroke(); arrowHead(ctx, 0, 14, 0, 1, 7); ctx.restore();
   ctx.fillStyle = '#3cc8ff'; ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('WIND ' + deg(wd), 8, 50);
-  ctx.fillStyle = '#8aa0b8'; ctx.textAlign = 'right'; ctx.fillText('N ↑', w - 8, 8); ctx.textBaseline = 'bottom'; ctx.fillText('© OpenStreetMap' + (st ? ' · Copernicus Marine' : '') + (sb && (lay('seabed') || lay('contours')) ? ' · EMODnet' : ''), w - 8, h - 6);
+  ctx.fillStyle = '#8aa0b8'; ctx.textAlign = 'right'; ctx.fillText('N ↑', w - 8, 8); ctx.textBaseline = 'bottom'; ctx.fillText('© OpenStreetMap' + (st ? ' · Copernicus Marine' : '') + (sb && (lay('seabed') || lay('contours')) ? (sb.m.datum === 'ODN' ? ' · Environment Agency' : ' · EMODnet') : ''), w - 8, h - 6);
 }
 $('pvClose').onclick = () => { $('venuePv').hidden = true; };
 // preview zoom: about a point (x, y) on the canvas, which stays put; z = 1 and no drag is the default framing
