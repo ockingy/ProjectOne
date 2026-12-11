@@ -60,13 +60,13 @@ def curves(values,levels=LEVELS):
                      for h in levels]).astype(np.float32)
     return count.astype(np.uint16),mean.astype(np.float32),wet,volume
 
-def build(archives,baseline,out):
+def build(archives,baseline,out,venue_only=False):
     out.mkdir(parents=True,exist_ok=True)
     with np.load(baseline,allow_pickle=False) as b:
         lat=b['baseline_LAT_m']; context=b['coastal_context']
         epsg=int(b['epsg']); x0=int(b['x0']); y0=int(b['y0']); step=int(b['step_m'])
     ny,nx=lat.shape
-    if step!=100 or context.shape!=lat.shape or nx*ny>200000 or epsg!=32630:
+    if step!=100 or context.shape!=lat.shape or nx*ny>200000 or epsg not in (32630,32631):
         raise ValueError('Unexpected pilot grid')
     count=np.zeros((ny,nx),np.uint16)
     mean=np.full((ny,nx),np.nan,np.float32)
@@ -132,6 +132,8 @@ def build(archives,baseline,out):
                 volume[:,r:r+nr,c:c+nc]=vols
         inventory=[meta for _,meta in tiles]
     eligible=count>=2250
+    if venue_only:
+        eligible &= context!=0
     if not eligible.any():
         raise ValueError('No cells with 90% coverage')
     stats=[]
@@ -151,13 +153,17 @@ def build(archives,baseline,out):
         'epsg':epsg,'x0':x0,'y0':y0,'shape':[ny,nx],'row_order':'south_to_north',
         'step_m':step,'sample_spacing_m':2,'samples_per_full_cell':2500,
         'minimum_eligible_samples':2250,'tiles':inventory,
+        'venue_only':venue_only,
+        'any_coverage_cells_in_venue':int(((count>0)&(context!=0)).sum()),
+        'complete_cells_in_venue':int(((count==2500)&(context!=0)).sum()),
+        'eligible_cells_outside_venue_excluded':int(((count>=2250)&(context==0)).sum()) if venue_only else 0,
         'any_coverage_cells':int((count>0).sum()),'eligible_cells':int(eligible.sum()),
         'complete_cells':int((count==2500).sum()),
         'eligible_outside_geographic_venue_cells':int((eligible&(context==0)).sum()),
         'eligible_missing_LAT_outside_mapped_land':int((eligible&(context==6)&~np.isfinite(lat)).sum()),
         'eligible_submerged_LAT_cells':int((eligible&(context==4)).sum()),'levels':stats,
         'limitations':['Nearest-neighbour 2 m UTM sampling is not exact native area integration; bilinear CRS transform checked at four interior points per cell to 1 cm.',
-          'Areas and volumes cover observed samples in cells with at least 90% coverage across the projected rectangle, including outside geographic venue corners; unknown area is not scaled up.',
+          'Areas and volumes cover observed samples in eligible cells with at least 90% coverage. With --venue-only, exclude cells outside geographic venue; unknown area is not scaled up.',
           'SurfZone includes filled gaps and mixed survey dates; source polygons retained in original archives, not filtered here.',
           'Hypothetical uniform ODN levels are not actual tidal elevations. No LAT conversion.',
           'No hydraulic connectivity, inundation paths, face conveyance, currents or navigational prediction.']}
@@ -171,8 +177,9 @@ def main():
     p.add_argument('--baseline',type=Path,required=True)
     p.add_argument('--archives',type=Path,nargs='+',required=True)
     p.add_argument('--out',type=Path,required=True)
+    p.add_argument('--venue-only',action='store_true',help='Restrict eligible summaries to original venue mask')
     a=p.parse_args()
-    print(json.dumps(build(a.archives,a.baseline,a.out),indent=2))
+    print(json.dumps(build(a.archives,a.baseline,a.out,a.venue_only),indent=2))
 
 if __name__=='__main__':
     main()
