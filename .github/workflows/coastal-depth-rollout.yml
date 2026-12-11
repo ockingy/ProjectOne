@@ -60,9 +60,9 @@ jobs:
         run: |
           if [ -f out/coastal-rollout/coverage.json ]; then
             echo '### Venue coverage (not depth accuracy)' >> "$GITHUB_STEP_SUMMARY"
-            echo '\`\`\`json' >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
             cat out/coastal-rollout/coverage.json >> "$GITHUB_STEP_SUMMARY"
-            echo '\`\`\`' >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'No coverage report generated. No release confirmed.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
