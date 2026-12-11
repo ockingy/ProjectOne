@@ -48,13 +48,9 @@ def acquire(dest):
     (dest/"capabilities.xml").write_bytes(xml)
     root=ET.fromstring(xml)
     ids=[e.text.strip() for e in root.iter() if local(e)=="CoverageId" and e.text]
-    matches=[i for i in ids if "surf" in i.lower()]
-    if len(matches)==1:
-        cid=matches[0]
-    elif len(ids)==1:
-        cid=ids[0]
-    else:
-        raise ValueError("Cannot uniquely select SurfZone coverage: "+repr(ids))
+    cid="77e6f743-d708-4909-a80f-9510b7dbaa16__SurfZone_DEM_Elevation_2019"
+    if cid not in ids:
+        raise ValueError("Expected elevation coverage unavailable: "+repr(ids))
     xml,_=request(dict(base,request="DescribeCoverage",coverageId=cid))
     (dest/"coverage.xml").write_bytes(xml)
     root=ET.fromstring(xml)
