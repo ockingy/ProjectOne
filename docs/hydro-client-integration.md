@@ -100,3 +100,15 @@ Investigate UKHO/CCO high-resolution surveys and intertidal topography.
 Retain native archives and reconcile vertical datums before constructing
 wet/dry geometry or a hydrodynamic model. OSM is a mapped shoreline, not a
 permanent land or instantaneous water boundary.
+
+## Status: app integration (Dec 2026, Oliver asked for it before validation)
+
+- Worker: `GET /data/bathymetry/<venue>/latest.json` and `/<64hex>/(manifest.json|elevation.i16.gz|contours.json.gz)`,
+  free, exact names only, reading the production bucket's `bathymetry/` prefix (not `hydro-preview/`).
+- Release: `.github/workflows/seabed-release.yml`, manual only. Builds with this pipeline, runs
+  `bathymetry_publish.validate()` unchanged, then `data/bathymetry_release.py` uploads versioned files first and
+  `latest.json` last, with no deletes. The quality grid is not released: the app doesn't use it yet.
+- App (v1.27.0): shading and contours on the race map and venue preview, labelled PREVIEW and not for navigation,
+  with two map layer switches. Hash and length checks before unpacking, the contract above, little-endian decode,
+  UTM to lat/lon in JS (tested against pyproj), saved with the venue map, and the old pack kept until a new one passes.
+  No depth feeds any calculation. Not done yet: tap readings, quality flags and a decoder worker.

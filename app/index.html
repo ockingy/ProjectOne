@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-Rr1LOAekh81ERyPpyaf8Pg6TJr/7owtKIm/w7jpJDwE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-IJAxCWXTMSSUtxCbdWxa/R2+WWqxuSdLWXmJy+ee5KI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -806,6 +806,7 @@ html.signed #gate{display:none}
     <div class="src-list">
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Shoreline and buoys</b><div class="hint" style="margin-top:2px">© OpenStreetMap contributors, including OpenSeaMap. Open Database Licence: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tidal stream and tide times (tide AUTO)</b><div class="hint" style="margin-top:2px">Generated using E.U. Copernicus Marine Service Information: North West Shelf physics forecast (NWSHELF_ANALYSISFORECAST_PHY_004_013). <a href="https://marine.copernicus.eu/user-corner/service-commitments-and-licence" target="_blank" rel="noopener">Copernicus Marine licence</a></div></div>
+      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Seabed depths (preview)</b><div class="hint" style="margin-top:2px">Created by EMODnet (<a href="https://emodnet.ec.europa.eu/en/" target="_blank" rel="noopener">emodnet.ec.europa.eu</a>), owned by the EU and licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Resampled to 100 m and quantised by SailHack. Depths are below chart datum (LAT), not today's water depth. Not yet validated: not for navigation.</div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times, Dublin Bay and Cork Harbour</b><div class="hint" style="margin-top:2px">Marine Institute (Ireland) tide predictions for Dublin Port and Ringaskiddy, licensed under CC BY 4.0. <a href="https://data.gov.ie/dataset/marine-institute-tide-prediction" target="_blank" rel="noopener">data.gov.ie</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. SailHack matches the model's high and low waters to these times.</div></div>
       <div id="srcAdm" hidden style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times and Admiralty stream stations (Pro)</b><div class="adm-credit"></div><div class="hint" style="margin-top:2px">From the UK Hydrographic Office's UK Tidal API, for today and tomorrow only, and deleted from this phone 24 hours after download. Not for navigation.</div>
         <label class="hint" id="srcAgreeRow" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="srcAgree"> I agree to the <a href="../terms.html" target="_blank" rel="noopener">SailHack terms</a></label></div>
@@ -830,6 +831,7 @@ html.signed #gate{display:none}
     <div class="bname" id="pvName" style="font-size:22px;font-weight:800;margin:0 0 4px"></div>
     <div class="pvwrap"><canvas id="pvCanvas" style="width:100%;height:50vh;display:block;border-radius:12px;background:var(--bg);touch-action:none"></canvas><div class="zm" id="pvZm"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" class="fit" aria-label="Back to the whole view">FIT</button></div></div>
     <p class="hint" id="pvNote" style="margin:6px 0"></p>
+    <p class="hint" id="pvSeabed" style="margin:0 0 6px" hidden></p>
     <p class="hint" style="margin:0 0 6px">Tap the map to add a tidal diamond, or the stream you know for a spot. The start line and Mark 1 are a sample. On the day, ping the real ends as you sail past them and pick Mark 1 from the buoys.</p>
     <div class="grid3 chbar" id="pvCh" style="margin-top:6px"><button data-ch="go" data-w="pv" style="grid-column:1/-1">DRAW A CHANNEL</button><button data-ch="undo" data-w="pv" hidden>UNDO</button><button data-ch="done" data-w="pv" class="vn-go" hidden>DONE</button><button data-ch="cancel" data-w="pv" hidden>CANCEL</button></div>
     <div class="grid3" style="margin-top:6px"><button id="pvZoom">WHOLE VENUE</button><button id="pvSave" class="vn-go">SAVE</button><button id="pvClose">CLOSE</button></div>
@@ -1003,7 +1005,7 @@ html.signed #gate{display:none}
 
 <script>
 'use strict';
-const VERSION = '1.26.2';
+const VERSION = '1.27.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -2718,7 +2720,7 @@ function raceReadouts(){
 }
 const shortName = n => n.length > 18 ? n.slice(0, 17) + '…' : n;
 
-const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)'], ['land', 'Shoreline (venue map)'], ['buoys', 'Buoys (venue map)'], ['stream', 'Tidal stream arrows (tide AUTO)']];
+const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)'], ['land', 'Shoreline (venue map)'], ['buoys', 'Buoys (venue map)'], ['stream', 'Tidal stream arrows (tide AUTO)'], ['seabed', 'Seabed depth shading (preview)'], ['contours', 'Depth contours (preview)']];
 function buildLayers(){
   $$('.layers').forEach(box => {
     box.innerHTML = LAYERS.map(([k, t]) => '<label class="sw">' + t + '<input type="checkbox" data-layer="' + k + '"></label>').join('');
@@ -3832,7 +3834,7 @@ function venueAt(p){   // the smallest venue box you're in (a reservoir inside a
 }
 const venueInland = id => !!(venueIdx && (venueIdx.venues.find(v => v.id === id) || {}).inland);
 function venueDist(v, p){ const c = {lat:(v.bbox[1] + v.bbox[3])/2, lon:(v.bbox[0] + v.bbox[2])/2}, d = toXY(c, p); return Math.hypot(d.x, d.y); }
-function setVenue(doc){ venue = doc; landVer++; renderVenueUI(); renderNow(); streamLoad(false); }
+function setVenue(doc){ venue = doc; landVer++; renderVenueUI(); renderNow(); streamLoad(false); if (doc && !doc.inland) sbLoad(doc.id, true); }
 async function venueInit(){
   try { venueIdx = await vGet('index.json', false); } catch (e) {}
   if (!venueIdx) try { venueIdx = await vGet('index.json', true); } catch (e) {}
@@ -3920,7 +3922,7 @@ function localState(){
     if (d && d.hours && Date.now() < stEnd(d)) tide = TD.mode === 'auto' ? {ok:true, txt:'tide AUTO ✓'} : {ok:true, txt:'tide ready: tap MANUAL for AUTO'};
     else if (sBusy) tide = {ok:null, txt:'loading the tide…'};
     else if (d && d.hours) tide = {ok:false, txt:'tide ✗ forecast out of date' + (navigator.onLine ? '' : ', no signal')};
-    else if (sInfo.state === 'error') tide = {ok:false, txt:'tide ✗ could not download'};
+    else if (sInfo.state === 'error') tide = {ok:false, txt:'tide ✗ could not download' + (sPrev && sPrev.id === here.id ? ', map shows a sample hour' : '')};
     else if (!navigator.onLine) tide = {ok:false, txt:'tide ✗ no signal'};
     else tide = {ok:null, txt:'loading the tide…'};
   }
@@ -3997,7 +3999,7 @@ async function openVenueSheet(){
   if (venue) {
     const li = document.createElement('li'), s = document.createElement('span'), u = document.createElement('button');
     s.innerHTML = '<span class="hint">Remove the saved map from this phone</span>'; u.textContent = 'REMOVE';
-    u.onclick = async () => { try { (await caches.open(VDATA)).delete(vUrl(venue.id + '.json')); } catch (e) {} VN.noAuto = [...(VN.noAuto || []), venue.id]; VN.id = null; VN.v = null; saveVN(); venue = null; landVer++; closeVenueSheet(); renderVenueUI(); renderNow(); };
+    u.onclick = async () => { try { (await caches.open(VDATA)).delete(vUrl(venue.id + '.json')); } catch (e) {} sbDrop(venue.id); VN.noAuto = [...(VN.noAuto || []), venue.id]; VN.id = null; VN.v = null; saveVN(); venue = null; landVer++; closeVenueSheet(); renderVenueUI(); renderNow(); };
     li.append(s, u); ul.append(li);
   }
 }
@@ -4035,10 +4037,11 @@ function drawBuoy(ctx, b, X, Y, hc, small){
   }
 }
 function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen}){
+  // world metres -> screen, the same mapping as S2(), so the shore rotates and zooms with the race map
+  const a = k*ux.x, c = k*ux.y, e = w/2 - k*(ux.x*O.x + ux.y*O.y + cx);
+  const b = -k*uy.x, d = -k*uy.y, f = h/2 + k*(uy.x*O.x + uy.y*O.y + cy);
+  const sb = venue && sbPacks[venue.id], sbOn = !!sb && drawSeabed(ctx, sb, [dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f], S2, onScreen, k, hc, ref);
   if (lay('land')) {
-    // world metres -> screen, the same mapping as S2(), so the shore rotates and zooms with the race map
-    const a = k*ux.x, c = k*ux.y, e = w/2 - k*(ux.x*O.x + ux.y*O.y + cx);
-    const b = -k*uy.x, d = -k*uy.y, f = h/2 + k*(uy.x*O.x + uy.y*O.y + cy);
     ctx.save();
     ctx.setTransform(dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f);
     ctx.fillStyle = hc ? 'rgba(60,90,60,.16)' : 'rgba(95,138,108,.24)';
@@ -4058,6 +4061,7 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   }
   ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText('© OpenStreetMap', 8, h - 10);
+  if (sbOn) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText('Seabed PREVIEW (EMODnet), not for navigation', 8, h - 42); }
   ctx.textAlign = 'center';
 }
 let buoyNow = null;
@@ -4155,6 +4159,14 @@ async function streamLoad(force){
     } else sInfo.state = 'error';
   } catch (e) { sInfo.state = 'error'; }
   sBusy = false; tideUI(); renderNow(); admLoad(false);
+  if ((sInfo.state === 'error' || sInfo.state === 'pro') && !streamDoc()) streamSample(id);
+}
+/* The live Pro forecast failed and none is saved: show the free sample hour on the race map, labelled SAMPLE.
+   Arrows only: it never feeds tide AUTO, laylines or any other sum. */
+let sPrev = null;
+async function streamSample(id){
+  if (!navigator.onLine || (sPrev && sPrev.id === id && Date.now() - sPrev.at < 3600000)) return;
+  try { const r = await fetch(SAPI + id + '/preview.json', {cache:'no-store'}); if (r.ok) { sPrev = {id, at:Date.now(), doc:await r.json()}; renderNow(); } } catch (e) {}
 }
 window.addEventListener('online', () => { if (TD.mode === 'auto') streamLoad(false); });
 setInterval(() => { if (TD.mode === 'auto') streamLoad(false); }, 15*60000);
@@ -4361,7 +4373,22 @@ const PRO_API_BASE = 'https://api.sailhack.com';
 
 /* Stream arrows on the race map (tide AUTO): one per model point, length by rate. */
 function drawStream({ctx, w, h, S2, ref, vec, onScreen}){
-  const d = streamDoc(); if (!d) return;
+  const d = streamDoc();
+  if (!d) {   // the sample hour, only while the live forecast can't be had
+    const sp = sPrev && sPrev.id === streamVenueId() ? sPrev.doc : null; if (!sp || !Array.isArray(sp.pts)) return;
+    ctx.save(); ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle = '#b48cff'; ctx.globalAlpha = 0.45;
+    sp.pts.forEach(([lat, lon], i) => {
+      const S = S2(toXY({lat, lon}, ref)); if (!onScreen(S, 6)) return;
+      const u = sp.u[i]/100, v = sp.v[i]/100, kn = Math.hypot(u, v)*1.943844; if (!(kn >= 0.05)) return;
+      const dir = vec({x:u, y:v}), l = Math.hypot(dir.x, dir.y) || 1, ex = dir.x/l, ey = dir.y/l, len = Math.min(34, 8 + kn*14);
+      ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(S.x - ex*len/2, S.y - ey*len/2); ctx.lineTo(S.x + ex*(len/2 - 4), S.y + ey*(len/2 - 4)); ctx.stroke(); ctx.setLineDash([]);
+      arrowHead(ctx, S.x + ex*len/2, S.y + ey*len/2, ex, ey, 6);
+    });
+    ctx.globalAlpha = 1; ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    const t = sp.t ? Date.parse(sp.t) : null;
+    ctx.fillText('Stream SAMPLE ' + (t ? new Date(t).toLocaleDateString([], {weekday:'short'}) + ' ' + hhmmLocal(t) : '') + ', not live: forecast not loaded', w - 8, h - 26);
+    ctx.restore(); return;
+  }
   const P = stPrep(d), now = Date.now(), f = (stModelT(P, now) - P.t0)/P.step, X = stX();
   if (!(f >= 0) || f > P.hours - 1) return;
   const h0 = Math.floor(f), h1 = Math.min(P.hours - 1, h0 + 1), fr = f - h0;
@@ -4837,6 +4864,235 @@ $('coastSave').onclick = () => {
   coastSave(p, 1, false);
 };
 
+/* ---------------- seabed depths (free, PREVIEW): EMODnet DTM, 100 m grid, depths below LAT ----------------
+   Built by ChatGPT's pipeline (data/bathymetry*.py) and released by .github/workflows/seabed-release.yml into R2,
+   served by api.sailhack.com/data/bathymetry/<venue>/. Not validated: shown as a preview, never used in any sum.
+   The saved venue's pack (about 40-80 KB) is kept in the 'sailhack-data' cache, so it works offline. */
+/* seabed:begin */
+const SB_LEVELS = [2, 5, 10, 20, 30, 50];
+// UTM (WGS84, northern zones) metres to lat/lon: Snyder's series, well under 1 m inside a zone.
+function utmInv(E, N, zone){
+  const a = 6378137, f = 1/298.257223563, k0 = 0.9996, e2 = f*(2 - f), ep2 = e2/(1 - e2), r = Math.PI/180;
+  const x = E - 500000, M = N/k0, mu = M/(a*(1 - e2/4 - 3*e2*e2/64 - 5*e2*e2*e2/256));
+  const e1 = (1 - Math.sqrt(1 - e2))/(1 + Math.sqrt(1 - e2));
+  const p1 = mu + (3*e1/2 - 27*e1**3/32)*Math.sin(2*mu) + (21*e1*e1/16 - 55*e1**4/32)*Math.sin(4*mu) + (151*e1**3/96)*Math.sin(6*mu) + (1097*e1**4/512)*Math.sin(8*mu);
+  const s = Math.sin(p1), c = Math.cos(p1), t = Math.tan(p1), C = ep2*c*c, T = t*t;
+  const Nn = a/Math.sqrt(1 - e2*s*s), R = a*(1 - e2)/Math.pow(1 - e2*s*s, 1.5), D = x/(Nn*k0);
+  const lat = p1 - (Nn*t/R)*(D*D/2 - (5 + 3*T + 10*C - 4*C*C - 9*ep2)*D**4/24 + (61 + 90*T + 298*C + 45*T*T - 252*ep2 - 3*C*C)*D**6/720);
+  const lon = (zone*6 - 183)*r + (D - (1 + 2*T + C)*D**3/6 + (5 - 2*C + 28*T - 3*C*C + 8*ep2 + 24*T*T)*D**5/120)/c;
+  return {lat:lat/r, lon:lon/r};
+}
+// Only the contract the pipeline writes today (bathymetry_publish.validate): anything else hides the layer.
+function sbCheck(ptr, m, id){
+  const hex = /^[a-f0-9]{64}$/;
+  if (!ptr || ptr.schema !== 1 || ptr.venue !== id || !hex.test(ptr.version || '') || ptr.manifest !== ptr.version + '/manifest.json' || !hex.test(ptr.manifest_sha256 || '')) return 'pointer';
+  if (!m) return null;
+  const zone = m.epsg - 32600;
+  if (m.version !== ptr.version || m.venue !== id || m.schema !== 1 || m.status !== 'experimental' || m.datum !== 'LAT' || m.positive !== 'up' ||
+      m.step_m !== 100 || m.row_order !== 'south_to_north' || m.registration !== 'cell_center' || m.elevation_encoding !== 'int16_le' ||
+      m.scale_m !== 0.1 || m.nodata !== -32768 || !(zone >= 1 && zone <= 60) || !Number.isInteger(m.nx) || !Number.isInteger(m.ny) ||
+      m.nx < 2 || m.ny < 2 || m.nx*m.ny > 2e6 || !Number.isFinite(m.x0) || !Number.isFinite(m.y0)) return 'manifest';
+  for (const f of ['elevation.i16.gz', 'contours.json.gz']) { const e = m.files && m.files[f]; if (!e || !hex.test(e.sha256 || '') || !(e.bytes > 0 && e.bytes <= 16777216)) return 'files'; }
+  return null;
+}
+const sbHex = async buf => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join('');
+async function sbGunzip(buf, max){
+  if (typeof DecompressionStream !== 'function') throw new Error('no gzip');
+  const rd = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(), parts = [];
+  let n = 0;
+  for (;;) { const {done, value} = await rd.read(); if (done) break; n += value.length; if (n > max) { rd.cancel().catch(() => {}); throw new Error('too big'); } parts.push(value); }
+  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+// Little-endian int16 decimetres (DataView, whatever the phone's byte order); NaN where missing.
+function sbElev(raw, m){
+  if (raw.length !== m.nx*m.ny*2) throw new Error('grid size');
+  const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength), z = new Float32Array(m.nx*m.ny);
+  for (let i = 0; i < z.length; i++) { const v = dv.getInt16(2*i, true); z[i] = v === m.nodata ? NaN : v*m.scale_m; }
+  return z;
+}
+// Contour polylines: integer metres east/north of the grid origin -> [lon, lat, lon, lat, ...] per line.
+function sbLines(doc, m){
+  if (!doc || doc.schema !== 1 || !doc.levels) throw new Error('contours');
+  const zone = m.epsg - 32600, W = m.nx*m.step_m, H = m.ny*m.step_m, out = {};
+  for (const lv of SB_LEVELS) {
+    out[lv] = (doc.levels[String(lv)] || []).map(line => {
+      if (!Array.isArray(line) || line.length < 2) throw new Error('line');
+      const a = new Float64Array(line.length*2);
+      line.forEach(([x, y], i) => {
+        if (!(x >= 0 && x <= W && y >= 0 && y <= H)) throw new Error('outside');
+        const p = utmInv(m.x0 + x, m.y0 + y, zone); a[2*i] = p.lon; a[2*i + 1] = p.lat;
+      });
+      return a;
+    });
+  }
+  return out;
+}
+// Depth bands below LAT, as the pipeline's preview: 0-2, 2-5, 5-10, 10-20, 20+ m; above LAT drawn apart; missing clear.
+const SB_BANDS = [[2, [189, 231, 219]], [5, [128, 201, 200]], [10, [73, 147, 173]], [20, [38, 97, 127]], [Infinity, [24, 60, 88]]];
+function sbBand(e){ if (e !== e) return null; if (e >= 0) return [184, 182, 161]; const d = -e; for (const [lim, c] of SB_BANDS) if (d < lim) return c; return null; }
+// A local affine from grid metres (gx east, gy north of the origin) to any flat frame F(lat, lon) -> {x, y}, fitted at (gx, gy).
+function sbAffine(m, F, gx, gy){
+  const zone = m.epsg - 32600, L = 2000, at = (x, y) => { const p = utmInv(m.x0 + x, m.y0 + y, zone); return F(p.lat, p.lon); };
+  const o = at(gx, gy), ex = at(gx + L, gy), ny = at(gx, gy + L);
+  const a = (ex.x - o.x)/L, b = (ex.y - o.y)/L, c = (ny.x - o.x)/L, d = (ny.y - o.y)/L;
+  return {a, b, c, d, e:o.x - a*gx - c*gy, f:o.y - b*gx - d*gy};
+}
+/* seabed:end */
+const SBAPI = 'https://api.sailhack.com/data/bathymetry/';
+const SBK = load('sl.seabed', {});     // venue id -> version of the complete pack saved on this phone
+const saveSBK = () => save('sl.seabed', SBK);
+const sbPacks = {}, sbState = {};      // decoded packs; per venue: 'loading' | 'ok' | 'none' | 'error'
+let sbVer = 0;
+const sbFile = (id, v, f) => SBAPI + id + '/' + v + '/' + f;
+async function sbBytes(url, c, fresh){
+  if (!fresh && c) { const r = await c.match(url); if (r) return new Uint8Array(await r.arrayBuffer()); }
+  const r = await fetch(url, {cache:'no-store'}); if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), {status:r.status});
+  return new Uint8Array(await r.arrayBuffer());
+}
+// Check a whole pack (lengths and SHA-256 before unpacking), then decode it. Throws on anything wrong.
+async function sbFetchPack(id, ptr, c){
+  const mb = await sbBytes(sbFile(id, ptr.version, 'manifest.json'), c, false);
+  if (await sbHex(mb) !== ptr.manifest_sha256) throw new Error('manifest hash');
+  const m = JSON.parse(new TextDecoder().decode(mb));
+  if (sbCheck(ptr, m, id)) throw new Error('contract ' + sbCheck(ptr, m, id));
+  const raw = {'manifest.json':mb};
+  for (const f of ['elevation.i16.gz', 'contours.json.gz']) {
+    const b = await sbBytes(sbFile(id, ptr.version, f), c, false), e = m.files[f];
+    if (b.length !== e.bytes || await sbHex(b) !== e.sha256) throw new Error('hash ' + f);
+    raw[f] = b;
+  }
+  const z = sbElev(await sbGunzip(raw['elevation.i16.gz'], m.nx*m.ny*2), m);
+  const lines = sbLines(JSON.parse(new TextDecoder().decode(await sbGunzip(raw['contours.json.gz'], 16777216))), m);
+  // the shading, drawn once: one pixel per 100 m cell, north row at the top
+  const cv = document.createElement('canvas'); cv.width = m.nx; cv.height = m.ny;
+  const g = cv.getContext('2d'), im = g.createImageData(m.nx, m.ny);
+  for (let r = 0; r < m.ny; r++) for (let q = 0; q < m.nx; q++) {
+    const col = sbBand(z[r*m.nx + q]); if (!col) continue;
+    const o = ((m.ny - 1 - r)*m.nx + q)*4; im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = z[r*m.nx + q] >= 0 ? 150 : 255;   // drying ground lighter
+  }
+  g.putImageData(im, 0, 0);
+  return {id, v:ptr.version, ptr, m, z, lines, img:cv, raw};
+}
+// Save a decoded pack for offline: versioned files first, the pointer on this phone last, then drop the old version.
+async function sbKeep(p){
+  const c = 'caches' in window ? await caches.open(VDATA).catch(() => null) : null; if (!c) return;
+  for (const [f, b] of Object.entries(p.raw)) await c.put(sbFile(p.id, p.v, f), new Response(b, {headers:{'content-type':f.endsWith('.json') ? 'application/json' : 'application/octet-stream'}}));
+  await c.put(SBAPI + p.id + '/latest.json', new Response(JSON.stringify(p.ptr), {headers:{'content-type':'application/json'}}));
+  for (const [id, v] of Object.entries(SBK)) if (id !== p.id || v !== p.v) for (const f of Object.keys(p.raw)) c.delete(sbFile(id, v, f)).catch(() => {});
+  for (const id of Object.keys(SBK)) if (id !== p.id) c.delete(SBAPI + id + '/latest.json').catch(() => {});
+  for (const k of Object.keys(SBK)) delete SBK[k];
+  SBK[p.id] = p.v; saveSBK();
+}
+async function sbDrop(id){
+  const v = SBK[id]; if (!v) return;
+  const c = 'caches' in window ? await caches.open(VDATA).catch(() => null) : null;
+  if (c) for (const f of ['manifest.json', 'elevation.i16.gz', 'contours.json.gz']) c.delete(sbFile(id, v, f)).catch(() => {});
+  if (c) c.delete(SBAPI + id + '/latest.json').catch(() => {});
+  delete SBK[id]; saveSBK();
+}
+const sbChecked = {};
+// The seabed for a venue: the saved pack at once (offline), then with signal a newer one if there is one.
+// keep: save it for offline (the saved venue map); a preview only holds it in memory.
+async function sbLoad(id, keep){
+  if (!id || venueInland(id) || sbState[id] === 'loading') return;
+  const c = 'caches' in window ? await caches.open(VDATA).catch(() => null) : null;
+  const done = () => { sbVer++; renderNow(); if (pv.id === id) drawVenuePreview(); };
+  if (!sbPacks[id] && SBK[id] && c) {
+    try { const r = await c.match(SBAPI + id + '/latest.json'); if (r) { sbPacks[id] = await sbFetchPack(id, await r.json(), c); sbState[id] = 'ok'; done(); } } catch (e) {}
+  }
+  if (keep && sbPacks[id] && SBK[id] !== sbPacks[id].v) { try { await sbKeep(sbPacks[id]); } catch (e) {} }
+  if (!navigator.onLine || Date.now() - (sbChecked[id] || 0) < 6*3600000) return;
+  sbState[id] = sbPacks[id] ? 'ok' : 'loading'; if (pv.id === id) drawVenuePreview();
+  try {
+    const r = await fetch(SBAPI + id + '/latest.json', {cache:'no-store'});
+    sbChecked[id] = Date.now();
+    if (r.status === 404) { sbState[id] = sbPacks[id] ? 'ok' : 'none'; done(); return; }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const ptr = await r.json(); if (sbCheck(ptr, null, id)) throw new Error('pointer');
+    if (!sbPacks[id] || sbPacks[id].v !== ptr.version) {
+      const p = await sbFetchPack(id, ptr, null);   // the old pack stays in use until this one has passed every check
+      sbPacks[id] = p;
+      if (keep) await sbKeep(p);
+    }
+    sbState[id] = 'ok';
+  } catch (e) { sbState[id] = sbPacks[id] ? 'ok' : 'error'; }
+  done();
+}
+// Race map: shading and contours under the shore, in world metres around ref (same transform as the land).
+let sbPathCache = null;
+function sbPaths(p, ref){
+  const key = p.v + '|' + ref.lat.toFixed(6) + ',' + ref.lon.toFixed(6);
+  if (sbPathCache && sbPathCache.key === key) return sbPathCache;
+  const paths = {}, labels = [];
+  for (const lv of SB_LEVELS) {
+    const P = new Path2D();
+    for (const a of p.lines[lv]) {
+      for (let i = 0; i < a.length; i += 2) { const q = toXY({lon:a[i], lat:a[i + 1]}, ref); i ? P.lineTo(q.x, q.y) : P.moveTo(q.x, q.y); }
+      if (a.length >= 12) { const j = (a.length/4 | 0)*2; labels.push([lv, toXY({lon:a[j], lat:a[j + 1]}, ref)]); }
+    }
+    paths[lv] = P;
+  }
+  // the shading's affine, fitted where the race is (ref), so it lines up with the shore there
+  const F = (lat, lon) => toXY({lat, lon}, ref), A0 = sbAffine(p.m, F, p.m.nx*50, p.m.ny*50), det = A0.a*A0.d - A0.b*A0.c;
+  const gx = (A0.d*(0 - A0.e) - A0.c*(0 - A0.f))/det, gy = (-A0.b*(0 - A0.e) + A0.a*(0 - A0.f))/det;
+  const A = sbAffine(p.m, F, Math.max(0, Math.min(p.m.nx*100, gx)), Math.max(0, Math.min(p.m.ny*100, gy)));
+  return sbPathCache = {key, paths, labels, A};
+}
+const sbLineCol = (lv, hc) => lv <= 2 ? (hc ? 'rgba(150,70,0,.85)' : 'rgba(255,196,110,.75)') : lv <= 5 ? (hc ? 'rgba(0,70,120,.7)' : 'rgba(150,225,235,.6)') : (hc ? 'rgba(0,50,100,.4)' : 'rgba(140,190,225,.32)');
+function sbLabel(ctx, txt, x, y, hc){
+  ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3; ctx.strokeStyle = hc ? 'rgba(255,255,255,.85)' : 'rgba(6,18,31,.85)'; ctx.strokeText(txt, x, y);
+  ctx.fillStyle = hc ? '#003a66' : '#cfe9f2'; ctx.fillText(txt, x, y);
+}
+function drawSeabed(ctx, p, T, S2, onScreen, k, hc, ref){
+  const sp = sbPaths(p, ref), on = lay('seabed'), lines = lay('contours');
+  if (!on && !lines) return false;
+  ctx.save(); ctx.setTransform(...T);
+  if (on) {   // grid metres -> world metres -> screen; image pixel (i, j) is grid metres (100 i, 100 (ny - j))
+    const A = sp.A, s = p.m.step_m;
+    ctx.transform(A.a*s, A.b*s, -A.c*s, -A.d*s, A.e + A.c*p.m.ny*s, A.f + A.d*p.m.ny*s);
+    ctx.globalAlpha = hc ? 0.4 : 0.3; ctx.imageSmoothingEnabled = k*s < 6; ctx.drawImage(p.img, 0, 0);
+    ctx.setTransform(...T); ctx.globalAlpha = 1;
+  }
+  if (lines) for (const lv of SB_LEVELS) {
+    if (lv >= 20 && k < 0.02) continue;   // zoomed far out: deep lines off, they just add clutter
+    ctx.strokeStyle = sbLineCol(lv, hc); ctx.lineWidth = (lv <= 5 ? 1.4 : 1)/k; ctx.stroke(sp.paths[lv]);
+  }
+  ctx.restore();
+  if (lines) {
+    const put = [];
+    for (const [lv, q] of sp.labels) {
+      if (put.length >= 14) break;
+      const P = S2(q); if (!onScreen(P, 16) || put.some(o => Math.hypot(o.x - P.x, o.y - P.y) < 70)) continue;
+      put.push(P); sbLabel(ctx, lv + 'm', P.x, P.y, hc);
+    }
+  }
+  return true;
+}
+// Venue preview: the same layers in the preview's own lat/lon frame.
+function drawSeabedPv(ctx, p, X, Y, w, h, hc){
+  if (lay('seabed')) {
+    const A = sbAffine(p.m, (lat, lon) => ({x:X(lon), y:Y(lat)}), p.m.nx*50, p.m.ny*50), s = p.m.step_m;
+    ctx.save(); ctx.transform(A.a*s, A.b*s, -A.c*s, -A.d*s, A.e + A.c*p.m.ny*s, A.f + A.d*p.m.ny*s);
+    ctx.globalAlpha = hc ? 0.45 : 0.38; ctx.drawImage(p.img, 0, 0); ctx.restore();
+  }
+  if (!lay('contours')) return;
+  ctx.save();
+  const put = [];
+  for (const lv of SB_LEVELS) {
+    ctx.strokeStyle = sbLineCol(lv, hc); ctx.lineWidth = lv <= 5 ? 1.3 : 1; ctx.beginPath();
+    for (const a of p.lines[lv]) {
+      for (let i = 0; i < a.length; i += 2) { const x = X(a[i]), y = Y(a[i + 1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      if (a.length >= 12 && put.length < 12) { const j = (a.length/4 | 0)*2, x = X(a[j]), y = Y(a[j + 1]);
+        if (x > 90 && x < w - 20 && y > 20 && y < h - 20 && !put.some(o => Math.hypot(o[1] - x, o[2] - y) < 60)) put.push([lv, x, y]); }
+    }
+    ctx.stroke();
+  }
+  for (const [lv, x, y] of put) sbLabel(ctx, lv + 'm', x, y, hc);
+  ctx.restore();
+}
+
 /* Land from the saved venue and coast squares as one fill path (rings oriented so overlaps fill once) and one
    shoreline path (skipping the square edges, so no grid lines through the land), in metres around ref. */
 const ringArea = r => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] - r[i][0])*(r[j][1] + r[i][1]); return a; };
@@ -4881,7 +5137,7 @@ function allBuoys(){
    hour for free (stream/<venue>/preview.json). */
 const pv = {doc:null, st:null, live:false, id:null, area:true, z:1, c:null, k0:0, cl:1, w:0, h:0};
 async function openVenuePreview(id){
-  pv.id = id; pv.doc = null; pv.st = null; pv.live = false; pv.z = 1; pv.c = null;
+  pv.id = id; pv.doc = null; pv.st = null; pv.live = false; pv.fb = false; pv.stState = 'loading'; pv.z = 1; pv.c = null;
   const e = venueIdx && venueIdx.venues.find(v => v.id === id);
   setText($('pvName'), e ? e.name : ''); setText($('pvSub'), e ? e.area : '');
   setText($('pvNote'), navigator.onLine ? 'Loading…' : 'Connect once to load the preview.');
@@ -4890,11 +5146,28 @@ async function openVenuePreview(id){
   localStorage.setItem('sl.pvSeen', '1'); renderVenueUI();
   try { pv.doc = await vGet(id + '.json', false); } catch (er) { try { pv.doc = await vGet(id + '.json', true); } catch (e2) {} }
   drawVenuePreview();
+  if (!venueInland(id)) sbLoad(id, !!(venue && venue.id === id));
+  /* Tidal stream: the free sample hour first (about 4 KB, so the arrows show at once), then for Pro the live
+     forecast (about 150 KB). If the live forecast fails, the sample stays up, labelled as a sample. Before, the
+     preview said "No tide model here yet" while the live download was still on its way, or when it failed. */
+  const tok = proTok();
+  let none = false;
   try {
-    const tok = proTok();
-    const r = await fetch(SAPI + id + (tok ? '/latest.json' : '/preview.json'), tok ? {headers:{authorization:'Bearer ' + tok}, cache:'no-store'} : {cache:'no-store'});
-    if (r.ok) { pv.st = await r.json(); pv.live = !!tok; }
+    const r = await fetch(SAPI + id + '/preview.json', {cache:'no-store'});
+    if (r.ok) { const st = await r.json(); if (pv.id === id && !pv.live) { pv.st = st; pv.stState = 'ok'; } }
+    else if (r.status === 404) none = true;
   } catch (er) {}
+  if (pv.id !== id) return;
+  if (tok) {
+    if (!pv.st) pv.stState = 'loading';
+    drawVenuePreview();
+    try {
+      const r = await fetch(SAPI + id + '/latest.json', {headers:{authorization:'Bearer ' + tok}, cache:'no-store'});
+      if (r.ok) { const st = await r.json(); if (pv.id === id) { pv.st = st; pv.live = true; pv.fb = false; pv.stState = 'ok'; } }
+      else if (pv.id === id) pv.fb = true;
+    } catch (er) { if (pv.id === id) pv.fb = true; }
+  }
+  if (pv.id === id && !pv.st) pv.stState = none ? 'none' : navigator.onLine ? 'error' : 'offline';
   drawVenuePreview();
 }
 function drawVenuePreview(){
@@ -4918,6 +5191,12 @@ function drawVenuePreview(){
   const X = lon => w/2 + (lon - (lo0 + lo1)/2)*cl*k, Y = lat => h/2 - (lat - (la0 + la1)/2)*k;
   pvInv = (x, y) => ({lat:(la0 + la1)/2 - (y - h/2)/k, lon:(lo0 + lo1)/2 + (x - w/2)/(cl*k)});
   const M = 1/111195;   // degrees of latitude per metre
+  const sb = sbPacks[pv.id];
+  if (sb) drawSeabedPv(ctx, sb, X, Y, w, h, hc);
+  { const e = $('pvSeabed'), stt = sbState[pv.id];
+    e.hidden = venueInland(pv.id) || !stt;
+    setText(e, sb ? 'Seabed PREVIEW, not yet checked, not for navigation: depths below chart datum (LAT) from EMODnet, 100 m grid. Shading 0–2, 2–5, 5–10, 10–20, 20+ m; lines at ' + SB_LEVELS.join(', ') + ' m. Switch it off in the map layers.' :
+      stt === 'loading' ? 'Loading the seabed preview…' : stt === 'none' ? 'No seabed depths for this venue yet.' : stt === 'error' ? 'Could not load the seabed preview.' : ''); }
   ctx.fillStyle = hc ? 'rgba(60,90,60,.25)' : 'rgba(95,138,108,.3)'; ctx.beginPath();
   for (const poly of d.land) poly.forEach((ring0, ri) => {
     const ring = (ri === 0) === (ringArea(ring0) > 0) ? ring0 : ring0.slice().reverse();
@@ -4951,10 +5230,12 @@ function drawVenuePreview(){
         arrowHead(ctx, x + ex*len/2, y + ey*len/2, ex, ey, 5);
       }
       ctx.globalAlpha = 1;
+      const sampleTxt = 'SAMPLE tidal stream for ' + (when ? new Date(when).toLocaleDateString([], {weekday:'short'}) + ' ' + hhmmLocal(when) : 'one hour') + ', not now. ';
       setText($('pvNote'), pv.live ? 'Tidal stream now (tide AUTO). On the water it follows you and the clock.' :
-        'Tidal stream for ' + (when ? new Date(when).toLocaleDateString([], {weekday:'short'}) + ' ' + hhmmLocal(when) : 'one sample hour') + '. Live stream at your position, through the race, is SailHack Pro.');
-    }
-  } else setText($('pvNote'), navigator.onLine ? 'No tide model here yet: the map, buoys and line work everywhere.' : 'Connect once to load the preview.');
+        sampleTxt + (pv.fb ? 'The live Pro forecast could not be loaded: reopen the preview to try again.' : proTok() ? 'Loading the live forecast…' : 'Live stream at your position, through the race, is SailHack Pro.'));
+    } else if (pv.live) setText($('pvNote'), 'The live forecast has run out: connect to update it.');
+  } else setText($('pvNote'), pv.stState === 'loading' ? 'Loading the tidal stream…' : pv.stState === 'none' ? 'No tide model here yet: the map, buoys and line work everywhere.' :
+    pv.stState === 'offline' || !navigator.onLine ? 'No signal: connect once to load the tidal stream.' : 'Could not load the tidal stream. Reopen the preview to try again.');
   { const st = pv.st, PX = st && pv.live && st.hours ? {doc:st, dia:DM.v[pv.id] || [], learn:null} : null;
     ctx._chSeen = null;
     for (const dm of DM.v[pv.id] || []) drawDiamond(ctx, {x:X(dm.lon), y:Y(dm.lat)}, PX ? stAdjust(null, dm.lat, dm.lon, Date.now(), PX) : null, dm.n, v => ({x:v.x, y:-v.y}), !!dm.g); }
@@ -4983,7 +5264,7 @@ function drawVenuePreview(){
   ctx.save(); ctx.translate(22, 30); ctx.rotate((wd + 180)*D2R); ctx.strokeStyle = ctx.fillStyle = '#3cc8ff'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(0, 8); ctx.stroke(); arrowHead(ctx, 0, 14, 0, 1, 7); ctx.restore();
   ctx.fillStyle = '#3cc8ff'; ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('WIND ' + deg(wd), 8, 50);
-  ctx.fillStyle = '#8aa0b8'; ctx.textAlign = 'right'; ctx.fillText('N ↑', w - 8, 8); ctx.textBaseline = 'bottom'; ctx.fillText('© OpenStreetMap' + (st ? ' · Copernicus Marine' : ''), w - 8, h - 6);
+  ctx.fillStyle = '#8aa0b8'; ctx.textAlign = 'right'; ctx.fillText('N ↑', w - 8, 8); ctx.textBaseline = 'bottom'; ctx.fillText('© OpenStreetMap' + (st ? ' · Copernicus Marine' : '') + (sb && (lay('seabed') || lay('contours')) ? ' · EMODnet' : ''), w - 8, h - 6);
 }
 $('pvClose').onclick = () => { $('venuePv').hidden = true; };
 // preview zoom: about a point (x, y) on the canvas, which stays put; z = 1 and no drag is the default framing
