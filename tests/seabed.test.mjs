@@ -73,3 +73,17 @@ test('the app script still parses (a typo here stops the whole app)', () => {
   const src = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
   assert.doesNotThrow(() => new Function(src));
 });
+
+test('ODN preview requires distinct pack identity, attribution and matching contour datum', () => {
+  const p = {...ptr, venue:'solent-odn'};
+  const m = {...man(), venue:'solent-odn', base_venue:'solent', datum:'ODN', source:'EA SurfZone DEM 2019',
+    credit:'© Environment Agency copyright and/or database right 2019. All rights reserved.',
+    licence:'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/', validated_for_navigation:false};
+  assert.equal(B.sbCheck(p,m,'solent-odn'),null);
+  assert.equal(B.sbCheck(p,{...m,datum:'LAT'},'solent-odn'),'manifest');
+  assert.equal(B.sbCheck(ptr,{...man(),datum:'ODN'},'solent'),'manifest');
+  assert.equal(B.sbCheck(p,{...m,base_venue:'brightlingsea'},'solent-odn'),'survey');
+  assert.equal(B.sbCheck(p,{...m,credit:''},'solent-odn'),'survey');
+  assert.throws(()=>B.sbLines({schema:1,level_unit:'metres below LAT',levels:{}},m));
+  assert.doesNotThrow(()=>B.sbLines({schema:1,level_unit:'metres below ODN',levels:{}},m));
+});
