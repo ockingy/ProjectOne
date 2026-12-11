@@ -806,6 +806,7 @@ html.signed #gate{display:none}
     <div class="src-list">
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Shoreline and buoys</b><div class="hint" style="margin-top:2px">© OpenStreetMap contributors, including OpenSeaMap. Open Database Licence: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tidal stream and tide times (tide AUTO)</b><div class="hint" style="margin-top:2px">Generated using E.U. Copernicus Marine Service Information: North West Shelf physics forecast (NWSHELF_ANALYSISFORECAST_PHY_004_013). <a href="https://marine.copernicus.eu/user-corner/service-commitments-and-licence" target="_blank" rel="noopener">Copernicus Marine licence</a></div></div>
+      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>DEFRA SurfZone survey elevations (optional preview)</b><div class="hint" style="margin-top:2px">© Environment Agency copyright and/or database right 2019. All rights reserved. Data/image courtesy of the Channel Coastal Observatory. Data available under New Forest District Council. <a href="https://environment.data.gov.uk/dataset/77e6f743-d708-4909-a80f-9510b7dbaa16" target="_blank" rel="noopener">Source</a> · <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence</a>. Resampled to 100 m by SailHack. Elevation relative to ODN, NOT chart datum or present water depth; not for navigation. See the venue preview for pack-specific credits.</div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Seabed depths (preview)</b><div class="hint" style="margin-top:2px">Created by EMODnet (<a href="https://emodnet.ec.europa.eu/en/" target="_blank" rel="noopener">emodnet.ec.europa.eu</a>), owned by the EU and licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Resampled to 100 m and quantised by SailHack. Depths are below chart datum (LAT), not today's water depth. Not yet validated: not for navigation.</div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times, Dublin Bay and Cork Harbour</b><div class="hint" style="margin-top:2px">Marine Institute (Ireland) tide predictions for Dublin Port and Ringaskiddy, licensed under CC BY 4.0. <a href="https://data.gov.ie/dataset/marine-institute-tide-prediction" target="_blank" rel="noopener">data.gov.ie</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. SailHack matches the model's high and low waters to these times.</div></div>
       <div id="srcAdm" hidden style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times and Admiralty stream stations (Pro)</b><div class="adm-credit"></div><div class="hint" style="margin-top:2px">From the UK Hydrographic Office's UK Tidal API, for today and tomorrow only, and deleted from this phone 24 hours after download. Not for navigation.</div>
@@ -1005,7 +1006,7 @@ html.signed #gate{display:none}
 
 <script>
 'use strict';
-const VERSION = '1.27.0';
+const VERSION = '1.27.1';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -4063,7 +4064,7 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   }
   ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText('© OpenStreetMap', 8, h - 10);
-  if (sbOn) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText(sb.m.datum === 'ODN' ? 'Survey PREVIEW (EA), ODN not chart depth' : 'Seabed PREVIEW (EMODnet), not for navigation', 8, h - 42); }
+  if (sbOn) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText(sb.m.datum === 'ODN' ? 'Survey PREVIEW (EA), ODN, not for navigation' : 'Seabed PREVIEW (EMODnet), not for navigation', 8, h - 42); }
   ctx.textAlign = 'center';
 }
 let buoyNow = null;
