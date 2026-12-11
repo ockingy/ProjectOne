@@ -175,3 +175,44 @@ class SolverTests(unittest.TestCase):
             anomaly_metrics(a[:4],a[:4])
         raw=b"dateTime,measure,value\n2026-08-01T00:00:00Z,http://example/measure1,1.2\n2026-08-01T00:15:00Z,http://example/measure2,8.0\n"
         self.assertEqual(parse_archive(raw,["measure1"]),{"measure1":{"2026-08-01T00:00:00Z":1.2}})
+
+
+    def test_tide_event_reference_and_window(self):
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
+        try:
+            from hydro_tide_events import compare,utc
+        finally:
+            sys.path.pop(0)
+        from datetime import datetime,timedelta,timezone
+        t=datetime(2026,1,1,tzinfo=timezone.utc)
+        rows=[{"time_utc":(t+timedelta(minutes=15*i)).isoformat(),
+               "sea_level_ODN_m":v} for i,v in enumerate([0,1,2,3,2,1,0,1,2])]
+        e=[{"time_utc":"2026-01-01T00:45:00+00:00","kind":"HW","height_CD_m":5.}]
+        r=compare(e,rows,-2.,window_min=30)
+        self.assertEqual(r["matched_events"],1)
+        self.assertEqual(r["height_mae_m"],0.)
+        self.assertEqual(r["time_mae_min"],0.)
+        self.assertEqual(compare(e,rows,-2.)["matched_events"],0)
+        with self.assertRaises(ValueError):
+            utc("2026-01-01T00:00:00")
+
+    def test_storage_inverse_and_bounded_exchange(self):
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
+        try:
+            from hydro_storage import volume_at,stage_at,exchange
+        finally:
+            sys.path.pop(0)
+        l=np.array([-1.,0.,1.])
+        c=np.array([[0.,2.,0.],[1.,4.,0.],[3.,6.,0.]])
+        v=volume_at(l,c,.5)
+        np.testing.assert_allclose(v,[2.,5.,0.])
+        np.testing.assert_allclose(stage_at(l,c,v),[.5,.5,np.nan],equal_nan=True)
+        with self.assertRaises(ValueError):
+            stage_at(l,c,[4.,5.,0.])
+        new,q=exchange(v,c[0],c[-1],np.array([0,0]),np.array([1,2]),np.array([10.,10.]),1.)
+        self.assertAlmostEqual(new.sum(),v.sum())
+        self.assertTrue(np.all(new>=c[0]) and np.all(new<=c[-1]))
+        self.assertEqual(q[1],0.)
+        self.assertEqual(q[0],1.)
