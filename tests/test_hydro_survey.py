@@ -106,3 +106,35 @@ class SurveyTests(unittest.TestCase):
         self.assertTrue(np.isnan(mean.item()))
         self.assertFalse(wet.any())
         self.assertFalse(volume.any())
+
+
+    def test_brightlingsea_baseline_registration_and_integrity(self):
+        import gzip, json, hashlib, tempfile
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
+        try:
+            from hydro_subgrid_baseline import build
+        finally:
+            sys.path.pop(0)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def layer(name,arr):
+                data=gzip.compress(arr.tobytes())
+                (root/name).write_bytes(data)
+                return {"file":name,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+            m={"schema":1,"datum":"LAT","positive":"up","epsg":32631,"step_m":100,
+               "row_order":"south_to_north","registration":"cell_center",
+               "elevation_encoding":"int16_le","scale_m":.1,"nodata":-32768,
+               "x0":338900,"y0":5727900,"nx":2,"ny":2,
+               "elevation":layer("elevation.i16.gz",np.array([[-20,-32768],[30,-32768]],dtype="<i2"))}
+            q={"context":layer("context.u8.gz",np.array([[4,6],[5,0]],dtype="u1"))}
+            (root/"manifest.json").write_text(json.dumps(m))
+            (root/"quality-report.json").write_text(json.dumps(q))
+            build(root,root/"baseline.npz")
+            with np.load(root/"baseline.npz",allow_pickle=False) as b:
+                self.assertEqual(int(b["epsg"]),32631)
+                np.testing.assert_allclose(b["baseline_LAT_m"],[[-2,np.nan],[3,np.nan]],equal_nan=True)
+                self.assertEqual(b["coastal_context"].tolist(),[[4,6],[5,0]])
+            (root/"context.u8.gz").write_bytes(b"corrupt")
+            with self.assertRaises(ValueError):
+                build(root,root/"baseline.npz")
