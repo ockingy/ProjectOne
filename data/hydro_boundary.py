@@ -17,7 +17,7 @@ def sample(lon,lat,fields,a,b):
         return None
     return [np.sum(k*w,axis=(1,2)) for k in blocks]
 
-def build(p):
+def build(p,venue='solent'):
     import xarray as xr
     with xr.open_dataset(p/"ssh.nc") as s,xr.open_dataset(p/"barotropic.nc") as c:
         lon=s.longitude.values.astype(float);lat=s.latitude.values.astype(float)
@@ -32,15 +32,18 @@ def build(p):
         v=c.vbar.transpose("time","latitude","longitude").values
     if not (np.all(np.diff(lon)>0) and np.all(np.diff(lat)>0)):
         raise ValueError("Expected increasing parent axes")
-    fwd=Transformer.from_crs(4326,32630,always_xy=True)
-    inv=Transformer.from_crs(32630,4326,always_xy=True)
-    xw,ys=fwd.transform(-1.80,50.48);xe,_=fwd.transform(-.80,50.48)
-    _,yn=fwd.transform(-1.3,50.75)
+    epsg,west,east,south,north,mid = (32630,-1.80,-.80,50.48,50.75,-1.3) if venue=="solent" else (32631,.65,1.55,51.52,52.00,1.1)
+    fwd=Transformer.from_crs(4326,epsg,always_xy=True)
+    inv=Transformer.from_crs(epsg,4326,always_xy=True)
+    xw,ys=fwd.transform(west,south);xe,_=fwd.transform(east,south)
+    _,yn=fwd.transform(mid,north)
     xs=np.arange(np.ceil(xw/1000)*1000,xe,1000)
     y0=np.arange(np.ceil(ys/1000)*1000,yn,1000)
     cuts={"west":(np.full(len(y0),xw),y0,-1,0),
           "east":(np.full(len(y0),xe),y0,1,0),
           "south":(xs,np.full(len(xs),ys),0,-1)}
+    if venue=="brightlingsea":
+        cuts["north"]=(xs,np.full(len(xs),yn),0,1)
     geod=Geod(ellps="WGS84")
     report={}; rows=[];series=[]
     for name,(x,y,nx,ny) in cuts.items():
@@ -63,7 +66,7 @@ def build(p):
     np.savez_compressed(p/"candidate-boundary.npz",time_unix_utc=ts,points=np.array(rows),fields=arr,
         point_columns=["x_utm","y_utm","lon","lat","normal_east","normal_north"],
         field_columns=["zos_model_geoid_m","east_mps","north_mps","outward_normal_mps"])
-    result={"status":"candidate offshore cuts only; raw geoid reference; not solver boundary",
+    result={"venue":venue,"epsg":epsg,"status":"candidate offshore cuts only; raw geoid reference; not solver boundary",
         "cuts":report,"sample_times":len(ts),"accepted_points":len(rows),
         "min_outward_mps":float(arr[:,:,3].min()),"max_outward_mps":float(arr[:,:,3].max()),
         "method":"All four parent points wet at all times; hourly velocities interpolated linearly to 15-minute times; normals rotated from UTM; no extrapolation."}
@@ -73,4 +76,5 @@ def build(p):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--forcing",type=Path,default=Path("out/hydro-forcing"))
-    build(p.parse_args().forcing)
+    p.add_argument("--venue",choices=("solent","brightlingsea"),default="solent")
+    a=p.parse_args();build(a.forcing,a.venue)
