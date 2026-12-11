@@ -8,6 +8,44 @@ import numpy as np
 
 G=9.81
 DRY=1e-6
+OMEGA=7.292115e-5
+RHO_WATER=1025.
+
+
+def coriolis_parameter(latitude_deg):
+    lat=np.asarray(latitude_deg,dtype=float)
+    if not np.isfinite(lat).all() or np.any(abs(lat)>90):
+        raise ValueError('Invalid latitude')
+    return 2*OMEGA*np.sin(np.deg2rad(lat))
+
+
+def momentum_sources(q,active,dt,manning=.025,coriolis=0.,wind_stress=None):
+    """Local split source update. Wind stress is grid-axis N/m², not wind speed.
+    Exact inertial rotation preserves speed; drag is semi-implicit.
+    No wind impulse applied to dry or inactive cells; no volume source.
+    """
+    shape=q.shape[1:]
+    n=np.broadcast_to(np.asarray(manning,float),shape)
+    f=np.broadcast_to(np.asarray(coriolis,float),shape)
+    if not np.isfinite(dt) or dt<=0 or not np.isfinite(n).all() or np.any(n<0) or not np.isfinite(f).all():
+        raise ValueError('Invalid momentum source parameters')
+    wet=active&(q[0]>DRY)
+    if wind_stress is not None:
+        tau=np.asarray(wind_stress,float)
+        if tau.shape!=(2,)+shape or not np.isfinite(tau).all():
+            raise ValueError('Expected finite grid-axis wind stress field')
+        q[1:]+=np.where(wet[None,:,:],dt*tau/RHO_WATER,0.)
+    # East/north (or rotated right-handed projected axes): du/dt=f*v, dv/dt=-f*u.
+    cs=np.cos(f*dt);sn=np.sin(f*dt)
+    mx,my=q[1].copy(),q[2].copy()
+    q[1]=cs*mx+sn*my;q[2]=cs*my-sn*mx
+    speed=np.linalg.norm(velocities(q),axis=0)
+    factor=1+dt*G*n**2*speed/np.maximum(q[0],DRY)**(4/3)
+    q[1:]/=factor
+    q[1:,~wet]=0
+    if not np.isfinite(q).all():raise ValueError('Nonfinite momentum update')
+    return q
+
 
 def velocities(q):
     return np.divide(q[1:],q[0],out=np.zeros_like(q[1:]),where=q[0]>DRY)
@@ -34,7 +72,7 @@ def flux(a,b,za,zb,axis):
     right[normal]+=.5*G*(b[0]**2-hb**2)
     return left,right
 
-def step(q,z,active,dt,dx,manning=.025,stage=None,open_state=None):
+def step(q,z,active,dt,dx,manning=.025,stage=None,open_state=None,coriolis=0.,wind_stress=None):
     """One conservative update, excluding masked cells as artificial walls."""
     ny,nx=z.shape
     if q.shape!=(3,ny,nx) or active.shape!=z.shape:
@@ -102,10 +140,7 @@ def step(q,z,active,dt,dx,manning=.025,stage=None,open_state=None):
     if np.any(new[0]<-1e-10) or not np.isfinite(new).all():
         raise ValueError("Nonpositive or nonfinite update; reduce timestep")
     new[0]=np.maximum(new[0],0)
-    speed=np.linalg.norm(velocities(new),axis=0)
-    factor=1+dt*G*manning**2*speed/np.maximum(new[0],DRY)**(4/3)
-    new[1:]/=factor
-    new[1:,new[0]<=DRY]=0
+    new=momentum_sources(new,active,dt,manning,coriolis,wind_stress)
     # positive means net influx across outer boundary, m3.
     net=dt*dx*(rx[0,:,0].sum()-lx[0,:,-1].sum()+ry[0,0,:].sum()-ly[0,-1,:].sum())
     return new,float(net)
