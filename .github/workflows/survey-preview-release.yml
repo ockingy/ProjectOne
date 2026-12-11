@@ -1,0 +1,46 @@
+name: Release DEFRA survey preview
+on:
+  workflow_dispatch:
+    inputs:
+      venue:
+        type: choice
+        options: [solent, brightlingsea]
+        required: true
+      pack:
+        description: "Base64 derived pack from survey_preview_transfer.py (never raw tiles)"
+        type: string
+        required: true
+      publish:
+        description: "Publish to R2 only after review"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: survey-preview-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - run: pip install --require-hashes -r requirements/tests.txt -r requirements/admiralty.txt
+      - name: Validate derived pack (no R2 credentials)
+        env:
+          SURVEY_PACK: ${{ inputs.pack }}
+          VENUE: ${{ inputs.venue }}
+        run: |
+          python data/survey_preview_transfer.py import --venue "$VENUE"
+          python data/survey_preview_release.py --venues "$VENUE"
+      - name: Release reviewed ODN preview
+        if: inputs.publish && github.ref == 'refs/heads/main'
+        env:
+          SURVEY_PREVIEW_UPLOAD: 'YES'
+          VENUE: ${{ inputs.venue }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+        run: python data/survey_preview_release.py --venues "$VENUE" --upload
