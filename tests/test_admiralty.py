@@ -43,5 +43,25 @@ class Streams(unittest.TestCase):
         self.assertTrue(all(51.67 <= s['lat'] <= 51.87 for s in got))
 
 
+class HeightReference(unittest.TestCase):
+    def test_nearest_unrelated_station_not_accepted(self):
+        v={'ref':'Brightlingsea','refPos':[51.795,1.015]}
+        near={'id':'wrong','name':'Other port','lat':51.795,'lon':1.015}
+        right={'id':'right','name':'BRIGHTLINGSEA','lat':51.8,'lon':1.0167}
+        self.assertEqual(A.height_station(v,[near,right]),right)
+        with self.assertRaises(ValueError):
+            A.height_station(v,[near])
+        with self.assertRaises(ValueError):
+            A.height_station(v,[right,{**right,'id':'duplicate'}])
+
+    def test_reviewed_id_and_distance_gate(self):
+        v={'ref':'Brightlingsea','refPos':[51.795,1.015],'admHeightStationId':'right'}
+        right={'id':'right','name':'Reviewed alias','lat':51.8,'lon':1.0167}
+        self.assertEqual(A.height_station(v,[right]),right)
+        with self.assertRaises(ValueError):
+            A.height_station(v,[{**right,'lat':52.0}])
+        with self.assertRaises(ValueError):
+            A.height_station({**v,'hwFrom':'harwich'},[right])
+
 if __name__ == '__main__':
     unittest.main()
