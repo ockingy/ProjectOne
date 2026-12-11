@@ -24,5 +24,7 @@ jobs:
       - run: pip install --require-hashes -r requirements/tests.txt
       - name: App tide maths (UK time)
         run: TZ=Europe/London node --test tests/*.mjs
-      - name: Stream job helpers
-        run: python -m unittest discover tests
+      - name: Stream, ADMIRALTY and seabed job helpers
+        run: |
+          python -c 'import numpy, pyproj, shapely, contourpy'   # fail loudly rather than let the seabed tests skip
+          python -m unittest discover tests
