@@ -85,3 +85,24 @@ class SurveyTests(unittest.TestCase):
             r=json.loads((root/"comparison.json").read_text())
             self.assertEqual(r["cells_with_90pct_coverage"],3)
             self.assertFalse(r["comparison"]["absolute_comparison"])
+
+
+    def test_subgrid_storage_and_missing_samples(self):
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
+        try:
+            from hydro_subgrid import curves
+        finally:
+            sys.path.pop(0)
+        a=np.array([[[[-2.,2.]],[[0.,np.nan]]]])
+        count,mean,wet,volume=curves(a,np.array([-1.,0.,1.,3.]))
+        self.assertEqual(count.item(),3)
+        self.assertEqual(mean.item(),0.)
+        self.assertEqual(wet.ravel().tolist(),[1,1,2,3])
+        self.assertEqual(volume.ravel().tolist(),[4.,8.,16.,36.])
+        self.assertTrue(np.all(np.diff(volume,axis=0)>=0))
+        count,mean,wet,volume=curves(np.full((1,50,1,50),np.nan))
+        self.assertEqual(count.item(),0)
+        self.assertTrue(np.isnan(mean.item()))
+        self.assertFalse(wet.any())
+        self.assertFalse(volume.any())
