@@ -232,6 +232,49 @@ def setrate(u, v):
     return (math.degrees(math.atan2(u, v)) + 360) % 360, math.hypot(u, v) / 51.4444
 
 
+def reference_distance_m(a, b):
+    """Great-circle distance for two [latitude, longitude] positions."""
+    la, lo, lb, ln = map(math.radians, (*a, *b))
+    h = math.sin((lb-la)/2)**2 + math.cos(la)*math.cos(lb)*math.sin((ln-lo)/2)**2
+    return round(6371000 * 2 * math.asin(math.sqrt(min(1., max(0., h)))))
+
+
+def reference_info(venue, cell, ssh_source, table_station=None, borrowed=None):
+    """Describe the actual height origin separately from the current field.
+    A distance is a diagnostic, not proof of hydraulic connectivity.
+    """
+    local = {'name': venue.get('localRef', venue['ref']), 'requestedPos': venue['refPos'],
+             'modelCell': cell, 'distanceM': reference_distance_m(venue['refPos'], cell),
+             'dataset': ssh_source, 'heightReference': 'model_geoid'}
+    if borrowed is not None:
+        src = borrowed.get('tideReference')
+        actual = dict(src['height']) if src else {'name': borrowed['ref'],
+                 'modelCell': borrowed['refCell'], 'heightReference': 'model_geoid'}
+        mode = 'borrowed_port_no_warp'
+    else:
+        actual = dict(local)
+        mode = 'fixed_offset_unvalidated' if venue.get('fix') else 'native_model_time'
+        if table_station:
+            actual['publishedTimingStation'] = table_station
+            mode = 'published_timing_station_unverified'
+    return {'schema': 1, 'localHeightModel': local, 'height': actual,
+            'phaseMode': mode, 'utc': True, 'streamWarpValidated': False,
+            'borrowedFrom': venue.get('hwFrom') if borrowed is not None else None}
+
+
+def model_time(warp, clock_s):
+    """Mirror app stModelT for check reports; input/output UTC epoch seconds."""
+    if not warp:
+        return clock_s
+    if clock_s <= warp[0][1]:
+        return clock_s - (warp[0][1]-warp[0][0])
+    for (a, t), (b, u) in zip(warp, warp[1:]):
+        if clock_s <= u:
+            return a + (clock_s-t)*(b-a)/(u-t)
+    a, t = warp[-1]
+    return clock_s - (t-a)
+
+
 def build(venue, uv_id, ssh_id, t0, report):
     bbox = venue['bbox']
     t1 = t0 + dt.timedelta(hours=HOURS)
@@ -271,12 +314,17 @@ def build(venue, uv_id, ssh_id, t0, report):
     rj, ri = nearest_wet(zl, zo, zwet, *venue['refPos'])
     zt = z['time'].values.astype('datetime64[s]').astype('int64').astype(float)
     hw = extremes(z.values[:, rj, ri], zt)
+    ssh_source = ssh_id
     try:   # 15-minute sea level at the same cell, when available, for sharper times
         lat, lon = float(zl[rj]), float(zo[ri])
         z15 = open_vars(SSH15, ['zos'], [lon - 0.01, lat - 0.01, lon + 0.01, lat + 0.01], t0, t1)['zos']
-        a = z15.sel(latitude=lat, longitude=lon, method='nearest').values
+        series = z15.sel(latitude=lat, longitude=lon, method='nearest')
+        if abs(float(series.latitude)-lat)>1e-5 or abs(float(series.longitude)-lon)>1e-5:
+            raise ValueError('15-minute SSH returned a different reference cell')
+        a = series.values
         if np.isnan(a).mean() < 0.2:
             hw = extremes(a, z15['time'].values.astype('datetime64[s]').astype('int64').astype(float))
+            ssh_source = SSH15
     except Exception as ex:
         log('  15-minute sea level not used:', str(ex)[:200])
     hw_model = hw
@@ -301,6 +349,10 @@ def build(venue, uv_id, ssh_id, t0, report):
            'fix': venue.get('fix'), 'hwFrom': venue.get('hwFrom'), 'ref': venue['ref'],
            'refCell': [round(float(zl[rj]), 4), round(float(zo[ri]), 4)],
            'credit': CREDIT + (' · ' + IMI_CREDIT if table_src else ''), 'model': PRODUCT, 'datasets': [uv_id, ssh_id]}
+    doc['tideReference'] = reference_info(venue, doc['refCell'], ssh_source,
+                                          station if table_src else None, venue.get('hwFromDoc'))
+    doc['tideReference']['currentDataset'] = uv_id
+    doc['tideReference']['currentVariables'] = ['uo', 'vo']
     if table_src:
         doc['tideTable'] = table_src
         doc['fix'] = None
@@ -311,15 +363,21 @@ def build(venue, uv_id, ssh_id, t0, report):
 def write_report(rep, venue, doc, lats, lons, U, V, wet, cells):
     n, low = len(doc['pts']), doc['q'].count(0)
     rep.append(f"\n## {venue['name']}\n")
-    rep.append(f"{n} model points in the box ({low} marked low quality: the model can barely see that water). "
-               f"High and low water at the model cell nearest {venue['ref']} ({doc['refCell'][0]}, {doc['refCell'][1]}).\n")
+    ref = doc['tideReference']
+    local, height = ref['localHeightModel'], ref['height']
+    rep.append(f"{n} model points ({low} low quality). Local SSH proxy for {local['name']}: "
+               f"{local['modelCell']} ({local['distanceM']} m from requested coordinates), dataset {local['dataset']}.")
+    rep.append(f"Actual height reference: {height['name']} at {height['modelCell']}; "
+               f"timing mode: {ref['phaseMode']}. Stream phase correction is not independently validated.")
     if doc.get('tideTable'):
         rep.append(f"Times taken from the {doc['tideTable']} (CC BY 4.0); the stream is stretched to match.\n")
     if doc.get('fix'):
-        rep.append(f"Times corrected to the tide tables: HW {doc['fix'].get('hw', 0):+d} min, LW {doc['fix'].get('lw', 0):+d} min.\n")
-    if doc.get('hwFrom'):
-        rep.append(f"High water is taken from {doc['ref']} (the model can't see this port well).\n")
-    rep.append('| Tide | Time (UTC) | Model time | Height vs model mean sea level |\n|---|---|---|---|')
+        rep.append(f"Configured timing offsets (not independent current validation): HW {doc['fix'].get('hw', 0):+d} min, LW {doc['fix'].get('lw', 0):+d} min.\n")
+    if ref['borrowedFrom']:
+        rep.append(f"High water is taken from {height['name']}; local currents are not warped to this borrowed port.\n")
+    elif doc.get('hwFrom'):
+        rep.append('Requested borrowed port unavailable; local SSH proxy used.\n')
+    rep.append('| Tide | Time (UTC) | Model time | Height above model geoid (m; not chart datum) |\n|---|---|---|---|')
     raw = doc.get('hwModel') or []
     same = len(raw) == len(doc['hw'])
     for i, x in enumerate(doc['hw'][:6]):
@@ -340,7 +398,8 @@ def write_report(rep, venue, doc, lats, lons, U, V, wet, cells):
                    'Compare with the tidal diamond table on your chart (set in degrees true, rate in knots).\n')
         rep.append('| HW | Set | Rate |\n|---|---|---|')
         for k in range(-6, 7):
-            h = round((hw - t0).total_seconds() / 3600) + k
+            clock = hw.timestamp() + k * 3600
+            h = round((model_time(doc['warp'], clock) - t0.timestamp()) / 3600)
             if 0 <= h < U.shape[0] and not np.isnan(U[h, cj, ci]):
                 st, rt = setrate(U[h, cj, ci] * 100, V[h, cj, ci] * 100)
                 rep.append(f"| {k:+d} | {st:03.0f}° | {rt:.1f} |")
@@ -401,7 +460,7 @@ def main():
         try:
             src = done.get(v.get('hwFrom'))
             if src:   # time this venue's stream from another port's high water (warp only applies to its own times)
-                v = {**v, 'ref': src['ref'], 'hwFromDoc': src}
+                v = {**v, 'localRef': v['ref'], 'ref': src['ref'], 'hwFromDoc': src}
             doc = build(v, uv_id, ssh_id, t0, report)
             done[v['id']] = doc
         except Exception as ex:

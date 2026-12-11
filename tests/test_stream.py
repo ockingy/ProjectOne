@@ -80,5 +80,36 @@ class Preview(unittest.TestCase):
         self.assertEqual(p['u'], [50, 60])
 
 
+class TideReference(unittest.TestCase):
+    def test_native_and_borrowed_provenance(self):
+        v = {'id':'solent','ref':'Portsmouth','refPos':[50.795,-1.108]}
+        a = stream.reference_info(v,[50.7973,-1.1212],'ssh15')
+        self.assertEqual(a['phaseMode'],'native_model_time')
+        self.assertEqual(a['height']['heightReference'],'model_geoid')
+        self.assertTrue(900 < a['height']['distanceM'] < 1100)
+        src = {'ref':'Portsmouth','refCell':[50.7973,-1.1212],'tideReference':a}
+        b = stream.reference_info({'ref':'Portsmouth','localRef':'Poole Entrance',
+            'refPos':[50.677,-1.947],'hwFrom':'solent'},[50.68,-1.95],'ssh15',borrowed=src)
+        self.assertEqual(b['height']['modelCell'],a['height']['modelCell'])
+        self.assertEqual(b['localHeightModel']['name'],'Poole Entrance')
+        self.assertEqual(b['phaseMode'],'borrowed_port_no_warp')
+        self.assertFalse(b['streamWarpValidated'])
+
+    def test_fixed_and_published_timing_provenance(self):
+        v={'ref':'Cobh','refPos':[51.82,-8.29],'fix':{'hw':11}}
+        a=stream.reference_info(v,[51.82,-8.29],'ssh')
+        self.assertEqual(a['phaseMode'],'fixed_offset_unvalidated')
+        b=stream.reference_info(v,[51.82,-8.29],'ssh','Ringaskiddy')
+        self.assertEqual(b['height']['publishedTimingStation'],'Ringaskiddy')
+        self.assertEqual(b['phaseMode'],'published_timing_station_unverified')
+
+    def test_report_clock_matches_warp(self):
+        w=[[100,120],[200,240]]
+        self.assertEqual(stream.model_time(w,120),100)
+        self.assertEqual(stream.model_time(w,180),150)
+        self.assertEqual(stream.model_time(w,250),210)
+        self.assertEqual(stream.model_time([],123),123)
+
+
 if __name__ == '__main__':
     unittest.main()
