@@ -2,7 +2,8 @@
 No production writes unless --publish and SEABED_ROLLOUT_PUBLISH=YES.
 Each venue is isolated: failed downloads never replace its existing pointer.
 """
-import argparse, json, os, re, subprocess, sys
+import argparse, hashlib, json, os, re, subprocess, sys, time
+from urllib.request import Request, urlopen
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -23,6 +24,32 @@ def plan(venues,selection="all"):
              for i in range(0,len(selected),BATCH)]
     return {"include":batches}, {"selected":len(selected),"coastal":len(coastal),
            "inland_excluded":[v["id"] for v in venues if v.get("inland")]}
+
+def fetch_public(url,limit):
+    req=Request(url,headers={"User-Agent":"SailHack coverage audit","Cache-Control":"no-cache","Origin":"https://sailhack.com"})
+    with urlopen(req,timeout=30) as r:
+        data=r.read(limit+1)
+        if r.headers.get("Access-Control-Allow-Origin") not in ("*","https://sailhack.com"):
+            raise ValueError("Missing app CORS permission")
+        if len(data)>limit:raise ValueError("Oversized response")
+        return data
+
+def verify_public(venue,version):
+    base="https://api.sailhack.com/data/bathymetry/"+venue+"/"
+    p=json.loads(fetch_public(base+"latest.json?audit="+str(int(time.time())),4096))
+    if (p.get("schema")!=1 or p.get("venue")!=venue or p.get("version")!=version
+        or p.get("manifest")!=version+"/manifest.json" or not re.fullmatch(r"[a-f0-9]{64}",version)):
+        raise ValueError("Public pointer differs from released version")
+    raw=fetch_public(base+p["manifest"],65536)
+    if hashlib.sha256(raw).hexdigest()!=p["manifest_sha256"]:raise ValueError("Public manifest hash")
+    m=json.loads(raw)
+    if m.get("venue")!=venue or m.get("datum")!="LAT" or m.get("version")!=version:raise ValueError("Public contract")
+    for name in ("elevation.i16.gz","contours.json.gz"):
+        data=fetch_public(base+version+"/"+name,16*1024*1024)
+        entry=m["files"][name]
+        if len(data)!=entry["bytes"] or hashlib.sha256(data).hexdigest()!=entry["sha256"]:
+            raise ValueError("Public layer integrity")
+    return True
 
 def run_batch(venues,output,publish=False):
     if publish:
@@ -51,7 +78,13 @@ def run_batch(venues,output,publish=False):
                 # Existing release script validates all objects again and checks R2 readback.
                 subprocess.run([sys.executable,str(ROOT/"data/bathymetry_release.py"),"--stage",str(stage),"--venue",venue],
                                check=True,timeout=180)
-                row.update(status="published_readback",published=True)
+                row.update(status="published_readback",published=True,public_verified=False)
+                try:
+                    row["public_verified"]=verify_public(venue,summary["version"])
+                    row["status"]="public_verified"
+                except Exception as ex:
+                    row.update(status="published_api_unverified",api_error=type(ex).__name__)
+                    print(f"{venue}: R2 release succeeded; public API not yet verified",flush=True)
         except Exception as ex:
             row.update(status="failed",error=type(ex).__name__)
             print(f"{venue}: {type(ex).__name__}; no successful release claimed",flush=True)
@@ -75,6 +108,6 @@ def main():
         return
     if a.venues=="all" or summary["selected"]>BATCH:raise ValueError("Build at most eight venues per batch")
     results=run_batch(a.venues.split(),a.out,a.publish)
-    if any(x["status"]=="failed" for x in results):sys.exit(1)
+    if any(x["status"] not in ("validated","public_verified") for x in results):sys.exit(1)
 
 if __name__=="__main__":main()
