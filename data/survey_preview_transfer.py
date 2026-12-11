@@ -26,6 +26,7 @@ def unpack(payload,stage,venue):
         if len(members)!=4 or len({i.filename for i in members})!=4 or any(i.file_size>LIMIT for i in members):
             raise ValueError("Unexpected pack archive")
         name=prefix+"latest.json"
+        if name not in {i.filename for i in members}:raise ValueError("Archive does not match selected venue")
         p=json.loads(z.read(name))
         v=p.get("version","")
         if not re.fullmatch(r"[0-9a-f]{64}",v):raise ValueError("Invalid pack version")
