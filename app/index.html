@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-TTBLrU6g796oYseHxHRUAjLZIAX7BL5YBbgJJVrYhCE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-Q4AloNbFbaqSNnuUXCpO8kjDpuuSxDuvAJsKnsdcXig='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -605,7 +605,7 @@ html.signed #gate{display:none}
     <button id="cbSet" style="width:100%;margin-top:6px">SET MARK 1 FROM COMMITTEE BOAT</button>
     <button id="pingMark" style="width:100%;margin-top:6px">PING MARK HERE</button>
     <button id="chooseMark" style="width:100%;margin-top:6px">SAVED MARKS ▾</button>
-    <p class="hint help">Copy the bearing (magnetic) and distance from the committee boat board. Uses your BOAT end and the magnetic variation in SETTINGS. Dashed laylines from the mark follow the learned wind and tacking angle. SAVED MARKS lists your saved club marks, nearest first; add new ones in SETTINGS.</p>
+    <p class="hint help">Copy the bearing (magnetic) and distance from the committee boat board. Uses your BOAT end and the magnetic variation in SETTINGS. Dashed laylines from the mark follow the wind you have now (they swing with each shift), your tacking angle and the tide. SAVED MARKS lists your saved club marks, nearest first; add new ones in SETTINGS.</p>
   </div>
 
   <div class="card">
@@ -1003,7 +1003,7 @@ html.signed #gate{display:none}
 
 <script>
 'use strict';
-const VERSION = '1.26.0';
+const VERSION = '1.26.1';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -2017,9 +2017,10 @@ function raceUpdate(){
   }
 }
 /* Laylines from the mark. d* = perpendicular metres still to go before reaching that layline (negative = overstood). */
-/* Layline directions from the mark = reverse of the ground track on each tack (close-hauled through the water + tide). */
+/* Layline directions from the mark = reverse of the ground track on each tack (close-hauled through the water + tide).
+   Racing, they follow the wind you have now (from your latest steady close-hauled heading), so they swing with each shift. */
 function layDirs(){
-  const w = windRef(); if (w == null) return null;
+  const w = (RC.leg !== 'PRE' ? implNow() : null) ?? windRef(); if (w == null) return null;
   const A = tackAng(), vb = RC.vb || 2.5, t = W.mark && fix ? tideVecLeg(fix, W.mark) : tideVec();
   const gt = hdg => { const g = {x:vb*Math.sin(hdg*D2R) + t.x, y:vb*Math.cos(hdg*D2R) + t.y}, l = Math.hypot(g.x, g.y) || 1; return {x:g.x/l, y:g.y/l}; };
   const gs = gt(w - A/2), gp = gt(w + A/2);                 // ground tracks on starboard / port
