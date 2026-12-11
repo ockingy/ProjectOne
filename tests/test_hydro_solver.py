@@ -73,3 +73,33 @@ class SolverTests(unittest.TestCase):
         r=metrics([[1,0],[0,1]],[[1,0],[0,-1]])
         self.assertEqual(r["median_direction_error_deg"],90.)
         self.assertAlmostEqual(metrics([[1,0]],[[1,0]])["vector_rmse_kn"],0.)
+
+
+    def test_partial_open_boundary_still_water(self):
+        from hydro_solver import step,state
+        z=np.full((4,5),-5.)
+        active=np.ones(z.shape,bool)
+        active[0,0]=False
+        h=np.where(active,5.,0.)
+        q=state(h,np.zeros_like(h),np.zeros_like(h))
+        mask=np.array([False,True,True,False])
+        ghost=q[:,:,0].copy()
+        new,net=step(q,np.where(active,z,0),active,1.,100.,open_state={"west":(mask,ghost)})
+        np.testing.assert_allclose(new,q,atol=1e-12)
+        self.assertAlmostEqual(net,0.)
+
+    def test_parent_boundary_and_strict_remap(self):
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
+        try:
+            from hydro_parent_pilot import ghost,remap
+        finally:
+            sys.path.pop(0)
+        h=np.array([4.,5.]);u=np.array([.1,.2]);v=np.array([.2,.3])
+        q=state(h,u,v)
+        for normal in [(1,0),(-1,0),(0,1),(0,-1)]:
+            np.testing.assert_allclose(ghost(q,-h,h,u,v,normal,np.ones(2,bool)),q,atol=1e-12)
+        a=np.array([[1.,2.],[3.,4.]])
+        self.assertAlmostEqual(remap(np.arange(2),np.arange(2),a,.5,.5),2.5)
+        a[0,0]=np.nan
+        self.assertTrue(np.isnan(remap(np.arange(2),np.arange(2),a,.5,.5)))
