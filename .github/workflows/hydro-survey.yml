@@ -4,6 +4,11 @@ on:
   push:
     branches: [hydro/survey-validation-v1]
   workflow_dispatch:
+    inputs:
+      live_download:
+        description: "Request one bounded EA raster (subject to provider limits)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -27,14 +32,16 @@ jobs:
       - name: Build baseline Solent pack
         run: python data/bathymetry.py --venue solent
       - name: Acquire bounded SurfZone sample and compare
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: python data/hydro_survey.py
       - name: Record result
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: |
           printf '## Survey comparison (ODN vs LAT, not absolute validation)\n\n```json\n' >> "$GITHUB_STEP_SUMMARY"
           cat out/hydro-survey/comparison.json >> "$GITHUB_STEP_SUMMARY"
           printf '\n```\n' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.live_download
         with:
           name: hydro-survey-pilot-diagnostics
           path: |
