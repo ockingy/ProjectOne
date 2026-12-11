@@ -115,3 +115,31 @@ jobs:
           path: out/brightlingsea/forcing/
           retention-days: 7
           if-no-files-found: error
+  parent-integration:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[parent-pilot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        venue: [solent, brightlingsea]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          pip install --require-hashes -r requirements/stream.txt
+          pip install --only-binary=:all: pyproj==3.7.1
+      - name: Run geoid-consistent historical parent integration
+        env:
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.CMEMS_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.CMEMS_PASSWORD }}
+        run: python data/hydro_parent_pilot.py --venue ${{ matrix.venue }} --out out/parent-${{ matrix.venue }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: parent-pilot-${{ matrix.venue }}
+          path: out/parent-${{ matrix.venue }}/
+          retention-days: 7
+          if-no-files-found: warn
