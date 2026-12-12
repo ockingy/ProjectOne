@@ -1,0 +1,39 @@
+# Two-venue app review • research only
+
+Build a standalone offline test of the SailHack Venue Preview component. It reuses the app's projection, shoreline, OSM details, buoy rendering, pinch and zoom, and demonstration course. It contains no account flow, production route, real-time feed or service worker. No changes to app/index.html. Claude retains production preview integration. Local inputs and generated HTML must stay outside Git.
+
+## Reproduce
+
+Use the WSL Python environment in hydro-checkpoint-a.md. Set RESEARCH to this checkout, CLIENT to a trusted separate app checkout at 35ad53b94c331be99e9a4bd638d9fd70631e67df, WORK to a new private directory outside Git, TILES to the existing EA archives, INVENTORY to the original Colne inventory. CLIENT needs app/index.html, tools/csp.mjs and both venues' JSON and detail files. Use the two public one-hour snapshots the existing app offers. Never use a paid feed or credentials. The preview endpoint rotates. The local run used Brightlingsea 2026-12-12 04:00 UTC and Solent 01:00 UTC.
+
+    cd "$RESEARCH"
+    export PYTHONPATH="$RESEARCH/data:$HOME/sailhack-hydro/deps85/usr/lib/python3/dist-packages"
+    python3 tools/hydro/prepare.py "$INVENTORY" "$TILES" "$CLIENT" "$WORK"
+    python3 tools/hydro/channel_check.py "$TILES" "$WORK/hydro-wide-channels.json"
+    for v in brightlingsea solent; do
+      curl -fsS "https://api.sailhack.com/data/stream/$v/preview.json" -o "$WORK/hydro-$v-sample.json"
+    done
+    node tools/hydro/build.mjs "$WORK" "$CLIENT"
+    node tools/hydro/test-preview.mjs "$WORK/SailHack-Hydro-App.html"
+    python3 -m unittest discover -s tests -p 'test_hydro*.py' -v
+
+The builder extracts named sections of the pinned app and recalculates script hashes. Recheck anchors and appearance on client updates. Test by opening the HTML locally. Select a venue, inspect A and B, vary the manual level, enable the sample course, then try 50 m and 100 m Channel check. A grid selection pauses arrows. Switching back to Off restores the overview. Verification included Chrome on Windows and 87 local research tests. No phone or live network integration tests.
+
+## What each layer means
+
+* Purple arrows show the app's archived Copernicus preview at original point positions, filtering low quality and mapped land. Labels show speed in knots and direction towards in degrees true. Below 0.05 kn there is no bearing. Overlapping symbols are thinned. A manual stage can hide arrows over exposed banks but cannot change the archived vector. A missing point is unknown. The public sample can repeat vectors near shore. It gives no evidence of local dynamics or comparison skill.
+* The survey layer averages complete 10 m or 20 m blocks in BNG for display. The manual offset from ODN changes colour only. Display lookup uses WGS84 to BNG interpolation over a 64×32 control grid with midpoint checks. OSM land and place names provide orientation. The original source limitations, OGL and regional credit review from the two checkpoint documents apply. TM11nw is additional to the 15-tile Colne audit. Its local GPKG lists EA 2017 LiDAR only. No claim of underwater coverage.
+* The independent grid diagnostic uses registered UTM 31N (364300,5740800) over 3 km square for the Flag Creek vicinity and UTM 30N (617000,5629200) over 2 km square for Calshot. The Flag Creek window covers the [upper tidal limit reference](https://www.geograph.org.uk/photo/6091819) and the approaches. It includes other nearby channels. It is not a delineation of the creek. The original 2 m sampler excludes incomplete 100 m parents, including all four 50 m children. For 21 uniform stages from −2 to +2 m ODN, count four-neighbour connected patches strictly below each stage per cell. Pink means multiple patches. Amber means excluded. Green means a single wet patch, which could still be an isolated pool. These are geometry flags only. Map averages can conceal fine features.
+
+| Area at 0 m ODN | Grid | Single | Multiple | Dry | Excluded |
+|---|---:|---:|---:|---:|---:|
+| Flag Creek vicinity | 100 m | 51 | 30 | 750 | 69 |
+| Flag Creek vicinity | 50 m | 130 | 43 | 3151 | 276 |
+| Calshot | 100 m | 69 | 13 | 243 | 75 |
+| Calshot | 50 m | 246 | 22 | 1032 | 300 |
+
+## Conditions for future current playback
+
+Adopt 100 m reporting, 50 m only where mesh refinement and independent skill support it. Resolve bends and sills with finer computational elements. Reject cross-bank averaging, disconnected or dry support and unsupported source joins. Require verified channel sections, locally reviewed seaward axes, and measured times of both reversals. Do not derive flow direction from sea-level change.
+
+The new cycle_check diagnostic groups paired held-out true east/north depth-mean vectors by observed flood, slack after flood, ebb and slack after ebb across neap, building, spring and declining ranges. Missing strata and wrong/stalled established flow are explicit. Synthetic tests exercise labels, reversal and slack handling only. No observations were supplied. For release, require the full field, uncertainty, conservation and Copernicus comparison gates in hydro-schism-build-plan.md. Resolve Checkpoint A numerical findings, offshore boundaries, vertical reference and independent review before regional simulation. No local SCHISM vectors, harmonic playback, all-tide forecast or surface-current claim.

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<!-- POLICY -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SailHack • Hydro venue preview</title>
+<style>
+APP_STYLE
+body{font-size:15px}main{max-width:1200px;margin:auto;padding:12px}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h1{font-size:23px;margin:0}h1 span{color:var(--accent)}header small{color:#ffca6c}
+button,select{font:700 14px system-ui;min-height:40px;border-radius:9px}
+select{padding:0 9px;background:var(--panel);color:var(--fg);border:1px solid var(--line)}
+button.on{background:var(--accent);color:#06121f;border-color:var(--accent)}button:disabled{opacity:.4}
+nav{justify-content:flex-start;margin:12px 0}article{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:12px}
+aside,.pvwrap,footer{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.pvwrap{padding:0;overflow:hidden}#pvCanvas{height:clamp(375px,66vh,750px)!important}
+h2{font-size:17px;margin:0 0 7px}p,small{font-weight:500;color:#b8ccdc;font-size:13px;line-height:1.45}
+p{margin:6px 0 12px}input{width:100%;accent-color:var(--accent)}output{color:#78dbff}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+#read{padding:10px;background:#061728;border-radius:10px;font-size:14px;line-height:1.65}
+#read b{color:#6ee6da}#read b:nth-of-type(2){color:#ffce6e}
+#legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;margin:9px 0}
+i{width:14px;height:12px;display:inline-block;margin-right:4px;vertical-align:-1px;border-radius:3px}
+footer{margin-top:10px;font-size:12px;color:#acc3d4;font-weight:500}#status{color:#e6c8ff}#pvCanvas{cursor:crosshair}
+@media(max-width:800px){article{display:block}#pvCanvas{height:46vh!important;min-height:300px}main{padding:8px}nav{gap:5px}button,select{font-size:13px}aside{padding:12px}header small{font-size:11px}}
+</style>
+<main id="venuePv">
+<header><h1>SailHack <span>Hydro</span></h1><small>LOCAL VENUE PREVIEW · NOT FOR NAVIGATION</small></header>
+<nav><button id="brightlingsea">Brightlingsea</button><button id="solent">Solent</button>
+<select aria-label="Map area" id="area"></select><button id="bed">Survey</button><button id="arrows">Current arrows</button><button id="buoys">Buoys</button><button id="pvZoom">Sample course</button></nav>
+<article><section>APP_CANVAS
+<div id="legend"></div><small id="advice"></small></section>
+<aside>
+<div class="row"><label for="grid">Channel check</label>
+<select id="grid"><option value="">Off</option><option value="100">100 m</option><option value="50">50 m</option></select></div>
+<p id="gridInfo"></p>
+<h2>Compare two spots</h2>
+<p>Tap A and B on the water. A third tap starts again. Drag to pan or pinch to zoom.</p>
+<div id="read" aria-live="polite"></div>
+<hr>
+<div class="row"><label for="stage">Test water level</label><output id="level"></output></div>
+<input id="stage" type="range" min="-2" max="2" step="0.2" value="0">
+<div class="row"><button id="low">−2 m</button><button id="zero">0 m</button><button id="high">+2 m</button></div>
+<p>Manual level above Ordnance Datum Newlyn. Colours compare the level with the bed. This does not model flooding or drive the arrows.</p>
+<hr>
+<h2>Current source</h2>
+<div id="status"></div>
+<p id="sample"></p>
+<small>Local SCHISM predictions are unavailable. No verified flood, ebb, slack or spring–neap series yet.</small>
+</aside></article>
+<footer>Private test · EA SurfZone 2019, including older surveys and filled gaps. © Environment Agency copyright and/or database right 2019. All rights reserved. Data/image courtesy of the Channel Coastal Observatory. Data available under New Forest District Council. © OpenStreetMap contributors. Generated using E.U. Copernicus Marine Service Information.</footer>
+</main>
+<script type="application/json" id="payload">APP_DATA</script>
+<script>APP_SCRIPT</script></html>
