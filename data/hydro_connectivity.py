@@ -16,7 +16,7 @@ FOUR=np.array([[0,1,0],[1,1,1],[0,1,0]],dtype=np.uint8)
 DELTAS=((0,-1),(0,1),(-1,0),(1,0))
 
 
-def classify(bed,level):
+def classify(bed,level,*,return_labels=False):
     z=np.asarray(bed,float)
     if z.shape!=(N,N) or not np.isfinite(z).all() or not np.isfinite(level):
         raise ValueError('Require complete finite 50 x 50 bed and finite stage')
@@ -29,7 +29,8 @@ def classify(bed,level):
     volumes=np.bincount(labels.ravel(),weights=np.maximum(level-z,0).ravel(),minlength=n+1)[1:]*4
     touch=np.zeros((n+1,4),bool)
     for e in range(4):touch[np.unique(ports[e]),e]=True
-    return ports,counts,volumes,touch[1:]
+    result=(ports,counts,volumes,touch[1:])
+    return (*result,labels) if return_labels else result
 
 
 def analyse(cells,shape,level):
@@ -40,11 +41,15 @@ def analyse(cells,shape,level):
     positions=sorted(cells);index={p:i for i,p in enumerate(positions)}
     ports=np.zeros((len(positions),4,N),np.int32)
     counts=[];volumes=[];touches=[];owners=[];offset=0
+    starts=[];partial_index=[];partial_labels=[]
     component_count=np.zeros(shape,np.int16);wet_count=np.zeros(shape,np.uint16)
     known=np.zeros(shape,bool)
     for i,(r,c) in enumerate(positions):
-        p,w,v,t=classify(cells[r,c],level)
+        p,w,v,t,labels=classify(cells[r,c],level,return_labels=True)
+        starts.append(offset)
         n=len(w);known[r,c]=True;component_count[r,c]=n;wet_count[r,c]=w.sum()
+        if 0<wet_count[r,c]<N*N:
+            partial_index.append(i);partial_labels.append(labels.astype(np.uint16))
         ports[i]=np.where(p>0,p+offset,0)
         counts.extend(w);volumes.extend(v);touches.extend(t);owners.extend([i]*n);offset+=n
     w=np.asarray(counts,np.int32);v=np.asarray(volumes,float)
@@ -87,11 +92,57 @@ def analyse(cells,shape,level):
         'enclosed_wet_area_m2':int(w[closed].sum()*4),
         'known_wet_area_m2':int(w.sum()*4),'known_water_volume_m3':float(v.sum())}
     arrays={'cell_rc':np.asarray(positions,np.int32),'complete_mask':known,'component_count':component_count,
-        'wet_count':wet_count,'ports':ports,'node_cell_index':owner,'node_wet_samples':w,'node_volume_m3':v,
+        'wet_count':wet_count,'ports':ports,'cell_node_start':np.asarray(starts,np.int32),
+        'partial_cell_index':np.asarray(partial_index,np.int32),
+        'partial_labels':np.asarray(partial_labels,np.uint16).reshape(-1,N,N),
+        'node_cell_index':owner,'node_wet_samples':w,'node_volume_m3':v,
         'node_edge_touch':touch,'node_global_component':gid,'global_touches_unknown':gexposed,
         'edge_nodes':edge,'edge_width_m':np.asarray(widths,float),'edge_area_m2':np.asarray(areas,float),
         'edge_strip_factor':np.asarray(factors,float),'level_ODN':np.asarray(level)}
     return stats,arrays
+
+
+def lineage(lower,upper):
+    """Rising-level nesting of local/global components; no dynamic mass exchange.
+
+    A lower component must map to precisely one upper component. Reverse
+    links indicate possible geometric splits on a falling stage, not
+    the time at which a pool actually drains or fills.
+    """
+    if (not np.array_equal(lower['cell_rc'],upper['cell_rc'])
+        or float(lower['level_ODN'])>=float(upper['level_ODN'])):
+        raise ValueError('Lineage requires matching cells and increasing levels')
+    maps=[{int(i):a for i,a in zip(d['partial_cell_index'],d['partial_labels'])}
+          for d in (lower,upper)]
+    result=np.full(len(lower['node_wet_samples']),-1,np.int32)
+    for i,(r,c) in enumerate(lower['cell_rc']):
+        count=int(lower['wet_count'][r,c])
+        if not count:continue
+        old_start=int(lower['cell_node_start'][i])
+        new_start=int(upper['cell_node_start'][i])
+        newer=int(upper['wet_count'][r,c])
+        if newer<count:raise ValueError('Wet area decreases at higher stage')
+        if newer==N*N:
+            n=int(lower['component_count'][r,c]);result[old_start:old_start+n]=new_start
+            continue
+        a,b=maps[0][i],maps[1][i]
+        wet=a>0
+        if np.any(b[wet]==0):raise ValueError('Wet pixel became dry at higher stage')
+        pairs=np.unique(np.column_stack((a[wet],b[wet])),axis=0)
+        if len(pairs)!=len(np.unique(pairs[:,0])):raise ValueError('Component split at higher stage')
+        result[old_start+pairs[:,0].astype(int)-1]=new_start+pairs[:,1].astype(int)-1
+    if np.any(result<0):raise ValueError('Unmapped lower component')
+    global_pairs=np.unique(np.column_stack((lower['node_global_component'],
+                              upper['node_global_component'][result])),axis=0)
+    if len(global_pairs)!=len(np.unique(global_pairs[:,0])):raise ValueError('Domain component split at higher stage')
+    dest=np.bincount(result,minlength=len(upper['node_wet_samples']))
+    gdest=np.bincount(global_pairs[:,1],minlength=len(upper['global_touches_unknown']))
+    stats={'lower_m_ODN':float(lower['level_ODN']),'upper_m_ODN':float(upper['level_ODN']),
+           'upper_local_components_with_multiple_lower_components':int((dest>1).sum()),
+           'upper_local_components_without_lower_component':int((dest==0).sum()),
+           'upper_domain_components_with_multiple_lower_components':int((gdest>1).sum()),
+           'upper_domain_components_without_lower_component':int((gdest==0).sum())}
+    return stats,{'lower_node_to_upper_node':result,'lower_to_upper_domain_pairs':global_pairs}
 
 
 def sample_cells(archives,grid):
@@ -161,15 +212,21 @@ def build(archives,grid,out,levels):
     out.mkdir(parents=True,exist_ok=True)
     report={'status':'experimental static geometry only; no navigation or currents','datum':'ODN','shape':shape,
         'sample_spacing_m':2,'row_order':'south_to_north','port_order':['west','east','south','north'],
-        **info,'levels':[],'limitations':['Only 100% sampled cells; excluded cells unknown, not dry.',
+        **info,'levels':[],'transitions':[],'limitations':['Only 100% sampled cells; excluded cells unknown, not dry.',
         'Nearest native raster samples on 2 m UTM centres; bilinear CRS checked at four interior points per cell to 1 cm. Mixed survey dates and filled gaps retained.',
         'No diagonal links or interpolation of unsampled strips. Enclosed means in sampled geometry at this hypothetical level only.',
         'Unknown-contact components are not verified sea-connected. Level slices have independent node IDs; no dynamic mass transfer across levels.',
         'No datum conversion, actual tide, minimum navigable depth, hydraulic calibration or production use.']}
+    previous=None
     for i,h in enumerate(levels):
         stats,arrays=analyse(cells,shape,h)
         np.savez_compressed(out/f'connectivity-{i:02d}.npz',**arrays,epsg=info['epsg'],x0=info['x0'],y0=info['y0'],step_m=100)
         report['levels'].append(stats);print(json.dumps(stats),flush=True)
+        if previous is not None:
+            transition,links=lineage(previous,arrays)
+            np.savez_compressed(out/f'lineage-{i-1:02d}-{i:02d}.npz',**links)
+            report['transitions'].append(transition)
+        previous=arrays
     (out/'connectivity-report.json').write_text(json.dumps(report,indent=2)+'\n')
     return report
 
