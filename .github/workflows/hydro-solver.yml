@@ -1,0 +1,179 @@
+name: Hydro solver pilot
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Select tests alone or one bounded data job
+        required: true
+        type: choice
+        default: tests
+        options: [tests, forcing, real-bed, brightlingsea-bed, brightlingsea-forcing, parent-integration, gauge-archive]
+permissions:
+  contents: read
+concurrency:
+  group: hydro-solver-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/hydro.txt
+          python -c 'import numpy, rasterio, pyproj, scipy'
+          python -m unittest discover -s tests -p test_hydro_solver.py -v
+          python -m unittest discover -s tests -p test_hydro_face_flow.py -v
+          python -m unittest discover -s tests -p test_hydro_connectivity.py -v
+          python -m unittest discover -s tests -p test_hydro_subcell_momentum.py -v
+          python -m unittest discover -s tests -p test_hydro_review.py -v
+  forcing:
+    needs: tests
+    if: inputs.task == 'forcing' && github.ref == 'refs/heads/hydro/solver-pilot-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/stream.txt -r requirements/hydro-projection.txt
+      - name: Fetch bounded raw forcing only
+        env:
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.CMEMS_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.CMEMS_PASSWORD }}
+        run: |
+          python data/hydro_forcing.py --start 2026-08-01T00:00:00 --end 2026-08-02T00:00:00
+          python data/hydro_boundary.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hydro-forcing-experimental
+          path: out/hydro-forcing/
+          retention-days: 7
+          if-no-files-found: error
+  real-bed:
+    needs: tests
+    if: inputs.task == 'real-bed' && github.ref == 'refs/heads/hydro/solver-pilot-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/hydro.txt
+          python data/bathymetry.py --venue solent
+          python data/bathymetry_quality.py --venue solent
+          python data/hydro_solver_demo.py
+          python data/hydro_observations.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hydro-real-bed-and-observation-audit
+          path: |
+            out/hydro-solver-demo/
+            out/hydro-observations/
+          retention-days: 7
+          if-no-files-found: error
+  brightlingsea-bed:
+    needs: tests
+    if: inputs.task == 'brightlingsea-bed' && github.ref == 'refs/heads/hydro/solver-pilot-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/hydro.txt
+          python data/bathymetry.py --venue brightlingsea
+          python data/bathymetry_quality.py --venue brightlingsea
+          python data/hydro_solver_demo.py --pack out/bathymetry/brightlingsea --out out/brightlingsea/solver
+          python data/hydro_observations.py --venue brightlingsea --out out/brightlingsea/observations
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: brightlingsea-real-bed-audit
+          path: out/brightlingsea/
+          retention-days: 7
+          if-no-files-found: error
+  brightlingsea-forcing:
+    needs: tests
+    if: inputs.task == 'brightlingsea-forcing' && github.ref == 'refs/heads/hydro/solver-pilot-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/stream.txt -r requirements/hydro-projection.txt
+      - name: Fetch bounded raw parent forcing
+        env:
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.CMEMS_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.CMEMS_PASSWORD }}
+        run: |
+          python data/hydro_forcing.py --venue brightlingsea --out out/brightlingsea/forcing --start 2026-08-01T00:00:00 --end 2026-08-02T00:00:00
+          python data/hydro_boundary.py --venue brightlingsea --forcing out/brightlingsea/forcing
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: brightlingsea-parent-forcing
+          path: out/brightlingsea/forcing/
+          retention-days: 7
+          if-no-files-found: error
+  parent-integration:
+    needs: tests
+    if: inputs.task == 'parent-integration' && github.ref == 'refs/heads/hydro/solver-pilot-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        venue: [solent, brightlingsea]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/stream.txt -r requirements/hydro-projection.txt
+      - name: Run geoid-consistent historical parent integration
+        env:
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.CMEMS_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.CMEMS_PASSWORD }}
+        run: |
+          python data/hydro_parent_pilot.py --venue ${{ matrix.venue }} --out out/parent-${{ matrix.venue }}
+          python data/hydro_parent_pilot.py --venue ${{ matrix.venue }} --out out/parent-${{ matrix.venue }} --reuse --coriolis
+          python data/hydro_parent_pilot.py --venue ${{ matrix.venue }} --out out/parent-${{ matrix.venue }} --reuse --coriolis --dx 750
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: parent-pilot-${{ matrix.venue }}
+          path: out/parent-${{ matrix.venue }}/
+          retention-days: 7
+          if-no-files-found: warn
+  gauge-archive:
+    needs: tests
+    if: inputs.task == 'gauge-archive' && github.ref == 'refs/heads/hydro/solver-pilot-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/hydro.txt
+          python data/hydro_gauges.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: hydro-gauge-observations-pilot
+          path: out/hydro-gauges/
+          retention-days: 7
+          if-no-files-found: warn
