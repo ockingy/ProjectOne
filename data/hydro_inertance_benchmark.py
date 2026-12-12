@@ -21,8 +21,8 @@ HOLDOUT = (("H1", 30, 16, 1.2), ("H2", 60, 8, .9),
 # (west-east head difference, duration, Manning n)
 CONDITIONS = ((.1, 5., .015), (.3, 10., .025),
               (.5, 20., .04), (-.2, 10., .025))
-RULES = ("centre100", "fixed10", "fixed20", "geom5", "geom10",
-         "geom25", "geom50", "geom100")
+RULES = ("centre100", "fixed10", "fixed20", "geom8", "geom12",
+         "geom28", "geom52", "geom100")
 DT = .25
 
 
@@ -61,8 +61,8 @@ def effective_length(bed, west, east, rule):
     a, _ = face_geometry(np.maximum(z[:,N-1], z[:,N]), west, east)
     if a <= 0:
         raise ValueError("Geometric inertance requires a common wet opening")
-    # Round odd-sized windows up to complete symmetric 2 m columns.
-    half = int(np.ceil(float(rule[4:])/4.))
+    # Exact symmetric windows of complete 2 m columns.
+    half = int(rule[4:])//4
     section = 2.*np.maximum(min(west,east)-z[:,N-half:N+half],0.).sum(axis=0)
     if np.any(section <= 0):
         raise ValueError("No continuous cross-section in selected window")
