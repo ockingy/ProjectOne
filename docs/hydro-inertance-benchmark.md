@@ -44,3 +44,32 @@ No raw survey files or observations have been added. Real Solent and
 Brightlingsea comparisons, dynamic multi-region storage, verified
 common-datum tidal boundary forcing and measured current validation
 remain outstanding. No operational use.
+
+
+## Measured synthetic results, 12 December 2026
+
+[Hydro CI run 48986808952](https://github.com/ockingy/ProjectOne/actions/runs/48986808952)
+passed 47 dedicated tests (17 solver, 6 face-flow, 10 connectivity,
+14 subcell/coarse). Other conditional jobs were skipped. The selected
+rule was geom100, chosen solely on training mean absolute relative
+transfer error.
+
+| Split / rule | Mean absolute relative error | Median | Maximum | Within 10% |
+|---|---:|---:|---:|---:|
+| Training centre100 | 68.32% | 71.26% | 86.80% | 0/16 |
+| Training geom100 | 28.74% | 27.41% | 72.68% | 5/16 |
+| Holdout centre100 | 67.32% | 69.47% | 84.96% | 0/16 |
+| Holdout geom100 | 43.16% | 45.78% | 84.01% | 3/16 |
+
+Mean holdout error fell by about 35.9% relative to baseline; the
+10% target is not met. Wide/open channels and short-duration cases
+remain problematic. The largest relative difference between dt and
+half-dt predictions in the holdout is below 2.5% (relative to the
+dt prediction). The discrepancy is therefore not explained by this
+coarse timestep refinement. This is evidence for further closure
+development, not adoption of geom100 as a validated universal rule.
+
+Next investigate initial transients and local pressure/flux
+representation with time series and fine-grid convergence, independent
+variation of forcing duration/head/roughness, and fresh holdout geometries.
+No new real-survey results or independent field validation.
