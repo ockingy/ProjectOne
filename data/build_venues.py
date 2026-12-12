@@ -17,8 +17,8 @@ from shapely.ops import unary_union
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'venues')
-TOL = 0.00008          # simplify tolerance in degrees (~9 m north-south, ~5 m east-west)
-MIN_AREA = 2e-7        # drop specks of land under ~1,500 m2
+TOL = 0.000015          # simplify tolerance in degrees (~1.7 m north-south, ~1 m east-west)
+MIN_AREA = 3e-8        # drop specks of land under ~230 m2
 # kumi.systems answers with HTML now; VK's maps.mail.ru mirror is a full public instance
 OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter']
 UA = {'User-Agent': 'SailHack-venue-builder/1.0 (sailing race app; weekly job)'}
@@ -38,7 +38,7 @@ def r5(v):
 
 
 def ring(coords):
-    return [[r5(x), r5(y)] for x, y in coords]
+    return [[round(x, 6), round(y, 6)] for x, y in coords]
 
 
 def land_for(zip_path, bbox):
