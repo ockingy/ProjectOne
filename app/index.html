@@ -5089,19 +5089,33 @@ function drawSeabed(ctx, p, T, S2, onScreen, k, hc, ref){
   return true;
 }
 // Venue preview: the same layers in the preview's own lat/lon frame.
+function sbPreviewStatus(p, inView){
+  if (!lay('contours')) return 'Contours are off. ';
+  if (!SB_LEVELS.some(lv => p.lines[lv].length)) return 'No contours in this venue package. ';
+  return inView ? '' : 'No contours in this view. ';
+}
 function drawSeabedPv(ctx, p, X, Y, w, h, hc){
   if (lay('seabed')) {
     const A = sbAffine(p.m, (lat, lon) => ({x:X(lon), y:Y(lat)}), p.m.nx*50, p.m.ny*50), s = p.m.step_m;
     ctx.save(); ctx.transform(A.a*s, A.b*s, -A.c*s, -A.d*s, A.e + A.c*p.m.ny*s, A.f + A.d*p.m.ny*s);
     ctx.globalAlpha = hc ? 0.45 : 0.38; ctx.drawImage(p.img, 0, 0); ctx.restore();
   }
-  if (!lay('contours')) return;
+  if (!lay('contours')) return false;
+  let inView = false;
   ctx.save();
   const put = [];
   for (const lv of SB_LEVELS) {
     ctx.strokeStyle = sbLineCol(lv, hc); ctx.lineWidth = lv <= 5 ? 1.3 : 1; ctx.beginPath();
     for (const a of p.lines[lv]) {
-      for (let i = 0; i < a.length; i += 2) { const x = X(a[i]), y = Y(a[i + 1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      let px, py;
+      for (let i = 0; i < a.length; i += 2) {
+        const x = X(a[i]), y = Y(a[i + 1]);
+        // Conservative segment bounds also catch crossings with both ends off screen.
+        if (i && !inView && Math.max(px,x) >= 0 && Math.min(px,x) <= w &&
+            Math.max(py,y) >= 0 && Math.min(py,y) <= h) inView = true;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+        px = x; py = y;
+      }
       if (a.length >= 12 && put.length < 12) { const j = (a.length/4 | 0)*2, x = X(a[j]), y = Y(a[j + 1]);
         if (x > 90 && x < w - 20 && y > 20 && y < h - 20 && !put.some(o => Math.hypot(o[1] - x, o[2] - y) < 60)) put.push([lv, x, y]); }
     }
@@ -5109,6 +5123,7 @@ function drawSeabedPv(ctx, p, X, Y, w, h, hc){
   }
   for (const [lv, x, y] of put) sbLabel(ctx, lv + (p.m.datum === 'ODN' ? 'm ODN↓' : 'm'), x, y, hc);
   ctx.restore();
+  return inView;
 }
 
 /* Land from the saved venue and coast squares as one fill path (rings oriented so overlaps fill once) and one
@@ -5210,10 +5225,10 @@ function drawVenuePreview(){
   pvInv = (x, y) => ({lat:(la0 + la1)/2 - (y - h/2)/k, lon:(lo0 + lo1)/2 + (x - w/2)/(cl*k)});
   const M = 1/111195;   // degrees of latitude per metre
   const sb = sbSelected(pv.id);
-  if (sb) drawSeabedPv(ctx, sb, X, Y, w, h, hc);
+  const contoursHere = sb && drawSeabedPv(ctx, sb, X, Y, w, h, hc);
   { const e = $('pvSeabed'), stt = sbState[sbChoice(pv.id)];
-    e.hidden = venueInland(pv.id) || !stt;
-    setText(e, sb ? (sb.m.datum === 'ODN' ? 'DEFRA survey PREVIEW: elevations relative to Ordnance Datum Newlyn (ODN), NOT chart depth or current water depth. Blank = no survey coverage. Contours in metres below ODN. Not for navigation. ' + sb.m.credit : 'Seabed PREVIEW, not yet checked, not for navigation: depths below chart datum (LAT) from EMODnet, 100 m grid. Shading 0–2, 2–5, 5–10, 10–20, 20+ m; lines at ' + SB_LEVELS.join(', ') + ' m. Switch it off in the map layers.') :
+    e.hidden = venueInland(pv.id) || !stt || (!lay('seabed') && !lay('contours'));
+    setText(e, sb ? sbPreviewStatus(sb, contoursHere) + (sb.m.datum === 'ODN' ? 'DEFRA survey PREVIEW: elevations relative to Ordnance Datum Newlyn (ODN), NOT chart depth or current water depth. 100 m grid. Gaps can remain where survey coverage is partial. Contours in metres below ODN. Not for navigation. ' + sb.m.credit : 'Seabed PREVIEW, not yet checked, not for navigation: depths below chart datum (LAT) from EMODnet, 100 m grid. Shading 0–2, 2–5, 5–10, 10–20, 20+ m; lines at ' + SB_LEVELS.join(', ') + ' m. Switch it off in the map layers.') :
       stt === 'loading' ? 'Loading the seabed preview…' : stt === 'none' ? (sbChoice(pv.id).endsWith('-odn') ? 'No DEFRA survey preview here yet. Switch off the ODN layer to return to EMODnet.' : 'No seabed depths for this venue yet.') : stt === 'error' ? 'Could not load the seabed preview.' : ''); }
   ctx.fillStyle = hc ? 'rgba(60,90,60,.25)' : 'rgba(95,138,108,.3)'; ctx.beginPath();
   for (const poly of d.land) poly.forEach((ring0, ri) => {
