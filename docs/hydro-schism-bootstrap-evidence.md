@@ -60,3 +60,13 @@ completion, not analytic wet/dry accuracy. Fatal/nonfatal logs,
 output variables, reference comparison and conservation remain to
 be checked; do not mark G1/G4 acceptance gates complete yet.
 No production changes or data purchases.
+
+## Parabolic basin follow-up (owner screenshot, 22:15 UK time)
+No text visible from fatal.error; all four nonfatal logs report max
+Kriging points 3 and matrix inversion error zero. Four rank-local first
+NetCDF stacks are approximately 646, 639, 628 and 645 MiB; each second
+stack is 3.6 KiB. The README only identifies a historical test source
+path, not analytic acceptance criteria. Keep outputs local (about
+2.5 GiB); inspect variable headers and the bundled COMP.m comparison
+script before deciding how to evaluate the benchmark quantitatively.
+No conservation or analytic accuracy claim yet.
