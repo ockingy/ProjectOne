@@ -105,3 +105,16 @@ threshold 0.001 m. Drag is read from drag.gr3; verify its values and
 other physics switches before analytic comparison. No mesh or field
 validation claim. Next inventory internal ZIP names and inspect full
 benchmark input consistency, then extract model series for comparison.
+
+## Colne archive discovery (owner-provided tile inventory)
+The internal ZIP member scan checked 1532 archives and found one match
+for each of the 15 expected SurfZone 2019 numerical 2 m TIFF names:
+TL80ne, TL90ne, TL90nw, TL90se, TL90sw, TL91ne, TL91se, TM00ne,
+TM01ne, TM01nw, TM01se, TM01sw, TM02se, TM02sw, TM11sw.
+The outer archive names encode 5 km numeric grid references (e.g.
+TL8505 rather than TL80ne), explaining the earlier empty search.
+No duplicate target matches were reported. This removes the archive
+location blocker, not the coverage/datum/licence gate. The next local
+audit must inspect metadata companions, raster CRS, spacing, native
+registration, masks, elevations and usable wet-area coverage. No raw
+archives or private local filenames are copied into this commit.
