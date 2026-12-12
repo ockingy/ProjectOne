@@ -150,7 +150,9 @@ Left out: Barry and East Lothian (no eligible coverage), Solway (2 cells).
 Registration check: each ODN pack was compared cell by cell with the live
 EMODnet LAT pack on the same grid, below -2 m LAT. Correlation is above
 0.9 at 28 venues (e.g. Poole 0.993, Tees 0.998, Deal 0.998) with a
-plausible near-constant ODN-LAT offset. Low or negative agreement only
+plausible near-constant ODN-LAT offset. That offset is descriptive only, a
+registration check, and must never be used as a datum conversion (use VORF
+or tide-gauge datums for that). Low or negative agreement only
 where the overlap is a few hundred intertidal cells, where EMODnet's
 coarse data is weakest (Portishead 95 cells, Torridge 212, Dee 120,
 Morecambe 108). Phone screenshots of Portishead, Fylde, Torridge, Lowestoft,
