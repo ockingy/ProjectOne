@@ -29,3 +29,23 @@ then use the registered UTM sampler and actual metadata, connectivity
 and cross-section QA. Unknown is not land or dry. Do not approve ODN,
 licensing, tidal forcing, or a geographical model from this audit alone.
 No changes to the app or deployment.
+
+## Owner's completed local audit — 12 December 2026
+The uploaded sailhack-colne-audit.zip contains coverage.json and
+coverage_100m_bng.csv. Inspected the returned summaries and verified
+37500 CSV rows with unique native BNG cell coordinates and a valid
+pixel sum of 55351066 matching the JSON totals. All 15 rasters passed
+the audit's registration checks and each had one metadata companion.
+Of 93750000 possible native 2 m samples, 55351066 are valid (59.04%).
+There are 21093 complete, 1724 partial and 14683 empty 100 m blocks.
+The native sampled area is about 221.40 km², not necessarily water.
+Near the pilot area, TM01ne has 96.96% valid samples, TM01se 65.23%,
+and TM00ne 7.29%. This demonstrates substantial spatial variation;
+no whole-domain completeness claim. The raw-elevation summaries do
+not certify ODN, source provenance, wet connectivity or licensing.
+Next run locally: inspect GPKG metadata, use the CSV to select candidate
+fully surveyed patches in the Colne near Brightlingsea, verify in UTM
+31N with the existing registered sampler, and review topology and
+cross sections before choosing actual boundaries. Separately verify
+the historical analytic benchmark using the real input dimensions.
+The audit ZIP and raw survey data remain local. No production change.
