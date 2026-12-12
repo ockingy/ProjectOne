@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-MfmDsbfeoig01I8aTqnKA90NNEoLibaPK77h2/u3Jd0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-WkKnaRsBMfrHfDnbo+wCLOgJXT9Sk6sQ6RP0DQG1iIU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -435,6 +435,7 @@ html.signed #gate{display:none}
   </div>
   <p class="hint" style="text-align:center;font-size:13px;margin:4px 0 0"><a href="../pricing.html" style="color:var(--accent)">Pricing</a> · <a href="../pricing.html#refunds" style="color:var(--accent)">Refunds</a> · <a href="../terms.html" style="color:var(--accent)">Terms</a> · <a href="../privacy.html" style="color:var(--accent)">Privacy</a></p>
 </div></div>
+<script src="./survey-index.js"></script>
 <script>
 /* Before anything draws: a phone holding an unexpired account token opens straight into the app (offline too).
    The signature is checked properly once the main script runs (acctBoot); this only avoids a flash of the gate. */
@@ -806,7 +807,7 @@ html.signed #gate{display:none}
     <div class="src-list">
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Shoreline and buoys</b><div class="hint" style="margin-top:2px">© OpenStreetMap contributors, including OpenSeaMap. Open Database Licence: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tidal stream and tide times (tide AUTO)</b><div class="hint" style="margin-top:2px">Generated using E.U. Copernicus Marine Service Information: North West Shelf physics forecast (NWSHELF_ANALYSISFORECAST_PHY_004_013). <a href="https://marine.copernicus.eu/user-corner/service-commitments-and-licence" target="_blank" rel="noopener">Copernicus Marine licence</a></div></div>
-      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>DEFRA SurfZone survey elevations (optional preview)</b><div class="hint" style="margin-top:2px">© Environment Agency copyright and/or database right 2019. All rights reserved. Data/image courtesy of the Channel Coastal Observatory. Data available under New Forest District Council. <a href="https://environment.data.gov.uk/dataset/77e6f743-d708-4909-a80f-9510b7dbaa16" target="_blank" rel="noopener">Source</a> · <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence</a>. Resampled to 100 m by SailHack. Elevation relative to ODN, NOT chart datum or present water depth; not for navigation. See the venue preview for pack-specific credits.</div></div>
+      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>DEFRA SurfZone and multibeam survey elevations (preview)</b><div class="hint" style="margin-top:2px">© Environment Agency copyright and/or database right 2019. All rights reserved. Data/image courtesy of the Channel Coastal Observatory. Data available under New Forest District Council. <a href="https://environment.data.gov.uk/dataset/77e6f743-d708-4909-a80f-9510b7dbaa16" target="_blank" rel="noopener">Source</a> · <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence</a>. SailHack derives 50 m grids from SurfZone 2019 and <a href="https://www.data.gov.uk/dataset/52b3a813-69c6-4b6f-8684-fd0bdc4aa71b/multibeam-bathymetry" target="_blank" rel="noopener">Environment Agency multibeam surveys</a> (2010–2022) and retains the 100 m venue packs. Data/image courtesy of the Northeast Regional Coastal Monitoring Programme. Data available under Scarborough Borough Council. Data/image courtesy of the East Riding of Yorkshire Coastal Monitoring Programme. Data available under East Riding of Yorkshire Council. Data/image courtesy of the Southwest Regional Coastal Monitoring Programme. Data available under Teignbridge District Council. Data/image courtesy of the Northwest Regional Coastal Monitoring Programme. Data available under Sefton Council. Elevation relative to ODN, NOT chart datum or present water depth; not for navigation. See the venue preview for pack-specific credits.</div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Seabed depths (preview)</b><div class="hint" style="margin-top:2px">Created by EMODnet (<a href="https://emodnet.ec.europa.eu/en/" target="_blank" rel="noopener">emodnet.ec.europa.eu</a>), owned by the EU and licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Resampled to 100 m and quantised by SailHack. Depths are below chart datum (LAT), not today's water depth. Not yet validated: not for navigation.</div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times, Dublin Bay and Cork Harbour</b><div class="hint" style="margin-top:2px">Marine Institute (Ireland) tide predictions for Dublin Port and Ringaskiddy, licensed under CC BY 4.0. <a href="https://data.gov.ie/dataset/marine-institute-tide-prediction" target="_blank" rel="noopener">data.gov.ie</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. SailHack matches the model's high and low waters to these times.</div></div>
       <div id="srcAdm" hidden style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tide times and Admiralty stream stations (Pro)</b><div class="adm-credit"></div><div class="hint" style="margin-top:2px">From the UK Hydrographic Office's UK Tidal API, for today and tomorrow only, and deleted from this phone 24 hours after download. Not for navigation.</div>
@@ -1006,7 +1007,7 @@ html.signed #gate{display:none}
 
 <script>
 'use strict';
-const VERSION = '1.27.4';
+const VERSION = '1.27.5';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -2284,7 +2285,7 @@ function renderView(c, rem, up){
   }
 
   // venue map: shoreline and buoys under everything else
-  if (venue || coastN()) drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen});
+  drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen});
   if (TD.on && TD.mode === 'auto' && lay('stream')) drawStream({ctx, w, h, S2, ref, vec, onScreen});
 
   // wind ladder: rungs square to the wind now, every 100 m (or the grid step), upwind only
@@ -4043,13 +4044,19 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   // world metres -> screen, the same mapping as S2(), so the shore rotates and zooms with the race map
   const a = k*ux.x, c = k*ux.y, e = w/2 - k*(ux.x*O.x + ux.y*O.y + cx);
   const b = -k*uy.x, d = -k*uy.y, f = h/2 + k*(uy.x*O.x + uy.y*O.y + cy);
-  const sb = venue && sbSelected(venue.id), sbOn = !!sb && drawSeabed(ctx, sb, [dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f], S2, onScreen, k, hc, ref);
+  const centre = fromXY({x:O.x+cx*ux.x+cy*uy.x,y:O.y+cx*ux.y+cy*uy.y},ref);
+  const dy = (Math.abs(ux.y)*w+Math.abs(uy.y)*h)/(2*k*R*D2R);
+  const dx = (Math.abs(ux.x)*w+Math.abs(uy.x)*h)/(2*k*R*D2R*Math.cos(ref.lat*D2R));
+  const box = [centre.lon-dx,centre.lat-dy,centre.lon+dx,centre.lat+dy];
+  const extra = lay('land') ? visibleShore(box,venue).filter(doc=>!coastCells[doc.id]) : [];
+  const detail = !(venue && venueInland(venue.id)) && detailSurvey(ctx,box,p=>S2(toXY(p,ref)),w,h,hc);
+  const sb = venue && sbSelected(venue.id), sbOn = !detail && !!sb && drawSeabed(ctx, sb, [dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f], S2, onScreen, k, hc, ref);
   if (lay('land')) {
     ctx.save();
     ctx.setTransform(dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f);
     ctx.fillStyle = hc ? 'rgba(60,90,60,.16)' : 'rgba(95,138,108,.24)';
     ctx.strokeStyle = hc ? 'rgba(30,60,30,.7)' : 'rgba(140,180,150,.55)'; ctx.lineWidth = 1.2/k;
-    const lp = landPaths(ref); ctx.fill(lp.fill, 'nonzero'); ctx.stroke(lp.edge);
+    const lp = landPaths(ref,extra); ctx.fill(lp.fill, 'nonzero'); ctx.stroke(lp.edge);
     ctx.restore();
   }
   if (lay('buoys')) {
@@ -4064,7 +4071,8 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   }
   ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText('© OpenStreetMap', 8, h - 10);
-  if (venue && lay('surveyODN') && sbSurveySupported(venue.id) && !sb && (lay('seabed') || lay('contours'))) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText('ODN survey unavailable — switch layer for LAT', 8, h - 42); }
+  if (detail) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText('EA 50 m · ODN preview · not for navigation',8,h-42); }
+  else if (venue && lay('surveyODN') && sbSurveySupported(venue.id) && !sb && (lay('seabed') || lay('contours'))) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText('ODN survey unavailable — switch layer for LAT', 8, h - 42); }
   if (sbOn) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText(sb.m.datum === 'ODN' ? 'Survey PREVIEW (EA), ODN, not for navigation' : 'Seabed PREVIEW (EMODnet), not for navigation', 8, h - 42); }
   ctx.textAlign = 'center';
 }
@@ -4824,7 +4832,7 @@ async function coastInit(){
   try { coastIdx = await cGet('index.json', false); } catch (e) {}
   for (const id of Object.keys(CS.t)) { try { coastAdd(await cGet(id + '.json', false)); } catch (e) {} }
   if (navigator.onLine) try { coastIdx = await cGet('index.json', true); } catch (e) {}
-  renderVenueUI(); renderNow();
+  renderVenueUI(); renderNow(); drawVenuePreview();
 }
 async function coastSave(p, r, quiet){
   if (coastBusy) return;
@@ -4945,6 +4953,144 @@ function sbAffine(m, F, gx, gy){
   return {a, b, c, d, e:o.x - a*gx - c*gy, f:o.y - b*gx - d*gy};
 }
 /* seabed:end */
+// Same-origin, content-addressed EA survey pages. Never used for positioning or tide maths.
+const mapPages = new Map(), pendingPages = new Set(), failedPages = new Map();
+let redrawMaps = 0;
+function pageFor(key, read){
+  if (mapPages.has(key)) {
+    const value = mapPages.get(key);
+    mapPages.delete(key); mapPages.set(key, value);
+    return value;
+  }
+  if (pendingPages.size >= 6 || pendingPages.has(key) || failedPages.get(key) > Date.now()) return null;
+  pendingPages.add(key);
+  read().then(value => {
+    mapPages.set(key, value);
+    while (mapPages.size > 240) mapPages.delete(mapPages.keys().next().value);
+    failedPages.delete(key);
+  }).catch(() => failedPages.set(key, Date.now() + 60000)).finally(() => {
+    pendingPages.delete(key);
+    if (!redrawMaps) redrawMaps = requestAnimationFrame(() => {
+      redrawMaps = 0; renderNow(); drawVenuePreview();
+    });
+  });
+  return null;
+}
+const intersectsMap = ([w,s,e,n], [l,b,r,t]) => w <= r && e >= l && s <= t && n >= b;
+function visibleShore(box, doc){
+  if (!coastIdx || !coastIdx.g || !coastIdx.c) return [];
+  const [w,s,e,n] = box;
+  if (doc && w >= doc.bbox[0] && s >= doc.bbox[1] && e <= doc.bbox[2] && n <= doc.bbox[3]) return [];
+  const [a,b] = coastIdAt({lat:s,lon:w}).split('_').map(Number);
+  const [c,d] = coastIdAt({lat:n,lon:e}).split('_').map(Number);
+  if ((c-a+1)*(d-b+1)>100) return [];
+  const out = [];
+  for (let i=a;i<=c;i++) for (let j=b;j<=d;j++) {
+    const id=i+'_'+j, item=coastIdx.c[id];
+    if (!item) continue;
+    const cell=coastCells[id] || pageFor('coast:'+id+':'+item[1], async () => {
+      const r=await fetch(CAPI+id+'.json');
+      if (!r.ok) throw Error('coast');
+      const v=await r.json();
+      if (v.id!==id || !Array.isArray(v.land)) throw Error('coast tile');
+      return v;
+    });
+    if (cell) out.push(cell);
+  }
+  return out;
+}
+async function surveyPage(name){
+  const response=await fetch('../survey50/'+name+'.json');
+  if (!response.ok) throw Error('survey');
+  const raw=new Uint8Array(await response.arrayBuffer());
+  if (!(await sbHex(raw)).startsWith(name.split('_')[2])) throw Error('survey hash');
+  return JSON.parse(new TextDecoder().decode(raw)).map(([corners,data])=>{
+    const xs=corners.map(p=>p[0]), ys=corners.map(p=>p[1]);
+    return {corners,data,box:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
+  });
+}
+async function surveyRaster(tile){
+  const bytes=Uint8Array.from(atob(tile.data), c=>c.charCodeAt(0));
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+  const buf=await new Response(stream).arrayBuffer();
+  if (buf.byteLength!==20000) throw Error('survey length');
+  const grid=new Int16Array(buf), img=document.createElement('canvas');
+  img.width=img.height=100;
+  const ctx=img.getContext('2d'), pixels=ctx.createImageData(100,100);
+  for (let i=0;i<grid.length;i++) {
+    if (grid[i]===-32768) continue;
+    pixels.data.set([...sbBand(grid[i]/10),255],4*i);
+  }
+  ctx.putImageData(pixels,0,0);
+  return {img,grid};
+}
+// March only between four known sample centres. Leave gaps and saddle points open.
+function surveyLines(grid){
+  const paths=SB_LEVELS.map(lv=>({lv,path:new Path2D(),labels:[]}));
+  for (let y=0;y<99;y++) for (let x=0;x<99;x++){
+    const i=100*y+x, v=[grid[i],grid[i+1],grid[i+101],grid[i+100]];
+    const min=Math.min(...v), max=Math.max(...v);
+    if (min===-32768 || min===max) continue;
+    for (const {lv,path,labels} of paths){
+      const t=-10*lv;
+      if (min>t || max<=t) continue;
+      const points=[];
+      for (let j=0;j<4;j++){
+        const a=v[j], b=v[(j+1)%4];
+        if ((a>t)===(b>t)) continue;
+        const u=(t-a)/(b-a);
+        points.push([x+.5+[u,1,1-u,0][j],y+.5+[0,u,1,1-u][j]]);
+      }
+      if (points.length!==2) continue;
+      path.moveTo(...points[0]); path.lineTo(...points[1]);
+      labels.push(points[0]);
+    }
+  }
+  return paths;
+}
+function detailSurvey(ctx,box,project,w,h,hc){
+  if (!lay('surveyODN') || !(lay('seabed') || lay('contours')) || !window.DecompressionStream) return false;
+  const pages=Object.entries(window.SURVEY_INDEX || {}).filter(([,bounds])=>intersectsMap(box,bounds));
+  if (!pages.length || pages.length>12) return false;
+  if ((box[2]-box[0])*(box[3]-box[1])>.16) return false;
+  const tiles=[];
+  let ready=true;
+  for (const [name] of pages){
+    const page=pageFor(name,()=>surveyPage(name));
+    if (!page) { ready=false; continue; }
+    page.forEach((tile,i)=>{
+      if (!intersectsMap(box,tile.box)) return;
+      const raster=pageFor(name+'/'+i,()=>surveyRaster(tile));
+      if (raster) tiles.push([tile,raster]); else ready=false;
+    });
+  }
+  if (!ready || !tiles.length || tiles.length>72) return false;
+  const put=[];
+  for (const [tile,r] of tiles){
+    const [o,u,v]=tile.corners.map(([lon,lat])=>project({lon,lat}));
+    const a=(u.x-o.x)/100,b=(u.y-o.y)/100,c=(v.x-o.x)/100,d=(v.y-o.y)/100;
+    const scale=Math.hypot(a,b);
+    ctx.save(); ctx.transform(a,b,c,d,o.x,o.y);
+    if (lay('seabed')){
+      ctx.globalAlpha=hc ? .45 : .38; ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(r.img,0,0); ctx.globalAlpha=1;
+    }
+    if (lay('contours')){
+      if (!r.lines) r.lines=surveyLines(r.grid);
+      for (const {lv,path,labels} of r.lines){
+        ctx.strokeStyle=sbLineCol(lv,hc); ctx.lineWidth=(lv<=5?1.3:1)/scale; ctx.stroke(path);
+        for (let i=0; i<labels.length && put.length<12; i+=12){
+          const [x,y]=labels[i], X=o.x+a*x+c*y,Y=o.y+b*x+d*y;
+          if (X>40 && X<w-40 && Y>18 && Y<h-35 && !put.some(q=>Math.hypot(q[1]-X,q[2]-Y)<85)) put.push([lv,X,Y]);
+        }
+      }
+    }
+    ctx.restore();
+  }
+  for (const [lv,x,y] of put) sbLabel(ctx,lv+'m ODN↓',x,y,hc);
+  return true;
+}
+
 const SBAPI = 'https://api.sailhack.com/data/bathymetry/';
 const SBK = load('sl.seabed', {});     // venue id -> version of the complete pack saved on this phone
 const saveSBK = () => save('sl.seabed', SBK);
@@ -5121,12 +5267,12 @@ function landSources(){
   for (const d of Object.values(coastCells)) out.push({land:d.land, bbox:d.bbox});
   return out;
 }
-function landPaths(ref){
-  const key = ref.lat.toFixed(6) + ',' + ref.lon.toFixed(6) + '|' + landVer + '|' + (venue ? venue.id : '');
+function landPaths(ref,extra=[]){
+  const key = extra.map(d=>d.id).join('/')+'|'+ref.lat.toFixed(6) + ',' + ref.lon.toFixed(6) + '|' + landVer + '|' + (venue ? venue.id : '');
   if (landCache && landCache.key === key) return landCache;
   const fill = new Path2D(), edge = new Path2D(), E = 2e-5;
   const onEdge = (p, b) => Math.abs(p[0] - b[0]) < E && 1 || Math.abs(p[0] - b[2]) < E && 2 || Math.abs(p[1] - b[1]) < E && 3 || Math.abs(p[1] - b[3]) < E && 4 || 0;
-  for (const {land, bbox} of landSources()) for (const poly of land) poly.forEach((ring0, ri) => {
+  for (const {land, bbox} of landSources().concat(extra)) for (const poly of land) poly.forEach((ring0, ri) => {
     const pos = ringArea(ring0) > 0, ring = (ri === 0) === pos ? ring0 : ring0.slice().reverse();
     let prev = null, prevE = 0;
     ring.forEach((pt, i) => {
@@ -5209,18 +5355,32 @@ function drawVenuePreview(){
   const X = lon => w/2 + (lon - (lo0 + lo1)/2)*cl*k, Y = lat => h/2 - (lat - (la0 + la1)/2)*k;
   pvInv = (x, y) => ({lat:(la0 + la1)/2 - (y - h/2)/k, lon:(lo0 + lo1)/2 + (x - w/2)/(cl*k)});
   const M = 1/111195;   // degrees of latitude per metre
+  const box=[pvInv(0,0).lon,pvInv(w,h).lat,pvInv(w,h).lon,pvInv(0,0).lat];
+  const shores=[d,...visibleShore(box,d)];
+  const detail=!venueInland(pv.id) && detailSurvey(ctx,box,p=>({x:X(p.lon),y:Y(p.lat)}),w,h,hc);
   const sb = sbSelected(pv.id);
-  if (sb) drawSeabedPv(ctx, sb, X, Y, w, h, hc);
+  if (!detail && sb) drawSeabedPv(ctx, sb, X, Y, w, h, hc);
   { const e = $('pvSeabed'), stt = sbState[sbChoice(pv.id)];
-    e.hidden = venueInland(pv.id) || !stt;
-    setText(e, sb ? (sb.m.datum === 'ODN' ? 'DEFRA survey PREVIEW: elevations relative to Ordnance Datum Newlyn (ODN), NOT chart depth or current water depth. Blank = no survey coverage. Contours in metres below ODN. Not for navigation. ' + sb.m.credit : 'Seabed PREVIEW, not yet checked, not for navigation: depths below chart datum (LAT) from EMODnet, 100 m grid. Shading 0–2, 2–5, 5–10, 10–20, 20+ m; lines at ' + SB_LEVELS.join(', ') + ' m. Switch it off in the map layers.') :
+    e.hidden = !detail && (venueInland(pv.id) || !stt);
+    setText(e, detail ? 'EA SurfZone and multibeam preview · 50 m grid. Lines show metres below ODN, not chart depth or current water depth. Blank cells lack survey coverage. Not for navigation. Credits in Data sources.' : sb ? (sb.m.datum === 'ODN' ? 'DEFRA survey PREVIEW: elevations relative to Ordnance Datum Newlyn (ODN), NOT chart depth or current water depth. Blank = no survey coverage. Contours in metres below ODN. Not for navigation. ' + sb.m.credit : 'Seabed PREVIEW, not yet checked, not for navigation: depths below chart datum (LAT) from EMODnet, 100 m grid. Shading 0–2, 2–5, 5–10, 10–20, 20+ m; lines at ' + SB_LEVELS.join(', ') + ' m. Switch it off in the map layers.') :
       stt === 'loading' ? 'Loading the seabed preview…' : stt === 'none' ? (sbChoice(pv.id).endsWith('-odn') ? 'No DEFRA survey preview here yet. Switch off the ODN layer to return to EMODnet.' : 'No seabed depths for this venue yet.') : stt === 'error' ? 'Could not load the seabed preview.' : ''); }
   ctx.fillStyle = hc ? 'rgba(60,90,60,.25)' : 'rgba(95,138,108,.3)'; ctx.beginPath();
-  for (const poly of d.land) poly.forEach((ring0, ri) => {
+  const edge = new Path2D();
+  for (const shore of shores) for (const poly of shore.land) poly.forEach((ring0, ri) => {
     const ring = (ri === 0) === (ringArea(ring0) > 0) ? ring0 : ring0.slice().reverse();
-    ring.forEach(([lon, lat], i) => i ? ctx.lineTo(X(lon), Y(lat)) : ctx.moveTo(X(lon), Y(lat))); ctx.closePath();
+    let last=0;
+    const [west,south,east,north]=shore.bbox;
+    ring.forEach(([lon,lat],i)=>{
+      const x=X(lon),y=Y(lat);
+      const boundary=(Math.abs(lon-west)<1e-6?1:0)|(Math.abs(lon-east)<1e-6?2:0)|
+        (Math.abs(lat-south)<1e-6?4:0)|(Math.abs(lat-north)<1e-6?8:0);
+      i ? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+      if (i && !(last & boundary)) edge.lineTo(x,y); else edge.moveTo(x,y);
+      last=boundary;
+    }); ctx.closePath();
   });
   ctx.fill('nonzero');
+  ctx.strokeStyle=hc?'#315839':'#8fb99f'; ctx.lineWidth=1; ctx.lineJoin='round'; ctx.stroke(edge);
   // tidal stream
   const st = pv.st;
   if (st) {
@@ -5240,7 +5400,7 @@ function drawVenuePreview(){
       };
       ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle = '#b48cff'; ctx.globalAlpha = 0.8;
       for (let y = S*0.75; y < h - 18; y += S) for (let x = S*0.6; x < w - 8; x += S) {
-        const p = pvInv(x, y); if (landAt(d, p.lon, p.lat)) continue;
+        const p = pvInv(x, y); if (shores.some(doc=>landAt(doc,p.lon,p.lat))) continue;
         const m = sample(p.lat, p.lon); if (!m) continue;
         const kn = Math.hypot(m.x, m.y)*1.943844; if (kn < 0.05) continue;
         const ex = m.x/Math.hypot(m.x, m.y), ey = -m.y/Math.hypot(m.x, m.y), len = Math.min(26, 8 + kn*10);
