@@ -80,3 +80,59 @@ class SubcellMomentumTests(unittest.TestCase):
         with self.assertRaises(ValueError):run(z,1.,1.)
         with self.assertRaises(ValueError):run(np.zeros((50,51)),1.,1.)
         with self.assertRaises(ValueError):run(np.zeros((50,50)),1.,601.)
+
+
+@unittest.skipIf(find_spec("scipy") is None,"Dedicated hydro CI installs SciPy")
+class CoarseMomentumTests(unittest.TestCase):
+    def test_storage_roundtrip(self):
+        from hydro_coarse_momentum import Storage
+        c=Storage(np.tile(np.linspace(-2,2,50),(50,1)))
+        for eta in (-1.99,-.5,0.,1.2,3.):
+            self.assertAlmostEqual(c.stage(c.volume(eta)),eta,places=10)
+
+    def test_rest_and_blocked_bank(self):
+        from hydro_coarse_momentum import coarse_run
+        z=np.full((50,100),-1.)
+        z[:,48:52]=2.
+        for west,east in ((0.,0.),(.5,0.)):
+            r=coarse_run(z,west,east,10.)
+            self.assertEqual(r["transfer_m3"],0.)
+            self.assertEqual(r["peak_discharge_m3s"],0.)
+        z[:]=-1.
+        self.assertEqual(coarse_run(z,0.,0.,10.)["transfer_m3"],0.)
+
+    def test_notch_and_mass_balance(self):
+        from hydro_coarse_momentum import compare
+        z=np.full((50,100),-1.)
+        z[:,48:52]=.25
+        z[20:30,48:52]=-1.
+        r=compare(z,.5,0.,10.)
+        c=r["coarse"]
+        self.assertGreater(c["transfer_m3"],0.)
+        self.assertGreater(r["fine_transfer_m3"],0.)
+        self.assertLess(c["max_cell_mass_residual_m3"],1e-7)
+        self.assertLess(abs(r["coarse_dt_difference_m3"]),.1*c["transfer_m3"])
+        np.testing.assert_allclose(np.array(c["final_volume_m3"])-c["initial_volume_m3"],
+                                   [-c["transfer_m3"],c["transfer_m3"]],atol=1e-7)
+        print("Coarse notch comparison:",r)
+
+    def test_reversal_symmetry_and_drag(self):
+        from hydro_coarse_momentum import coarse_run
+        z=np.full((50,100),-1.)
+        a=coarse_run(z,.2,0.,20.,manning=0.)
+        b=coarse_run(z,0.,.2,20.,manning=0.)
+        c=coarse_run(z,.2,0.,20.,manning=.04,loss=5.)
+        self.assertAlmostEqual(a["transfer_m3"],-b["transfer_m3"],places=8)
+        self.assertGreater(c["transfer_m3"],0.)
+        self.assertLess(c["transfer_m3"],a["transfer_m3"])
+
+    def test_reject_disconnected_and_one_sided(self):
+        from hydro_coarse_momentum import coarse_run
+        z=np.full((50,100),-1.)
+        z[:,20]=2.
+        with self.assertRaisesRegex(ValueError,"Disconnected"):
+            coarse_run(z,.2,0.,5.)
+        z[:]=-1.
+        z[:,48:52]=.1
+        with self.assertRaisesRegex(ValueError,"One-sided"):
+            coarse_run(z,.2,0.,5.)
