@@ -95,7 +95,8 @@ def coarse_run(bed, west, east, duration, *, dt=.25, manning=.025,
         volumes += [-dv,dv]
         if np.any(volumes <= 0) or not np.isfinite(volumes).all():
             raise ValueError("Step exhausts storage; reduce dt or use wetting solver")
-        stages = [c.stage(v) for c,v in zip(cells,volumes)]
+        if dv != 0.:
+            stages = [c.stage(v) for c,v in zip(cells,volumes)]
         if a > 0:
             for c,s in zip(cells,stages):
                 c.check_connected(s)
