@@ -1,7 +1,7 @@
 // Seabed preview decoding in app/index.html: UTM to lat/lon, the pack contract, int16 byte order, contour lines.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, existsSync} from 'node:fs';
 
 const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
 const code = html.slice(html.indexOf('/* seabed:begin */'), html.indexOf('/* seabed:end */'));
@@ -86,4 +86,13 @@ test('ODN preview requires distinct pack identity, attribution and matching cont
   assert.equal(B.sbCheck(p,{...m,credit:''},'solent-odn'),'survey');
   assert.throws(()=>B.sbLines({schema:1,level_unit:'metres below LAT',levels:{}},m));
   assert.doesNotThrow(()=>B.sbLines({schema:1,level_unit:'metres below ODN',levels:{}},m));
+});
+
+test('app SURVEY_VENUES matches data/survey-venues.json and every venue has a reviewed pack', () => {
+  const m = html.match(/const SURVEY_VENUES = new Set\((\[[^\]]*\])\)/);
+  assert.ok(m, 'SURVEY_VENUES missing');
+  const app = JSON.parse(m[1].replace(/'/g, '"')).sort();
+  const listed = JSON.parse(readFileSync(new URL('../data/survey-venues.json', import.meta.url), 'utf8')).venues.slice().sort();
+  assert.deepEqual(app, listed);
+  for (const v of listed) assert.ok(existsSync(new URL(`../data/survey-packs/bathymetry/${v}-odn/latest.json`, import.meta.url)), v);
 });

@@ -119,3 +119,42 @@ Brightlingsea; 43 and 33 used), with the code in this PR unchanged:
 - Not changed: the dry land inside survey tiles is shaded as "above datum"
   in rectangular tile blocks. It is honest data, but it could be hidden
   above about +3 m ODN if it looks cluttered.
+
+## Extension to 45 English venues, 12 Dec 2026
+
+The reviewed venue list now lives in `data/survey-venues.json` (the app's
+`SURVEY_VENUES` must match; `tests/seabed.test.mjs` checks it, and
+`tests/test_survey_packs.py` checks every listed venue has a committed pack
+that passes the release checks). The release check derives the UTM zone
+from `data/venues.json` and requires the manifest bbox to match. The
+workflow `venue` input is now a venue id or `all`.
+
+Built here from the owner's 662 candidate SurfZone ZIPs (5.4 GB, staged
+from the laptop; no raw tiles committed). 45 venues, 1.2 MB of derived
+packs in total. Solent and Brightlingsea rebuilt byte-identical to their
+released versions (b73c0fc3, ec996d44).
+
+Pipeline changes found by the full build:
+- `Northwest Regional Coastal Monitoring Programme` added to `REGIONS`,
+  wording from the EA dataset page ("... Data available under Sefton
+  Council."). Fylde needed it.
+- Coastline tiles can be clipped to less than the 5 km square (Lowestoft
+  TM59ne/se are 988 px wide). They are now accepted only if they sit on the
+  square's 2 m grid and inside it; anything else still fails as
+  "Unexpected raster registration".
+- A tile whose metadata GeoPackage has no source table (Torridge SS53ne) is
+  left out rather than credited without checking; `sample.skipped` lists it.
+
+Left out: Barry and East Lothian (no eligible coverage), Solway (2 cells).
+
+Registration check: each ODN pack was compared cell by cell with the live
+EMODnet LAT pack on the same grid, below -2 m LAT. Correlation is above
+0.9 at 28 venues (e.g. Poole 0.993, Tees 0.998, Deal 0.998) with a
+plausible near-constant ODN-LAT offset. That offset is descriptive only, a
+registration check, and must never be used as a datum conversion (use VORF
+or tide-gauge datums for that). Low or negative agreement only
+where the overlap is a few hundred intertidal cells, where EMODnet's
+coarse data is weakest (Portishead 95 cells, Torridge 212, Dee 120,
+Morecambe 108). Phone screenshots of Portishead, Fylde, Torridge, Lowestoft,
+Tees and Whitstable show the 2 m ODN contour on the OSM shoreline, and
+offline reload keeps the ODN pack (Tees, Torridge).

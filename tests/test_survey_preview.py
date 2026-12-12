@@ -5,6 +5,10 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
 import survey_preview as s
 from survey_preview_release import objects
 from survey_preview_transfer import export, unpack
+try:
+    import rasterio  # local build dependency only (tiles are processed on the owner's machine)
+except ImportError:
+    rasterio = None
 
 class SurveyPreview(unittest.TestCase):
     def test_tile_registration(self):
@@ -25,6 +29,47 @@ class SurveyPreview(unittest.TestCase):
             self.assertEqual(list(tiles),["SU50se"]);self.assertEqual(ignored,1)
             write(p/"conflict.zip","different")
             with self.assertRaises(ValueError):s.inventory(p)
+
+    @unittest.skipIf(rasterio is None, "rasterio not installed (local survey build only)")
+    def test_clipped_coastline_tile_and_tile_without_source_table(self):
+        import sqlite3
+        from rasterio.transform import from_origin
+        from rasterio.io import MemoryFile
+        def tif(left,top,w,h,value):
+            with MemoryFile() as mf:
+                with mf.open(driver="GTiff",width=w,height=h,count=1,dtype="float32",crs="EPSG:27700",
+                             transform=from_origin(left,top,2,2),nodata=-9999) as ds:
+                    ds.write(np.full((1,h,w),value,np.float32))
+                return mf.read()
+        def gpkg(path,table):
+            with sqlite3.connect(path) as db:
+                if table:
+                    db.execute("create table survey_used_in_merging_process (SOURCE text)")
+                    db.execute("insert into survey_used_in_merging_process values ('Northwest Regional Coastal Monitoring Programme')")
+            return Path(path).read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)
+            # TM59se is clipped by the coastline: 988 px wide, aligned to the square's west edge
+            with zipfile.ZipFile(p/"a.zip","w") as z:
+                z.writestr("SurfZone_DEM_2019_TM59se_2m.tif",tif(655000,295000,988,2500,-4.))
+                z.writestr("SurfZone_DEM_2019_TM59se_2m_Metadata.gpkg",gpkg(p/"a.gpkg",True))
+            # TM59sw has data but no source table: it must be left out, not credited wrongly
+            with zipfile.ZipFile(p/"b.zip","w") as z:
+                z.writestr("SurfZone_DEM_2019_TM59sw_2m.tif",tif(650000,295000,2500,2500,-9.))
+                z.writestr("SurfZone_DEM_2019_TM59sw_2m_Metadata.gpkg",gpkg(p/"b.gpkg",False))
+            tiles,_=s.inventory(p)
+            box=[1.68,52.43,1.76,52.48]; m=s.geometry(box)
+            mean,count,used,credit=s.sample(tiles,box,m)
+            self.assertEqual([u["tile"] for u in used],["TM59se"]); self.assertEqual(s.sample.skipped,["TM59sw"])
+            self.assertIn("Sefton Council",credit)
+            ok=mean[np.isfinite(mean)]
+            self.assertTrue(ok.size>0 and np.all(ok==-4.))
+            # a tile that is not on the square's 2 m grid is refused
+            with zipfile.ZipFile(p/"a.zip","w") as z:
+                z.writestr("SurfZone_DEM_2019_TM59se_2m.tif",tif(655001,295000,988,2500,-4.))
+                z.writestr("SurfZone_DEM_2019_TM59se_2m_Metadata.gpkg",gpkg(p/"c.gpkg",True))
+            tiles,_=s.inventory(p)
+            with self.assertRaisesRegex(ValueError,"registration"):s.sample(tiles,box,m)
 
     def test_coverage_and_no_fill(self):
         a=np.full((20,20),-2.,np.float32)

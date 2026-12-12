@@ -18,8 +18,9 @@ REGIONS = {
     "Northeast Regional Coastal Monitoring Programme": "Data/image courtesy of the Northeast Regional Coastal Monitoring Programme. Data available under Scarborough Borough Council.",
     "East Riding of Yorkshire Coastal Monitoring Programme": "Data/image courtesy of the East Riding of Yorkshire Coastal Monitoring Programme. Data available under East Riding of Yorkshire Council.",
     "Southwest Regional Coastal Monitoring Programme": "Data/image courtesy of the Southwest Regional Coastal Monitoring Programme. Data available under Teignbridge District Council.",
+    "Northwest Regional Coastal Monitoring Programme": "Data/image courtesy of the Northwest Regional Coastal Monitoring Programme. Data available under Sefton Council.",
 }
-SUPPORTED = {"solent", "brightlingsea"}
+SUPPORTED = frozenset(json.loads((b.ROOT/"data/survey-venues.json").read_text())["venues"])
 NOTICE = "Survey elevation relative to ODN (Newlyn), not chart datum or present water depth. Experimental; not for navigation."
 SAMPLE = 10
 N = 100 // SAMPLE
@@ -98,6 +99,16 @@ def credits(sources):
     return " ".join([EA]+[REGIONS[n] for n in sorted(names & REGIONS.keys())])
 
 
+def survey_sources(meta):
+    """SOURCE names from a tile's metadata GeoPackage, or None when it has no source table."""
+    with tempfile.TemporaryDirectory() as tmp:
+        gp=Path(tmp)/"metadata.gpkg";gp.write_bytes(meta)
+        with sqlite3.connect(gp) as db:
+            if not db.execute("select 1 from sqlite_master where type='table' and name='survey_used_in_merging_process'").fetchone():
+                return None
+            return [r[0] for r in db.execute("select distinct SOURCE from survey_used_in_merging_process")]
+
+
 def sample(tiles,bbox,m):
     import rasterio
     from rasterio.io import MemoryFile
@@ -107,7 +118,7 @@ def sample(tiles,bbox,m):
     geo=Transformer.from_crs(epsg,4326,always_xy=True)
     xx=x0+(np.arange(nx*N)+.5)*SAMPLE; yy=y0+(np.arange(ny*N)+.5)*SAMPLE
     a=np.full((len(yy),len(xx)),np.nan,np.float32)
-    sources=set(); used=[]
+    sources=set(); used=[]; skipped=[]
     for tile,(p,tif,metadata,_) in sorted(tiles.items()):
         bounds=tile_bounds(tile)
         l,bot,r,t=f.transform_bounds(*bounds,densify_pts=21)
@@ -115,15 +126,22 @@ def sample(tiles,bbox,m):
         if i0==i1 or j0==j1:continue
         with zipfile.ZipFile(p) as z:
             raw=z.read(tif); meta=z.read(metadata)
+        names=survey_sources(meta)
+        if names is None:  # no source table: the regional credit cannot be checked, so leave the tile out
+            skipped.append(tile);continue
         with MemoryFile(raw) as mf, mf.open() as ds:
-            if (ds.crs is None or ds.crs.to_epsg()!=27700 or ds.shape!=(2500,2500) or ds.count!=1
-                or ds.dtypes[0]!="float32" or ds.nodata is None
-                or not np.allclose(ds.bounds,bounds,atol=.01,rtol=0)
-                or not np.allclose(tuple(ds.transform)[:6],[2,0,bounds[0],0,-2,bounds[3]],atol=1e-8,rtol=0)):
+            # Coastline tiles can be clipped to less than the full 5 km square; they must stay on the
+            # square's 2 m grid and inside it.
+            left,top=ds.transform.c,ds.transform.f; h,w=ds.shape
+            if (ds.crs is None or ds.crs.to_epsg()!=27700 or ds.count!=1
+                or ds.dtypes[0]!="float32" or ds.nodata is None or not (0<h<=2500 and 0<w<=2500)
+                or not np.allclose(tuple(ds.transform)[:6],[2,0,left,0,-2,top],atol=1e-8,rtol=0)
+                or (left-bounds[0])%2 or (bounds[3]-top)%2
+                or left<bounds[0] or top>bounds[3] or left+2*w>bounds[2] or top-2*h<bounds[1]):
                 raise ValueError("Unexpected raster registration: "+tile)
             X,Y=np.meshgrid(xx[i0:i1],yy[j0:j1]); bx,by=inv.transform(X,Y)
-            ix=np.floor((bx-bounds[0])/2).astype(int); iy=np.floor((bounds[3]-by)/2).astype(int)
-            inside=(ix>=0)&(ix<2500)&(iy>=0)&(iy<2500)
+            ix=np.floor((bx-left)/2).astype(int); iy=np.floor((top-by)/2).astype(int)
+            inside=(ix>=0)&(ix<w)&(iy>=0)&(iy<h)
             data=ds.read(1,masked=True).filled(np.nan)
             val=np.full(X.shape,np.nan,np.float32)
             val[inside]=data[iy[inside],ix[inside]]
@@ -132,10 +150,6 @@ def sample(tiles,bbox,m):
             if np.any(known&np.isfinite(dest)):raise ValueError("Overlapping survey samples")
             if not known.any():continue
             dest[known]=val[known]
-        with tempfile.TemporaryDirectory() as tmp:
-            gp=Path(tmp)/"metadata.gpkg";gp.write_bytes(meta)
-            with sqlite3.connect(gp) as db:
-                names=[r[0] for r in db.execute("select distinct SOURCE from survey_used_in_merging_process")]
         sources.update(names)
         used.append({"tile":tile,"tiff_sha256":sha(raw),"metadata_sha256":sha(meta)})
     mean,count=aggregate(a)
@@ -143,6 +157,7 @@ def sample(tiles,bbox,m):
     lon,lat=geo.transform(X,Y);w,s,e,n=bbox
     mean[(lon<w)|(lon>e)|(lat<s)|(lat>n)]=np.nan
     if not np.isfinite(mean).any():raise ValueError("No eligible survey coverage in venue")
+    sample.skipped=skipped
     return mean,count,used,credits(sources)
 
 
@@ -177,14 +192,14 @@ def stage(venue,bbox,m,mean,credit,used,out):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--tiles",type=Path,required=True)
-    p.add_argument("--venues",nargs="+",default=["solent","brightlingsea"])
+    p.add_argument("--venues",nargs="+",required=True,help="venue ids, or all (every reviewed survey venue)")
     p.add_argument("--out",type=Path,default=Path("out/survey-preview"))
     a=p.parse_args()
     tiles,ignored=inventory(a.tiles)
     cfg={v["id"]:v for v in json.loads((b.ROOT/"data/venues.json").read_text())["venues"]}
     results=[]
-    for id in a.venues:
-        if id not in SUPPORTED:raise ValueError('Only reviewed Solent/Brightlingsea pilots are supported')
+    for id in (sorted(SUPPORTED) if a.venues==["all"] else a.venues):
+        if id not in SUPPORTED:raise ValueError('Not a reviewed survey venue (add it to data/survey-venues.json after review): '+id)
         v=cfg[id]
         if v.get("inland"):raise ValueError("Inland venue")
         box=v["bbox"];m=geometry(box)

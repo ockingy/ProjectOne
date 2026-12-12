@@ -6,9 +6,11 @@ SURVEY_PREVIEW_UPLOAD=YES. No deletions; pointer last; existing R2 secrets.
 import argparse, gzip, io, json, os, re
 from pathlib import Path
 import numpy as np
-from survey_preview import SUPPORTED, SOURCE, EA, LICENCE, NOTICE
+from survey_preview import SUPPORTED, SOURCE, EA, LICENCE, NOTICE, geometry
+import bathymetry as b
 from bathymetry_pack import sha, json_bytes, LEVELS
 
+VENUES={v["id"]:v for v in json.loads((b.ROOT/"data/venues.json").read_text())["venues"]}
 HEX=re.compile(r"[0-9a-f]{64}")
 LIMIT=16*1024*1024
 
@@ -39,7 +41,7 @@ def objects(stage,venue):
            "nodata":-32768,"sample_spacing_m":10,"minimum_samples":90}
     if any(m.get(k)!=val for k,val in fixed.items()) or not str(m.get("credit","")).startswith(EA):
         raise ValueError("Unexpected survey contract")
-    if (m.get("epsg")!=({"solent":32630,"brightlingsea":32631}[venue])
+    if (m.get("epsg")!=geometry(VENUES[venue]["bbox"])["epsg"] or m.get("bbox_wgs84")!=VENUES[venue]["bbox"]
         or any(type(m.get(k)) is not int for k in ("nx","ny","x0","y0"))
         or min(m["nx"],m["ny"])<2 or m["nx"]*m["ny"]>200000):
         raise ValueError("Invalid grid")
@@ -67,8 +69,9 @@ def objects(stage,venue):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--stage",type=Path,default=Path("out/survey-preview"))
-    p.add_argument("--venues",nargs="+",default=["solent","brightlingsea"]);p.add_argument("--upload",action="store_true")
-    a=p.parse_args();items=[x for v in a.venues for x in objects(a.stage,v)]
+    p.add_argument("--venues",nargs="+",required=True,help="venue ids, or all");p.add_argument("--upload",action="store_true")
+    a=p.parse_args();venues=sorted(SUPPORTED) if a.venues==["all"] else a.venues
+    items=[x for v in venues for x in objects(a.stage,v)]
     print(json.dumps([{"key":k,"bytes":len(d),"sha256":sha(d)} for k,d,_ in items],indent=2))
     if not a.upload:return
     if os.environ.get("SURVEY_PREVIEW_UPLOAD")!="YES":raise SystemExit("Explicit reviewed release required")
