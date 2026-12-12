@@ -79,3 +79,35 @@ implement multi-region storage/face momentum with conservative
 merge/split, then verified common-datum open forcing and field
 current validation. No live app, R2, forecasts or production settings
 are changed.
+
+## First measured synthetic comparison (12 December 2026)
+
+[Hydro CI run 48982688252](https://github.com/ockingy/ProjectOne/actions/runs/48982688252)
+passed all 45 tests (17 solver, 6 face flow, 10 connectivity, 12
+subcell/coarse). Other conditional pilot jobs skipped.
+
+Identical synthetic notched-bank bed, stages 0.5/0 m, 10 seconds,
+Manning n=0.025, no minor loss:
+
+| Metric | Value |
+|---|---:|
+| Fine transfer | 295.128554 m³ |
+| Coarse transfer, dt=0.25 s | 49.895022 m³ |
+| Coarse transfer, dt=0.125 s | 49.290753 m³ |
+| Signed transfer error (coarse - fine) | -245.233532 m³ |
+| Relative transfer error | -83.0938% |
+| Coarse timestep difference | 0.604270 m³ |
+| Coarse max per-cell residual | 1.727e-12 m³ |
+| Coarse closed total residual | 0 m³ |
+| Single-run coarse/fine wall time | 0.00613 / 0.08561 s |
+
+The roughly 14x timing ratio is a single small synthetic run, not a
+domain-wide performance result. The relatively small timestep sensitivity
+does not explain the large model discrepancy. The 100 m centre spacing
+and common-depth approximation may underrepresent early acceleration and
+localized hydraulic gradients; the fine reference also includes numerical
+diffusion. Do not tune an effective length to this one case and call it
+validated. Use multiple heads, durations, notch widths/lengths and roughness
+settings, held-out patches and time-series flux diagnostics to discriminate
+closure error, fine discretisation error and transient effects. The five
+tests pass numerical and rejection checks, not an accuracy gate.
