@@ -1,8 +1,6 @@
 # Isolated scientific pilot. No secrets, deployment or scheduled runs.
 name: Hydro survey pilot
 on:
-  push:
-    branches: [hydro/survey-validation-v1]
   workflow_dispatch:
     inputs:
       live_download:
@@ -25,24 +23,24 @@ jobs:
           python-version: '3.12'
       - name: Install pilot dependencies
         run: |
-          python -m pip install --only-binary=:all: numpy==2.2.6 pyproj==3.7.1 contourpy==1.3.3 rasterio==1.4.3
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/hydro.txt
           python -c 'import numpy, pyproj, contourpy, rasterio'
       - name: Test datum and coverage guards
         run: python -m unittest discover -s tests -p test_hydro_survey.py -v
       - name: Build baseline Solent pack
-        if: (github.event_name == 'workflow_dispatch' && inputs.live_download) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[survey-download]'))
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: python data/bathymetry.py --venue solent
       - name: Acquire bounded SurfZone sample and compare
-        if: (github.event_name == 'workflow_dispatch' && inputs.live_download) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[survey-download]'))
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: python data/hydro_survey.py --source tile
       - name: Record result
-        if: (github.event_name == 'workflow_dispatch' && inputs.live_download) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[survey-download]'))
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: |
           printf '## Survey comparison (ODN vs LAT, not absolute validation)\n\n```json\n' >> "$GITHUB_STEP_SUMMARY"
           cat out/hydro-survey/comparison.json >> "$GITHUB_STEP_SUMMARY"
           printf '\n```\n' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && ((github.event_name == 'workflow_dispatch' && inputs.live_download) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[survey-download]')))
+        if: always() && (github.event_name == 'workflow_dispatch' && inputs.live_download)
         with:
           name: hydro-survey-pilot-diagnostics
           path: |

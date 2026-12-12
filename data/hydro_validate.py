@@ -21,12 +21,14 @@ def metrics(obs,pred):
         raise ValueError("No valid pairs")
     delta=p-o
     os=np.linalg.norm(o,axis=1);ps=np.linalg.norm(p,axis=1)
-    strong=(os>=.2*KNOT)&(ps>=.2*KNOT)
+    established=os>=.5*KNOT
+    strong=established & (ps>1e-10)
     angle=np.degrees(np.arctan2(p[:,1]*o[:,0]-p[:,0]*o[:,1],np.sum(o*p,axis=1)))
     return {"pairs":len(o),"vector_rmse_kn":float(np.sqrt(np.mean(np.sum(delta**2,axis=1)))/KNOT),
         "speed_mae_kn":float(np.mean(abs(ps-os))/KNOT),
         "east_bias_kn":float(np.mean(delta[:,0])/KNOT),"north_bias_kn":float(np.mean(delta[:,1])/KNOT),
         "direction_pairs":int(strong.sum()),
+        "undefined_model_direction":int((established & ~strong).sum()),
         "median_direction_error_deg":float(np.median(abs(angle[strong]))) if strong.any() else None}
 
 def validate(csv_path,metadata):
@@ -36,8 +38,14 @@ def validate(csv_path,metadata):
         raise ValueError("Reviewed independent held-out observation metadata required")
     if metadata.get("units")!="m/s" or metadata.get("vector_reference")!="true_east_north" or metadata.get("velocity_type")!="depth_averaged":
         raise ValueError("Vectors must be depth averaged true east/north m/s")
+    if not csv_path.is_file() or csv_path.stat().st_size > 32*1024**2:
+        raise ValueError("Observation CSV must be a regular file at most 32 MiB")
     with csv_path.open() as f:
-        rows=list(csv.DictReader(f))
+        rows = []
+        for row in csv.DictReader(f):
+            if len(rows) >= 100000:
+                raise ValueError("Observation CSV exceeds 100000 rows")
+            rows.append(row)
     by_site={}; seen=set()
     for r in rows:
         key=(r["site_id"],r["time_utc"])
@@ -57,7 +65,7 @@ def validate(csv_path,metadata):
         result[site]=metrics(a[:,:2],a[:,2:])
     return {"status":"diagnostic only; release requires coverage, phase/reversal, sea-level and bias review",
             "metadata":metadata,"stations":result,
-            "targets":{"vector_rmse_kn":.3,"median_direction_error_deg":25},
+            "proposed_targets":{"speed_mae_kn":.2,"median_direction_error_deg":15,"min_observed_kn":.5},
             "note":"No automatic release decision; assess spring/neap, sites, holdout periods and uncertainty."}
 
 if __name__=="__main__":

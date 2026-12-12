@@ -1,8 +1,13 @@
 name: Hydro solver pilot
 on:
-  push:
-    branches: [hydro/solver-pilot-v1]
   workflow_dispatch:
+    inputs:
+      task:
+        description: Select tests alone or one bounded data job
+        required: true
+        type: choice
+        default: tests
+        options: [tests, forcing, real-bed, brightlingsea-bed, brightlingsea-forcing, parent-integration, gauge-archive]
 permissions:
   contents: read
 concurrency:
@@ -18,14 +23,16 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          python -m pip install --only-binary=:all: numpy==2.2.6 rasterio==1.4.3 pyproj==3.7.1 scipy==1.15.3
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/hydro.txt
           python -c 'import numpy, rasterio, pyproj, scipy'
           python -m unittest discover -s tests -p test_hydro_solver.py -v
           python -m unittest discover -s tests -p test_hydro_face_flow.py -v
           python -m unittest discover -s tests -p test_hydro_connectivity.py -v
           python -m unittest discover -s tests -p test_hydro_subcell_momentum.py -v
+          python -m unittest discover -s tests -p test_hydro_review.py -v
   forcing:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[forcing-pilot]')
+    needs: tests
+    if: inputs.task == 'forcing' && github.ref == 'refs/heads/hydro/solver-pilot-v1'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -34,8 +41,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          pip install --require-hashes -r requirements/stream.txt
-          pip install --only-binary=:all: pyproj==3.7.1
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/stream.txt -r requirements/hydro-projection.txt
       - name: Fetch bounded raw forcing only
         env:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.CMEMS_USERNAME }}
@@ -50,7 +56,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   real-bed:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[geometry-pilot]')
+    needs: tests
+    if: inputs.task == 'real-bed' && github.ref == 'refs/heads/hydro/solver-pilot-v1'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -59,7 +66,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          python -m pip install --only-binary=:all: numpy==2.2.6 pyproj==3.7.1 shapely==2.1.2 contourpy==1.3.3
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/hydro.txt
           python data/bathymetry.py --venue solent
           python data/bathymetry_quality.py --venue solent
           python data/hydro_solver_demo.py
@@ -73,7 +80,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   brightlingsea-bed:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[brightlingsea-pilot]')
+    needs: tests
+    if: inputs.task == 'brightlingsea-bed' && github.ref == 'refs/heads/hydro/solver-pilot-v1'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -82,7 +90,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          python -m pip install --only-binary=:all: numpy==2.2.6 pyproj==3.7.1 shapely==2.1.2 contourpy==1.3.3
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/hydro.txt
           python data/bathymetry.py --venue brightlingsea
           python data/bathymetry_quality.py --venue brightlingsea
           python data/hydro_solver_demo.py --pack out/bathymetry/brightlingsea --out out/brightlingsea/solver
@@ -94,7 +102,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   brightlingsea-forcing:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[brightlingsea-pilot]')
+    needs: tests
+    if: inputs.task == 'brightlingsea-forcing' && github.ref == 'refs/heads/hydro/solver-pilot-v1'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -103,8 +112,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          pip install --require-hashes -r requirements/stream.txt
-          pip install --only-binary=:all: pyproj==3.7.1
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/stream.txt -r requirements/hydro-projection.txt
       - name: Fetch bounded raw parent forcing
         env:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.CMEMS_USERNAME }}
@@ -119,7 +127,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   parent-integration:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[parent-pilot]')
+    needs: tests
+    if: inputs.task == 'parent-integration' && github.ref == 'refs/heads/hydro/solver-pilot-v1'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     strategy:
@@ -132,8 +141,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          pip install --require-hashes -r requirements/stream.txt
-          pip install --only-binary=:all: pyproj==3.7.1
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/stream.txt -r requirements/hydro-projection.txt
       - name: Run geoid-consistent historical parent integration
         env:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.CMEMS_USERNAME }}
@@ -150,7 +158,8 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
   gauge-archive:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[gauge-pilot]')
+    needs: tests
+    if: inputs.task == 'gauge-archive' && github.ref == 'refs/heads/hydro/solver-pilot-v1'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -159,7 +168,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          python -m pip install --only-binary=:all: numpy==2.2.6
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/hydro.txt
           python data/hydro_gauges.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

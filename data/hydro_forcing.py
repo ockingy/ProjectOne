@@ -1,5 +1,6 @@
 """Acquire a small research forcing subset. Never publish or use unaligned heights."""
 import argparse
+from datetime import datetime, timedelta
 import hashlib
 import json
 from pathlib import Path
@@ -30,7 +31,24 @@ def align_vertical(z,offset,source_datum,target_datum,provenance):
 
 DOMAINS={"solent":(-1.9,50.4,-.7,51.),"brightlingsea":(.45,51.45,1.65,52.10)}
 
+def bounded_window(start, end):
+    """At most 24 hours per explicit acquisition. Naive ISO inputs denote UTC."""
+    fmt = "%Y-%m-%dT%H:%M:%S"
+    values = []
+    for value in (start, end):
+        if not isinstance(value, str) or len(value) > 20:
+            raise ValueError("Require UTC seconds")
+        stamp = datetime.strptime(value.removesuffix("Z"), fmt)
+        if stamp.strftime(fmt) != value.removesuffix("Z"):
+            raise ValueError("Require ISO UTC seconds")
+        values.append(stamp)
+    if not timedelta(0) < values[1]-values[0] <= timedelta(days=1):
+        raise ValueError("Acquisition must cover more than zero and at most 24 hours")
+    return tuple(t.strftime(fmt) for t in values)
+
+
 def acquire(out,start,end,venue="solent"):
+    start, end = bounded_window(start, end)
     w,s,e,n=DOMAINS[venue]
     import copernicusmarine as cm
     out.mkdir(parents=True,exist_ok=True)
