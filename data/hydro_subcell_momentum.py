@@ -132,7 +132,8 @@ def run(bed,eta,duration,*,manning=.025,output_interval=10.,max_dt=.25,
         record={k:snap[k] for k in ("global_components","local_components",
             "multi_component_cells","interior_components","wet_area_m2","total_volume_m3")}
         record.update(time_s=float(target),thin_film_volume_m3=float(snap["film_volume_m3"].sum()),
-                      max_cell_mass_residual_m3=float(np.max(abs(residual))))
+                      max_cell_mass_residual_m3=float(np.max(abs(residual))),
+                      coarse_east_transfer_m3=e.tolist(),coarse_north_transfer_m3=n.tolist())
         if previous is not None:
             record["overlap_events"]=overlap_events(previous,snap["global_labels"])
         previous=snap["global_labels"];records.append(record)
