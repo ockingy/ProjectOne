@@ -43,3 +43,20 @@ energy leak); it cannot establish mass or energy conservation. No
 numerical validation claim. Next inspect NetCDF headers and time
 coordinates, collect SVN revision and build provenance. Separate
 lake-at-rest and moving-shoreline benchmarks still required.
+
+## Moving shoreline smoke run (owner screenshots, 22:13 UK time)
+Quarter Annulus rank-zero first NetCDF stack time coordinate shown
+through 432000 s, with 900 s increments in the displayed tail.
+The current Test_ParaBowl checkout failed on unsupported namelist
+entries nbins_veg_vert and nmarsh_types. Instead, an unmodified
+historical checkout was requested using SVN date 2023-08-15:
+https://columbia.vims.edu/schism/schism_verification_tests/Test_ParaBowl
+SVN reported revision 5317, local folder Test_ParaBowl_v511.
+Run command supplied: mpirun -np 4 ~/schism/build/bin/pschism_OLDIO_TVD-VL.
+Configuration screenshot shows rnday=6.111111111e-2 (88 min), dt=3 s.
+Final screenshot shows step 1760, time 5280 s, and "Run completed
+successfully" at 20261212, 221128.092. This establishes runtime
+completion, not analytic wet/dry accuracy. Fatal/nonfatal logs,
+output variables, reference comparison and conservation remain to
+be checked; do not mark G1/G4 acceptance gates complete yet.
+No production changes or data purchases.
