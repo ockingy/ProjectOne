@@ -11,18 +11,37 @@ from hydro_connectivity import FOUR, analyse, sample_cells
 LEVELS = (-1., 0., 1.)
 
 
-def triangulate(bed):
-    """20 m squares split SW to NE. Interpolate survey centres to mesh nodes."""
+def axes(bed, spacing):
+    """Pixel-edge indices. Refine entire strips approaching the -1 to +1 m band."""
+    if spacing not in ("bank", 10, 20):
+        raise ValueError("Expected bank, 10 or 20 m")
+    def axis(z):
+        step = 5 if spacing == 10 else 10
+        edges = np.arange(0, len(z)+1, step)
+        if spacing == "bank":
+            shallow = z.reshape(-1, step, z.shape[1]).max(axis=(1, 2)) >= -1
+            edges = np.sort(np.r_[edges, edges[:-1][shallow]+5])
+        return edges
+    return axis(bed), axis(bed.T)
+
+
+def triangulate(bed, spacing=20):
+    """Split SW to NE. Interpolate survey centres to mesh nodes."""
     ny, nx = bed.shape
+    rows, cols = axes(bed, spacing)
     padded = np.pad(bed, 1, mode="edge")
-    nodes = sum(padded[i:i+ny+1:10, j:j+nx+1:10] for i in (0, 1) for j in (0, 1))/4
+    nodes = sum(padded[np.ix_(rows+i, cols+j)] for i in (0, 1) for j in (0, 1))/4
     ids = np.arange(1, nodes.size+1).reshape(nodes.shape)
     sw, se, ne, nw = ids[:-1, :-1], ids[:-1, 1:], ids[1:, 1:], ids[1:, :-1]
     triangles = np.stack((sw, se, ne, sw, ne, nw), axis=-1).reshape(-1, 3)
     # Evaluate linear triangles back at original survey centres for topology QA.
-    y, x = np.indices(bed.shape)
-    i, j = y//10, x//10
-    a, b = (x % 10+.5)/10, (y % 10+.5)/10
+    def fractions(edges, size):
+        x = np.arange(size)+.5
+        idx = np.searchsorted(edges, x)-1
+        return idx, (x-edges[idx])/np.diff(edges)[idx]
+    i, b = fractions(rows, ny)
+    i, b = i[:, None], b[:, None]
+    j, a = fractions(cols, nx)
     surface = (nodes[i, j]*(1-np.maximum(a, b)) + nodes[i+1, j+1]*np.minimum(a, b)
                + nodes[i, j+1]*np.maximum(a-b, 0) + nodes[i+1, j]*np.maximum(b-a, 0))
     return nodes, ids, triangles, surface
@@ -43,21 +62,23 @@ def audit(cells, shape, bed, surface, level):
                 changed_area_m2=int(((before > 0) != (after > 0)).sum()*4))
 
 
-def candidate(cells, shape, origin, south, *, epsg, datum):
+def candidate(cells, shape, origin, south, *, epsg, datum, spacing=20, region="colne"):
     """Complete rectangular pilot patch. South cut indices are inclusive."""
     nr, nc = shape
-    if (epsg != 32631 or datum != "ODN" or min(shape) < 1 or nr*nc > 400
+    if (region not in ("colne", "solent") or epsg != (32631 if region == "colne" else 32630)
+            or datum != "ODN" or min(shape) < 1 or nr*nc > 400
             or not np.isfinite(origin).all() or len(origin) != 2
             or set(cells) != set(np.ndindex(shape))):
-        raise ValueError("Require complete UTM 31N ODN rectangle, at most 400 cells")
+        raise ValueError("Require complete regional UTM ODN rectangle, at most 400 cells")
     bed = np.block([[np.asarray(cells[r, c], float) for c in range(nc)] for r in range(nr)])
     if bed.shape != (50*nr, 50*nc) or not np.isfinite(bed).all():
         raise ValueError("Missing 2 m survey support")
-    nodes, ids, triangles, surface = triangulate(bed)
+    rows, cols = axes(bed, spacing)
+    nodes, ids, triangles, surface = triangulate(bed, spacing)
     start, end = south
     if not 0 <= start < end < ids.shape[1] or np.any(nodes[0, start:end+1] >= min(LEVELS)):
         raise ValueError("South cut needs continuous submerged nodes")
-    if np.any(bed[0, 10*start:10*end] >= min(LEVELS)):
+    if np.any(bed[0, cols[start]:cols[end]] >= min(LEVELS)):
         raise ValueError("South cut crosses surveyed shoal")
     checks = [audit(cells, shape, bed, surface, level) for level in LEVELS]
     if not all(row["matched"] for row in checks):
@@ -65,10 +86,10 @@ def candidate(cells, shape, origin, south, *, epsg, datum):
     ocean = ids[0, start:end+1]
     land = np.r_[ids[0, end:], ids[1:, -1], ids[-1, -2::-1],
                  ids[-2:0:-1, 0], ids[0, :start+1]]
-    lines = ["Colne pilot EPSG:32631 depth positive below ODN",
+    lines = [f"{region.title()} pilot EPSG:{epsg} depth positive below ODN",
              f"{len(triangles)} {nodes.size}"]
     for i, j in np.ndindex(nodes.shape):
-        lines.append(f"{ids[i,j]} {origin[0]+20*j:.3f} {origin[1]+20*i:.3f} {-nodes[i,j]:.9f}")
+        lines.append(f"{ids[i,j]} {origin[0]+2*cols[j]:.3f} {origin[1]+2*rows[i]:.3f} {-nodes[i,j]:.9f}")
     lines.extend(f"{t} 3 {a} {b} {c}" for t, (a,b,c) in enumerate(triangles, 1))
     lines.extend(["1", str(len(ocean)), str(len(ocean)), *map(str, ocean),
                   "1", str(len(land)), f"{len(land)} 0", *map(str, land)])
