@@ -3,6 +3,11 @@ on:
   push:
     branches: [hydro/geometry-topology-v1]
   workflow_dispatch:
+    inputs:
+      live_download:
+        description: 'Explicitly download real EMODnet data for research'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -26,17 +31,21 @@ jobs:
           python -m unittest discover -s tests -p test_hydro_geometry.py -v
           python -m unittest discover -s tests -p test_bathymetry.py -v
       - name: Build Solent baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: |
           python data/bathymetry.py --venue solent
           python data/bathymetry_quality.py --venue solent
       - name: Evaluate static water-level scenarios
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: python data/hydro_geometry.py
       - name: Record geometry report
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: |
           printf '## Static geometry only (not tidal predictions)\n\n```json\n' >> "$GITHUB_STEP_SUMMARY"
           cat out/hydro-geometry/geometry-report.json >> "$GITHUB_STEP_SUMMARY"
           printf '\n```\n' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         with:
           name: solent-geometry-experimental
           path: out/hydro-geometry/
