@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-z77Ih5jBFH2yF/WNYM0jfP3FCTNEZIjRzG4WL4/PabA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-MfmDsbfeoig01I8aTqnKA90NNEoLibaPK77h2/u3Jd0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1006,7 +1006,7 @@ html.signed #gate{display:none}
 
 <script>
 'use strict';
-const VERSION = '1.27.3';
+const VERSION = '1.27.4';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -2144,7 +2144,7 @@ function render(c, rem){
    Pre-start: line across the screen, course side up, framed on the line and the boat.
    Racing: turned so the mean wind blows from the top, framed on the whole beat (or the next mark downwind). */
 const view = {k:null, cx:null, cy:null, uz:1, mode:'COURSE', modeT:0, peekUntil:0, hits:[], anchor:null, markKey:null, markPos:null, anim:null};
-const lay = k => k === 'surveyODN' ? S.layers?.surveyODN === true : !S.layers || S.layers[k] !== false;
+const lay = k => !S.layers || S.layers[k] !== false;
 function cssVar(n){ return getComputedStyle(document.body).getPropertyValue(n).trim(); }
 function implNow(){ return lastImpl && Date.now() - lastImpl.t < 90000 ? lastImpl.w : null; }
 function arrowHead(ctx, x, y, dx, dy, s){ const px = -dy, py = dx; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dx*s + px*s*0.6, y - dy*s + py*s*0.6); ctx.lineTo(x - dx*s - px*s*0.6, y - dy*s - py*s*0.6); ctx.closePath(); ctx.fill(); }
