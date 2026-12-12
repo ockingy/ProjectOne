@@ -95,7 +95,7 @@ def analyse(cells,shape,level):
 
 
 def sample_cells(archives,grid):
-    """Exact inverse UTM -> BNG at 2 m centres, no filling unknown samples."""
+    """Checked bilinear inverse CRS at 2 m centres, no filling unknown samples."""
     import rasterio
     from rasterio.warp import transform_bounds
     from pyproj import Transformer
@@ -123,8 +123,21 @@ def sample_cells(archives,grid):
                 nc=min(10,nx-c);left=x0+c*100;right=left+nc*100
                 relevant=[(b,a) for b,(l,s,e,n),a in sources if l<right and e>left and s<top and n>bottom]
                 if not relevant:empty+=nr*nc;continue
-                x,y=np.meshgrid(left+1+2*np.arange(nc*N),bottom+1+2*np.arange(nr*N))
-                bx,by=inverse.transform(x,y);a=np.full(x.shape,np.nan,np.float32);owned=np.zeros(x.shape,bool)
+                gx,gy=np.meshgrid(left+100*np.arange(nc+1),bottom+100*np.arange(nr+1))
+                cx,cy=inverse.transform(gx,gy)
+                def interpolate(z,f):
+                    u=f[None,None,None,:];v=f[None,:,None,None]
+                    return ((1-v)*((1-u)*z[:-1,:-1][:,None,:,None]+u*z[:-1,1:][:,None,:,None])+
+                            v*((1-u)*z[1:,:-1][:,None,:,None]+u*z[1:,1:][:,None,:,None])).reshape(nr*len(f),nc*len(f))
+                f=np.array([.25,.75])
+                qx=left+(np.arange(nc)[:,None]+f).ravel()*100
+                qy=bottom+(np.arange(nr)[:,None]+f).ravel()*100
+                xx,yy=np.meshgrid(qx,qy);ex,ey=inverse.transform(xx,yy)
+                if max(np.max(np.abs(interpolate(cx,f)-ex)),np.max(np.abs(interpolate(cy,f)-ey)))>.01:
+                    raise ValueError('Coordinate approximation exceeds 1 cm at check points')
+                f=(np.arange(N)+.5)/N
+                bx,by=interpolate(cx,f),interpolate(cy,f)
+                a=np.full(bx.shape,np.nan,np.float32);owned=np.zeros(bx.shape,bool)
                 for b,src in relevant:
                     ix=np.floor((bx-b.left)/2).astype(np.int32);iy=np.floor((b.top-by)/2).astype(np.int32)
                     m=(ix>=0)&(ix<src.shape[1])&(iy>=0)&(iy<src.shape[0])
@@ -149,7 +162,7 @@ def build(archives,grid,out,levels):
     report={'status':'experimental static geometry only; no navigation or currents','datum':'ODN','shape':shape,
         'sample_spacing_m':2,'row_order':'south_to_north','port_order':['west','east','south','north'],
         **info,'levels':[],'limitations':['Only 100% sampled cells; excluded cells unknown, not dry.',
-        'Nearest native raster samples on 2 m UTM centres; mixed survey dates and filled gaps retained.',
+        'Nearest native raster samples on 2 m UTM centres; bilinear CRS checked at four interior points per cell to 1 cm. Mixed survey dates and filled gaps retained.',
         'No diagonal links or interpolation of unsampled strips. Enclosed means in sampled geometry at this hypothetical level only.',
         'Unknown-contact components are not verified sea-connected. Level slices have independent node IDs; no dynamic mass transfer across levels.',
         'No datum conversion, actual tide, minimum navigable depth, hydraulic calibration or production use.']}
