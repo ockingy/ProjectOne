@@ -62,13 +62,14 @@ def audit(cells, shape, bed, surface, level):
                 changed_area_m2=int(((before > 0) != (after > 0)).sum()*4))
 
 
-def candidate(cells, shape, origin, south, *, epsg, datum, spacing=20):
+def candidate(cells, shape, origin, south, *, epsg, datum, spacing=20, region="colne"):
     """Complete rectangular pilot patch. South cut indices are inclusive."""
     nr, nc = shape
-    if (epsg != 32631 or datum != "ODN" or min(shape) < 1 or nr*nc > 400
+    if (region not in ("colne", "solent") or epsg != (32631 if region == "colne" else 32630)
+            or datum != "ODN" or min(shape) < 1 or nr*nc > 400
             or not np.isfinite(origin).all() or len(origin) != 2
             or set(cells) != set(np.ndindex(shape))):
-        raise ValueError("Require complete UTM 31N ODN rectangle, at most 400 cells")
+        raise ValueError("Require complete regional UTM ODN rectangle, at most 400 cells")
     bed = np.block([[np.asarray(cells[r, c], float) for c in range(nc)] for r in range(nr)])
     if bed.shape != (50*nr, 50*nc) or not np.isfinite(bed).all():
         raise ValueError("Missing 2 m survey support")
@@ -85,7 +86,7 @@ def candidate(cells, shape, origin, south, *, epsg, datum, spacing=20):
     ocean = ids[0, start:end+1]
     land = np.r_[ids[0, end:], ids[1:, -1], ids[-1, -2::-1],
                  ids[-2:0:-1, 0], ids[0, :start+1]]
-    lines = ["Colne pilot EPSG:32631 depth positive below ODN",
+    lines = [f"{region.title()} pilot EPSG:{epsg} depth positive below ODN",
              f"{len(triangles)} {nodes.size}"]
     for i, j in np.ndindex(nodes.shape):
         lines.append(f"{ids[i,j]} {origin[0]+2*cols[j]:.3f} {origin[1]+2*rows[i]:.3f} {-nodes[i,j]:.9f}")

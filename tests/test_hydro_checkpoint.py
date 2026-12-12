@@ -10,6 +10,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"data"))
 
 @unittest.skipUnless(find_spec("scipy"), "Requires SciPy")
 class MeshTests(unittest.TestCase):
+    def test_venue_zone_pair(self):
+        from hydro_colne_mesh import candidate
+        cells = {(0, 0): np.full((50, 50), -3.)}
+        args = (cells, (1, 1), (620000, 5625000), (0, 5))
+        for region, epsg in [("colne", 32630), ("solent", 32631), ("unknown", 32630)]:
+            with self.assertRaises(ValueError):
+                candidate(*args, region=region, epsg=epsg, datum="ODN")
+        grid, qa = candidate(*args, region="solent", epsg=32630, datum="ODN")
+        self.assertIn("Solent pilot EPSG:32630", grid)
+        self.assertEqual(len(qa["open_nodes"]), 6)
+
     def test_strips(self):
         from hydro_colne_mesh import axes, triangulate
         y, x = np.indices((50, 100))

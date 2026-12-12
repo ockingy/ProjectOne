@@ -29,12 +29,12 @@ def cell_stats(a):
     return count, wet, lo, hi
 
 
-def audit(inventory, output):
+def audit(inventory, output, *, targets=TARGETS):
     paths = [Path(s.strip()) for s in inventory.read_text().splitlines()
              if s.startswith('  ') and s.strip().lower().endswith('.zip')]
-    if len(paths) != 15 or len(set(paths)) != 15:
-        raise ValueError('Expected 15 unique archive paths from the tile inventory')
-    expected = {f'SurfZone_DEM_2019_{t}_2m.tif'.lower(): t for t in TARGETS}
+    if not 1 <= len(targets) <= 50 or len(paths) != len(targets) or len(set(paths)) != len(paths):
+        raise ValueError('Expected one unique archive per target')
+    expected = {f'SurfZone_DEM_2019_{t}_2m.tif'.lower(): t for t in targets}
     seen = set()
     origins = set()
     results = []
@@ -83,7 +83,7 @@ def audit(inventory, output):
                     full_all_below_minus1_cells=int((full & (wet[0]==2500)).sum()),
                     metadata_companion_count=len(metadata)))
                 print(tile, 'valid %', round(results[-1]['valid_percent'],2), flush=True)
-    if seen != set(TARGETS):
+    if seen != set(targets):
         raise ValueError('Missing target tiles')
     report = dict(status='Native survey coverage only; no datum, licence, connectivity or mesh approval',
         levels_m_raw=list(LEVELS), horizontal_crs='EPSG:27700', pixel_m=2, block_m=100,

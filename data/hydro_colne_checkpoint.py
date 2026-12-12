@@ -47,8 +47,8 @@ def metadata(paths):
     return counts, features
 
 
-def footprint(x, y, nx, ny):
-    return shapely.Polygon([BNG.transform(x+100*j, y+100*i)
+def footprint(x, y, nx, ny, transform=BNG):
+    return shapely.Polygon([transform.transform(x+100*j, y+100*i)
                             for j, i in [(0, 0), (nx, 0), (nx, ny), (0, ny)]])
 
 
@@ -72,7 +72,7 @@ def geometry(z):
                           for level in LEVELS})
 
 
-def svg(path, title, grid, palette, legend, detail, overlay=""):
+def svg(path, title, grid, palette, legend, detail, overlay="", credit=""):
     h, w = grid.shape
     scale = min(940/w, 660/h)
     body = []
@@ -88,7 +88,8 @@ def svg(path, title, grid, palette, legend, detail, overlay=""):
 <g transform="translate(30 90) scale({scale})">
 <g shape-rendering="crispEdges">{''.join(body)}</g>{overlay}</g>
 <text x="30" y="784" font-size="16">{legend}</text>
-<text x="30" y="820" font-size="14">© Environment Agency copyright and/or database right 2019. All rights reserved. Research only.</text>
+<text x="30" y="816" font-size="14">© Environment Agency copyright and/or database right 2019. All rights reserved. Research only.</text>
+<text x="30" y="838" font-size="13">{credit}</text>
 </g></svg>""")
 
 
@@ -133,47 +134,58 @@ def run(inventory, audit, out):
         np.savez(reg, x0=X0+23500, y0=Y0+12300, count=np.zeros((10, 10)), epsg=32631, step_m=100)
         cells, _, source = sample_cells(local, reg)
     result = dict(index=counts, source=source, windows={})
-    for name, (i, j, nr, nc) in WINDOWS.items():
-        x, y = X0+100*j, Y0+100*i
-        patch = {(a, b): cells[i-123+a, j-235+b] for a, b in np.ndindex(nr, nc)}
-        bed = np.block([[patch[a, b] for b in range(nc)] for a in range(nr)]).astype(float)
-        poly = footprint(x, y, nc, nr)
-        groups = {}
-        for key, geom in features:
-            if geom.intersects(poly):
-                groups.setdefault(key, []).append(geom.intersection(poly))
-        summary = dict(window=WINDOWS[name], origin=[x, y], samples=bed.size,
-                       source_m2={k: shapely.union_all(v).area for k, v in groups.items()},
-                       unclassified_m2=poly.difference(shapely.union_all(sum(groups.values(), []))).area,
-                       survey=geometry(bed))
-        result["windows"][name] = summary
-        for spacing in (20, "bank", 10):
-            rows, cols = axes(bed, spacing)
-            cut = tuple(np.searchsorted(cols, [50, 200]))
-            try:
-                grid, qa = candidate(patch, (nr, nc), (x, y), cut, epsg=32631,
-                                     datum="ODN", spacing=spacing)
-            except ValueError as exc:
-                summary[str(spacing)] = dict(rejected=str(exc))
-                continue
-            prefix = out/f"{name}-{spacing}"
-            prefix.with_suffix(".gr3").write_text(grid)
-            nodes, ids, triangles, surface = triangulate(bed, spacing)
-            summary[str(spacing)] = dict(**geometry(surface), checks=qa["checks"],
-                                         nodes=nodes.size, elements=len(triangles))
-            if spacing == "bank":
-                lines = "".join(f"M{l} {len(bed)-a}H{r}V{len(bed)-b}Z"
-                                for a, b in zip(rows, rows[1:]) for l, r in zip(cols, cols[1:]))
-                lines += "".join(f"M0 {len(bed)-b}H{bed.shape[1]}" for b in rows)
-                lines += "".join(f"M{r} 0V{len(bed)}" for r in cols)
-                overlay = f'<path d="{lines}" stroke="#17324c" stroke-width=".16" fill="none"/>'
-                overlay += f'<path d="M50 {len(bed)}H200" stroke="#c02b56" stroke-width="1.5"/>'
-                svg(prefix.with_suffix(".svg"), f"Colne · {name} · mesh over survey",
-                    np.searchsorted(LEVELS, bed, side="right"),
-                    ["#6fb4ce", "#a4e1da", "#ead7aa", "#b9aa91"],
-                    "Blue below −1 m  ·  Mint −1 to 0  ·  Sand 0 to +1  ·  Brown above +1 m ODN  ·  Red artificial cut",
-                    f"UTM 31N SW {x} E, {y} N · {nc*100} × {nr*100} m", overlay)
+    for name, window in WINDOWS.items():
+        inspect_patch(result, name, window, cells, source, features, out)
     (out/"qa.json").write_text(json.dumps(result, indent=2, allow_nan=False))
+
+
+def inspect_patch(result, name, window, cells, source, features, out, *,
+                  region="colne", offset=(123, 235), cut_m=(100, 400), credit=""):
+    i, j, nr, nc = window
+    epsg = source["epsg"]
+    r, c = i-offset[0], j-offset[1]
+    x, y = source["x0"]+100*c, source["y0"]+100*r
+    if any((r+a, c+b) not in cells for a, b in np.ndindex(nr, nc)):
+        result["windows"][name] = dict(window=window, rejected="Missing 2 m support")
+        return
+    patch = {(a, b): cells[r+a, c+b] for a, b in np.ndindex(nr, nc)}
+    bed = np.block([[patch[a, b] for b in range(nc)] for a in range(nr)]).astype(float)
+    poly = footprint(x, y, nc, nr, Transformer.from_crs(epsg, 27700, always_xy=True))
+    groups = {}
+    for key, geom in features:
+        if geom.intersects(poly):
+            groups.setdefault(key, []).append(geom.intersection(poly))
+    summary = dict(window=window, origin=[x, y], samples=bed.size,
+                   source_m2={k: shapely.union_all(v).area for k, v in groups.items()},
+                   unclassified_m2=poly.difference(shapely.union_all(sum(groups.values(), []))).area,
+                   survey=geometry(bed))
+    result["windows"][name] = summary
+    for spacing in (20, "bank", 10):
+        rows, cols = axes(bed, spacing)
+        cut = tuple(np.searchsorted(2*cols, cut_m))
+        try:
+            grid, qa = candidate(patch, (nr, nc), (x, y), cut, epsg=epsg,
+                                 datum="ODN", spacing=spacing, region=region)
+        except ValueError as exc:
+            summary[str(spacing)] = dict(rejected=str(exc))
+            continue
+        prefix = out/f"{name}-{spacing}"
+        prefix.with_suffix(".gr3").write_text(grid)
+        nodes, ids, triangles, surface = triangulate(bed, spacing)
+        summary[str(spacing)] = dict(**geometry(surface), checks=qa["checks"],
+                                     nodes=nodes.size, elements=len(triangles))
+        if spacing == "bank":
+            lines = "".join(f"M{l} {len(bed)-a}H{r}V{len(bed)-b}Z"
+                            for a, b in zip(rows, rows[1:]) for l, r in zip(cols, cols[1:]))
+            lines += "".join(f"M0 {len(bed)-b}H{bed.shape[1]}" for b in rows)
+            lines += "".join(f"M{r} 0V{len(bed)}" for r in cols)
+            overlay = f'<path d="{lines}" stroke="#17324c" stroke-width=".16" fill="none"/>'
+            overlay += f'<path d="M{cols[cut[0]]} {len(bed)}H{cols[cut[1]]}" stroke="#c02b56" stroke-width="1.5"/>'
+            svg(prefix.with_suffix(".svg"), f"{region.title()} · {name} · mesh over survey",
+                np.searchsorted(LEVELS, bed, side="right"),
+                ["#6fb4ce", "#a4e1da", "#ead7aa", "#b9aa91"],
+                "Blue below −1 m  ·  Mint −1 to 0  ·  Sand 0 to +1  ·  Brown above +1 m ODN  ·  Red artificial cut",
+                f"UTM {epsg%100}N SW {x} E, {y} N · {nc*100} × {nr*100} m", overlay, credit)
 
 
 if __name__ == "__main__":
