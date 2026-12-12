@@ -1,4 +1,5 @@
 import sys, unittest
+from importlib.util import find_spec
 from pathlib import Path
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
@@ -68,14 +69,12 @@ class FaceFlowTests(unittest.TestCase):
                 Network(l,s,a,b,k,connected=known)
         with self.assertRaises(ValueError):
             Network(l,[[0.,1.],[2.,2.]],[0],[1],[[1.],[1.]],connected=[True])
-        # Differing storage capacities cannot contain the equilibrium within
-        # the declared range if one cell is at its lowest allowable volume?
-        # In a shared stage range the equilibrium is always in range.
-        # Out-of-range input must nevertheless fail before exchanging mass.
+        # Out-of-range input must fail before exchanging mass.
         m=self.network()
         with self.assertRaises(ValueError):m.step([1.,30000.],10.)
         with self.assertRaises(ValueError):m.step(m.volume([1.,1.]),0.)
 
+    @unittest.skipIf(find_spec('rasterio') is None, 'Dedicated solver CI installs rasterio')
     def test_sampled_geometry_couples_to_flow(self):
         from hydro_subgrid import curves
         from hydro_face_geometry import face_curves
