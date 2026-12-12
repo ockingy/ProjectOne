@@ -2,10 +2,22 @@
 # them from sailhack.com next to the app. Weekly, by hand (Actions -> Build venue maps -> Run workflow),
 # and when data/venues.json changes on main. A push only builds new or changed venues (a full build is
 # ~45 minutes of the private repo's Actions allowance); builder changes are picked up by the next weekly run.
+# Land detail (towns, roads, built-up areas, clubs; data/build_detail.py -> venues/detail/) is rebuilt on the first
+# weekly run of each month (~30 minutes), or by hand with part=detail and, optionally, a list of venue ids.
 name: Build venue maps
 on:
   schedule: [{cron: '0 3 * * 1'}]
   workflow_dispatch:
+    inputs:
+      part:
+        description: 'maps = shoreline and buoys, detail = towns, roads and clubs, both'
+        type: choice
+        options: [maps, detail, both]
+        default: maps
+      venues:
+        description: 'detail only: venue ids, comma separated (empty = all)'
+        required: false
+        default: ''
   push:
     branches: [main]
     paths: ['data/venues.json']
@@ -17,30 +29,46 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with: {python-version: '3.12'}
       - run: pip install --require-hashes -r requirements/coast.txt
+      - name: What to build
+        id: part
+        env: {PART: "${{ inputs.part }}"}
+        run: |
+          maps=1; detail=0
+          case "$PART" in detail) maps=0; detail=1;; both) detail=1;; esac
+          if [ "${{ github.event_name }}" = schedule ] && [ "$(date +%-d)" -le 7 ]; then detail=1; fi
+          echo "maps=$maps" >> "$GITHUB_OUTPUT"; echo "detail=$detail" >> "$GITHUB_OUTPUT"
       - name: Download OSM land polygons (~900 MB, cached for a week)
+        if: steps.part.outputs.maps == '1'
         id: week
         run: echo "w=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - if: steps.part.outputs.maps == '1'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: land.zip
           key: land-${{ steps.week.outputs.w }}
-      - run: test -s land.zip || curl -fL --retry 3 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
+      - if: steps.part.outputs.maps == '1'
+        run: test -s land.zip || curl -fL --retry 3 -o land.zip https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip
       - name: Build venue maps (on a push, only new or changed venues)
+        if: steps.part.outputs.maps == '1'
         env: {CHANGED_ONLY: "${{ github.event_name == 'push' && '1' || '' }}"}
         run: python -u data/build_venues.py "$PWD/land.zip"
+      - name: Build land detail (towns, roads, clubs)
+        if: steps.part.outputs.detail == '1'
+        env: {VENUES: "${{ inputs.venues }}"}
+        run: python -u data/build_detail.py "$VENUES"
       - name: Commit changed venue files
         run: |
           git config user.name 'sailhack-bot'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
           git add venues
           if git diff --cached --quiet; then echo 'No changes'; exit 0; fi
-          git commit -m 'Venue maps: weekly rebuild from OpenStreetMap'
+          git commit -m 'Venue maps: rebuild from OpenStreetMap'
           for i in 1 2 3 4; do   # other workflows commit to the same branch: rebase on theirs and retry
             git push origin HEAD:${{ github.ref_name }} && exit 0
             sleep $((i * 5)); git pull --rebase origin ${{ github.ref_name }} || exit 1

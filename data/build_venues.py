@@ -153,8 +153,28 @@ def unchanged(v, path):
            (v['name'], v.get('area', ''), v['bbox'], v.get('ref'), bool(v.get('inland')))
 
 
+def detail_entry(vid):
+    """dv (hash) and dkb of the venue's land detail file (towns, roads, clubs; data/build_detail.py), if it has one."""
+    try:
+        raw = open(os.path.join(OUT, 'detail', vid + '.json'), 'rb').read()
+    except OSError:
+        return {}
+    return {'dv': hashlib.sha1(raw).hexdigest()[:10], 'dkb': len(raw) // 1024 + 1}
+
+
 def index_entry(v, text):
-    return {k: v.get(k) for k in ('id', 'name', 'area', 'bbox', 'ref', 'region', 'covers')} | {'inland': bool(v.get('inland')), 'quality': v.get('quality', 'good')} | {'kb': len(text) // 1024 + 1, 'v': hashlib.sha1(text.encode()).hexdigest()[:10]}
+    return {k: v.get(k) for k in ('id', 'name', 'area', 'bbox', 'ref', 'region', 'covers')} | {'inland': bool(v.get('inland')), 'quality': v.get('quality', 'good')} | {'kb': len(text) // 1024 + 1, 'v': hashlib.sha1(text.encode()).hexdigest()[:10]} | detail_entry(v['id'])
+
+
+def refresh_index_detail():
+    """Update dv/dkb in venues/index.json after the detail files change, leaving everything else as built."""
+    path = os.path.join(OUT, 'index.json')
+    idx = json.load(open(path))
+    for e in idx['venues']:
+        e.pop('dv', None); e.pop('dkb', None)
+        e.update(detail_entry(e['id']))
+    with open(path, 'w') as f:
+        json.dump(idx, f, separators=(',', ':'))
 
 
 def main():
