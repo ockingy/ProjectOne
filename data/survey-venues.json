@@ -1,0 +1,4 @@
+{
+  "_comment": "Venues whose DEFRA SurfZone ODN preview pack has been reviewed (coverage, attribution, registration). Shared by data/survey_preview*.py, the release workflow and the app (SURVEY_VENUES, kept in sync by tests). Add a venue only with its reviewed pack in data/survey-packs/.",
+  "venues": ["brightlingsea", "solent"]
+}

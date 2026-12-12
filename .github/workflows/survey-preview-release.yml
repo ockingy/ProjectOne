@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       venue:
-        type: choice
-        options: [solent, brightlingsea]
+        description: "A reviewed survey venue id from data/survey-venues.json, or all (only with pack empty)"
+        type: string
         required: true
       pack:
         description: "Optional base64 derived pack from survey_preview_transfer.py (never raw tiles). Empty: use the reviewed pack in data/survey-packs/"
@@ -39,7 +39,9 @@ jobs:
           VENUE: ${{ inputs.venue }}
         run: |
           stage=data/survey-packs
+          if ! [[ "$VENUE" =~ ^[a-z0-9_-]{1,40}$ ]]; then echo "Invalid venue"; exit 1; fi
           if [ -n "$SURVEY_PACK" ]; then
+            [ "$VENUE" != all ] || { echo "A base64 pack is for one venue"; exit 1; }
             python data/survey_preview_transfer.py import --venue "$VENUE"
             stage=out/survey-preview
           fi

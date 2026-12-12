@@ -19,7 +19,7 @@ REGIONS = {
     "East Riding of Yorkshire Coastal Monitoring Programme": "Data/image courtesy of the East Riding of Yorkshire Coastal Monitoring Programme. Data available under East Riding of Yorkshire Council.",
     "Southwest Regional Coastal Monitoring Programme": "Data/image courtesy of the Southwest Regional Coastal Monitoring Programme. Data available under Teignbridge District Council.",
 }
-SUPPORTED = {"solent", "brightlingsea"}
+SUPPORTED = frozenset(json.loads((b.ROOT/"data/survey-venues.json").read_text())["venues"])
 NOTICE = "Survey elevation relative to ODN (Newlyn), not chart datum or present water depth. Experimental; not for navigation."
 SAMPLE = 10
 N = 100 // SAMPLE
@@ -177,14 +177,14 @@ def stage(venue,bbox,m,mean,credit,used,out):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--tiles",type=Path,required=True)
-    p.add_argument("--venues",nargs="+",default=["solent","brightlingsea"])
+    p.add_argument("--venues",nargs="+",required=True,help="venue ids, or all (every reviewed survey venue)")
     p.add_argument("--out",type=Path,default=Path("out/survey-preview"))
     a=p.parse_args()
     tiles,ignored=inventory(a.tiles)
     cfg={v["id"]:v for v in json.loads((b.ROOT/"data/venues.json").read_text())["venues"]}
     results=[]
-    for id in a.venues:
-        if id not in SUPPORTED:raise ValueError('Only reviewed Solent/Brightlingsea pilots are supported')
+    for id in (sorted(SUPPORTED) if a.venues==["all"] else a.venues):
+        if id not in SUPPORTED:raise ValueError('Not a reviewed survey venue (add it to data/survey-venues.json after review): '+id)
         v=cfg[id]
         if v.get("inland"):raise ValueError("Inland venue")
         box=v["bbox"];m=geometry(box)
