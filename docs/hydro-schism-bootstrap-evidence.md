@@ -33,3 +33,13 @@ velocity solution with the documented benchmark reference, and run
 separate lake-at-rest and wetting/drying benchmarks. G1 is not yet
 closed; G4 analytical/physical QA remains open. No regional forecast,
 new data download by CI, application integration, or deployment.
+
+## Follow-up diagnostics (owner screenshot, 21:59 UK time)
+Both rank-local nonfatal files report maximum Kriging point count 3 and
+maximum Kriging matrix inversion error 0. No additional warning text
+is visible. total.out contains only the column header (time, volume,
+mass, potential and kinetic energy, total energy, friction loss and
+energy leak); it cannot establish mass or energy conservation. No
+numerical validation claim. Next inspect NetCDF headers and time
+coordinates, collect SVN revision and build provenance. Separate
+lake-at-rest and moving-shoreline benchmarks still required.
