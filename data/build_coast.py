@@ -19,8 +19,8 @@ sys.path.insert(0, os.path.join(ROOT, 'data'))
 OUT = os.path.join(ROOT, 'out', 'coast')
 REGION = (-11.0, 49.0, 2.1, 61.0)   # west, south, east, north: UK, Ireland, Isle of Man, Channel Islands
 DLAT, DLON = 0.1, 0.15
-TOL = 0.00008
-MIN_AREA = 2e-7
+TOL = 0.000015
+MIN_AREA = 3e-8
 CHUNK = 1.0                        # Overpass query size in degrees
 BUOY_BUDGET = 25 * 60              # seconds of Overpass time per run; after that, last week's buoys are kept
 CREDIT = '© OpenStreetMap contributors'
@@ -76,7 +76,7 @@ def land_cells(zip_path):
             g = unary_union(shapely.clip_by_rect(geoms[hit], *b))
             if g.is_empty:
                 continue
-            if g.area >= DLAT * DLON * 0.9999:
+            if g.area >= DLAT * DLON - MIN_AREA:
                 full += 1                      # all land: no coastline to show
                 continue
             cells[(i, j)] = g
