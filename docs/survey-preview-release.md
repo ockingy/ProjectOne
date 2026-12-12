@@ -166,3 +166,14 @@ map and the venue preview, at the 45 listed English venues. Every other venue
 still shows EMODnet LAT. A sailor who turned the switch off keeps it off. The
 two datums are still never combined, and the ODN−LAT offset stays descriptive
 only, never a datum conversion.
+
+## Extra SurfZone tiles, 12 Dec 2026
+
+The owner's whole-English-coast download added 553 SurfZone tiles. Against the
+45 venue boxes only 13 tiles are new, at 11 venues. Rebuilt with the code
+unchanged, four packs gain eligible cells and are updated here: Camel (+2),
+Coquet (+615), Fylde (+1,519) and North Norfolk (+1,252). No cell was lost, and
+only 16 edge cells changed value (more samples reached the 90% rule). The other
+seven venues gained tiles that add no eligible 100 m cell, so their packs are
+left as released. Credits are unchanged. Barry, East Lothian and Solway still
+have no usable SurfZone coverage (it covers England only).
