@@ -158,3 +158,11 @@ coarse data is weakest (Portishead 95 cells, Torridge 212, Dee 120,
 Morecambe 108). Phone screenshots of Portishead, Fylde, Torridge, Lowestoft,
 Tees and Whitstable show the 2 m ODN contour on the OSM shoreline, and
 offline reload keeps the ODN pack (Tees, Torridge).
+
+## ODN survey on by default, 12 Dec 2026 (v1.27.4)
+
+At the owner's request the DEFRA survey switch now defaults on, in the race
+map and the venue preview, at the 45 listed English venues. Every other venue
+still shows EMODnet LAT. A sailor who turned the switch off keeps it off. The
+two datums are still never combined, and the ODN−LAT offset stays descriptive
+only, never a datum conversion.
