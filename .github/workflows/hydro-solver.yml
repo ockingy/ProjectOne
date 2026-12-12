@@ -21,6 +21,7 @@ jobs:
           python -m pip install --only-binary=:all: numpy==2.2.6 rasterio==1.4.3 pyproj==3.7.1
           python -c 'import numpy, rasterio, pyproj'
           python -m unittest discover -s tests -p test_hydro_solver.py -v
+          python -m unittest discover -s tests -p test_hydro_face_flow.py -v
   forcing:
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[forcing-pilot]')
     runs-on: ubuntu-latest
