@@ -1,7 +1,10 @@
 name: Hydro geometry pilot
 on:
+  pull_request:
+    paths: ['data/hydro_geometry.py', 'data/bathymetry*.py', 'tests/test_hydro_geometry.py', '.github/workflows/hydro-geometry.yml']
   push:
-    branches: [hydro/geometry-topology-v1]
+    branches: [main]
+    paths: ['data/hydro_geometry.py', 'data/bathymetry*.py', 'tests/test_hydro_geometry.py', '.github/workflows/hydro-geometry.yml']
   workflow_dispatch:
     inputs:
       live_download:
