@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-MfmDsbfeoig01I8aTqnKA90NNEoLibaPK77h2/u3Jd0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-9vRz5h2pZ4tHnPOXNsZV7nOeSl2GNBKUlKqun2+Jr4s='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -207,6 +207,7 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 .zm button.fit{font-size:13px;letter-spacing:.04em;opacity:.45}
 .zm button.fit small{font-size:11px;font-weight:800;margin-top:2px}
 .zm button.fit.on{opacity:1;background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.zm button.uk{font-size:15px;letter-spacing:.04em}
 body.contrast .zm button{border-width:3px;opacity:1}
 .pvwrap{position:relative}
 .pvwrap .zm{top:auto;bottom:28px;transform:none}
@@ -252,7 +253,8 @@ body.contrast #qTack .set{color:var(--good)}
 #markSheet .unitseg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
 #markSheet .unitseg button{min-height:48px;font-size:16px}
 #msList li.cur span{color:var(--good)}
-#qPing .ping{min-height:72px}
+#qPing .ping{min-height:60px;font-size:20px}
+#qPing .ping small{font-size:11px}
 body.tab-view main{padding-bottom:0}
 .vtimer{display:flex;justify-content:space-between;align-items:center;margin:4px 2px;gap:6px}
 .vtimer .t{font-size:min(14vw,64px);line-height:1}
@@ -281,7 +283,12 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   #scr-view .col-b{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-bottom:4px}
   #scr-view .tiles3{grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);flex:1;min-height:0}
   #scr-view .tile{display:flex;flex-direction:column;justify-content:center;min-height:0;overflow:hidden}
-  #scr-view #qPing{flex:1;grid-auto-rows:1fr}
+  /* ping buttons: a fixed, thumb-sized height; the live tiles above take the rest of the column */
+  #scr-view #qPing{flex:0 0 auto;grid-auto-rows:clamp(60px,16vh,110px)}
+}
+/* phone on its side with the ping buttons up: the three live tiles go in one row so the numbers stay readable */
+@media (orientation: landscape) and (min-width: 500px) and (max-height: 500px){
+  #scr-view .col-b:has(#qPing:not([hidden])) .tiles3{grid-template-columns:repeat(3,1fr)}
   /* tack buttons showing: tiles go in one row so they keep their size, the buttons take the rest */
   #scr-view .col-b:has(#qTack:not([hidden])) .tiles3{grid-template-columns:repeat(3,1fr);grid-auto-rows:auto;flex:0 0 auto}
   #scr-view .col-b:has(#qTack:not([hidden])) .tile .num{font-size:min(3.6vw,32px,9vh)}
@@ -335,7 +342,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
   .tbar button{min-height:44px;font-size:14px}
   .tbar{margin:2px 0 4px}
   #timer{font-size:min(8vw,32px)} #timer.long{font-size:min(6.5vw,27px)}
-  #qPing .ping{min-height:52px}
+  #qPing .ping{min-height:52px;font-size:18px}
   #chips{margin:0 0 4px} #chips button{min-height:40px;font-size:12px} #chips button small{font-size:9px;margin-top:0}
   #qTack button{min-height:50px;font-size:16px}
   #tackBanner{font-size:20px;padding:4px}
@@ -344,7 +351,7 @@ table.tdt input{font-size:15px;padding:6px;text-align:center}
 @media (orientation: portrait) and (max-height: 700px){
   #chips button{min-height:38px;font-size:12px} #chips button small{font-size:9px;margin-top:0}
   #qTack button{min-height:48px;font-size:16px} #qTack button small{font-size:10px}
-  #qPing .ping{min-height:54px;font-size:19px}
+  #qPing .ping{min-height:52px;font-size:18px}
 }
 @media (max-width: 360px){
   .pill{font-size:12px;padding:4px 6px}
@@ -474,7 +481,7 @@ html.signed #gate{display:none}
     <button id="chTacks" data-pro="Tacks and laylines">TACKS<small>not set</small></button>
     <button id="chSetup" aria-label="Setup checklist">SETUP<small>0/4 set</small></button>
   </div>
-  <div class="mapwrap"><canvas id="viewCanvas"></canvas><div class="zm" id="vZoom" hidden><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" class="fit" aria-label="Back to the automatic zoom">FIT</button></div><div id="tackBanner" hidden></div><div id="venueBanner" hidden><span id="vbTxt"></span><button id="vbSave" class="vn-go">RETRY</button><button id="vbNo" aria-label="Not now">✕</button></div><div id="pvBanner" class="vbanner" hidden><span>Not at the water yet? See your venue</span><button id="pvbGo" class="vn-go">PREVIEW</button><button id="pvbNo" aria-label="Not now">✕</button></div></div>
+  <div class="mapwrap"><canvas id="viewCanvas"></canvas><div class="zm" id="vZoom" hidden><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" class="fit" aria-label="Back to the automatic zoom">FIT</button><button data-z="uk" class="uk" aria-label="Zoom out to the whole UK">UK</button></div><div id="tackBanner" hidden></div><div id="venueBanner" hidden><span id="vbTxt"></span><button id="vbSave" class="vn-go">RETRY</button><button id="vbNo" aria-label="Not now">✕</button></div><div id="pvBanner" class="vbanner" hidden><span>Not at the water yet? See your venue</span><button id="pvbGo" class="vn-go">PREVIEW</button><button id="pvbNo" aria-label="Not now">✕</button></div></div>
  </div>
  <div class="col-b">
   <div id="vStatus">ping both ends</div>
@@ -805,6 +812,7 @@ html.signed #gate{display:none}
     <p class="hint" style="margin:0 0 8px">Where SailHack's maps and tide data come from. None of it is for navigation: check it against your chart.</p>
     <div class="src-list">
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Shoreline and buoys</b><div class="hint" style="margin-top:2px">© OpenStreetMap contributors, including OpenSeaMap. Open Database Licence: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></div></div>
+      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Zoomed-out UK map</b><div class="hint" style="margin-top:2px">Coastline from Natural Earth (public domain): <a href="https://www.naturalearthdata.com" target="_blank" rel="noopener">naturalearthdata.com</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tidal stream and tide times (tide AUTO)</b><div class="hint" style="margin-top:2px">Generated using E.U. Copernicus Marine Service Information: North West Shelf physics forecast (NWSHELF_ANALYSISFORECAST_PHY_004_013). <a href="https://marine.copernicus.eu/user-corner/service-commitments-and-licence" target="_blank" rel="noopener">Copernicus Marine licence</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>DEFRA SurfZone survey elevations (optional preview)</b><div class="hint" style="margin-top:2px">© Environment Agency copyright and/or database right 2019. All rights reserved. Data/image courtesy of the Channel Coastal Observatory. Data available under New Forest District Council. <a href="https://environment.data.gov.uk/dataset/77e6f743-d708-4909-a80f-9510b7dbaa16" target="_blank" rel="noopener">Source</a> · <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence</a>. Resampled to 100 m by SailHack. Elevation relative to ODN, NOT chart datum or present water depth; not for navigation. See the venue preview for pack-specific credits.</div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Seabed depths (preview)</b><div class="hint" style="margin-top:2px">Created by EMODnet (<a href="https://emodnet.ec.europa.eu/en/" target="_blank" rel="noopener">emodnet.ec.europa.eu</a>), owned by the EU and licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Resampled to 100 m and quantised by SailHack. Depths are below chart datum (LAT), not today's water depth. Not yet validated: not for navigation.</div></div>
@@ -1006,7 +1014,7 @@ html.signed #gate{display:none}
 
 <script>
 'use strict';
-const VERSION = '1.27.4';
+const VERSION = '1.28.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -2143,7 +2151,8 @@ function render(c, rem){
 /* ---------------- RACE map ----------------
    Pre-start: line across the screen, course side up, framed on the line and the boat.
    Racing: turned so the mean wind blows from the top, framed on the whole beat (or the next mark downwind). */
-const view = {k:null, cx:null, cy:null, uz:1, mode:'COURSE', modeT:0, peekUntil:0, hits:[], anchor:null, markKey:null, markPos:null, anim:null};
+const view = {k:null, cx:null, cy:null, uz:1, mode:'COURSE', modeT:0, peekUntil:0, hits:[], anchor:null, markKey:null, markPos:null, anim:null,
+  ctrW:null, north:false, ukGo:false, touchT:0, kAuto:null, fr:null};   // ctrW: a dragged-to centre (world metres) instead of following the boat
 const lay = k => !S.layers || S.layers[k] !== false;
 function cssVar(n){ return getComputedStyle(document.body).getPropertyValue(n).trim(); }
 function implNow(){ return lastImpl && Date.now() - lastImpl.t < 90000 ? lastImpl.w : null; }
@@ -2172,7 +2181,6 @@ function renderView(c, rem, up){
   const g = c.g, racing = RC.leg !== 'PRE';
   const lineSet = !!g;
   $('qPing').hidden = racing || !!(L.pin && L.boat);
-  $('vTiles').hidden = !$('qPing').hidden;
   renderSetup(c, racing);
   $('nextMarkBtn').hidden = !racing || W.marks.length < 2;
   setText($('qPingPin').querySelector('small'), L.pin ? 'PORT END ✓' : 'PORT END');
@@ -2181,7 +2189,8 @@ function renderView(c, rem, up){
   // world reference: the pin once the line is set, otherwise the first fix
   if (!g && !view.anchor && fixFresh()) view.anchor = {lat:fix.lat, lon:fix.lon};
   const ref = g ? g.ref : view.anchor;
-  $('vZoom').hidden = !ref; $('vZoom').classList.toggle('row', h < 200); zoomUI($('vZoom'), view.uz);
+  $('vZoom').hidden = !ref; $('vZoom').classList.toggle('row', h < 200 || h < 290 && w > h);
+  { const sp = view.k ? Math.min(w, h)/view.k : 0; zoomUI($('vZoom'), view.uz, sp > 5000 ? Math.round(sp/1000) + 'km' : ''); }
   if (!ref) {
     ctx.fillStyle = col.muted; ctx.font = '700 16px system-ui,sans-serif';
     ctx.fillText('Waiting for GPS…', w/2, h/2);
@@ -2198,7 +2207,10 @@ function renderView(c, rem, up){
   // frame: uy = screen up, ux = screen right, O = fixed origin (grid is anchored to it)
   const wr = windRef();
   // always wind-up; until the wind is set, fall back to the line's course side, then north
-  let uy = wr != null ? {x:Math.sin(wr*D2R), y:Math.cos(wr*D2R)} : g ? g.n : {x:0, y:1};
+  // zoomed out past about 40 km the map turns north up, so the coast looks like a chart (back to wind-up under 25 km)
+  const spanPrev = view.k ? Math.min(w, h)/view.k : 0;
+  if (spanPrev > 40000) view.north = true; else if (spanPrev < 25000) view.north = false;
+  let uy = view.north ? {x:0, y:1} : wr != null ? {x:Math.sin(wr*D2R), y:Math.cos(wr*D2R)} : g ? g.n : {x:0, y:1};
   const ux = {x:uy.y, y:-uy.x};
   const O = g ? {x:(g.P.x + g.B.x)/2, y:(g.P.y + g.B.y)/2} : {x:0, y:0};
   const fx = p => (p.x - O.x)*ux.x + (p.y - O.y)*ux.y, fy = p => (p.x - O.x)*uy.x + (p.y - O.y)*uy.y;
@@ -2256,22 +2268,37 @@ function renderView(c, rem, up){
   let y0 = Math.min(...pts.map(p => p.y)) - pad, y1 = Math.max(...pts.map(p => p.y)) + pad;
   const minSpan = 24; if (x1 - x0 < minSpan) { const m = (x0 + x1)/2; x0 = m - minSpan/2; x1 = m + minSpan/2; } if (y1 - y0 < minSpan) { const m = (y0 + y1)/2; y0 = m - minSpan/2; y1 = m + minSpan/2; }
   const mL = 34, mR = racing && RC.leg === 'UP' && lay('strip') ? 62 : 30, mT = racing && RC.leg === 'UP' ? 86 : 58, mB = 34;
-  const kT = Math.min((w - mL - mR)/(x1 - x0), (h - mT - mB)/(y1 - y0), 10)*view.uz;
+  const kAuto = Math.min((w - mL - mR)/(x1 - x0), (h - mT - mB)/(y1 - y0), 10);
+  // furthest out: the whole of the UK and Ireland (about 850 x 1,250 km) with room to spare
+  const kUK = Math.min((w - 40)/UK_SPAN.x, (h - 40)/UK_SPAN.y);
+  view.kAuto = kAuto;
+  if (view.ukGo) { view.ukGo = false; view.uz = kUK/kAuto; view.ctrW = ovXY(UK_MID, ref); view.north = true; view.k = null; }
+  view.uz = Math.max(view.uz, kUK*0.7/kAuto);
+  if (view.uz >= 0.999) view.ctrW = null;   // back at (or inside) the automatic framing: follow the boat again
+  // the far view springs back to the boat after a minute untouched once the countdown is running or racing
+  if (view.uz < 1 && (T.running || racing) && view.k && Math.min(w, h)/view.k > 25000 && now - view.touchT > 60000) { view.uz = 1; view.ctrW = null; }
+  const kT = kAuto*view.uz;
   let cxT = (x0 + x1)/2 - (mR - mL)/2/kT, cyT = (y0 + y1)/2 + (mT - mB)/2/kT;
-  if (view.uz > 1 && bowW) {   // zoomed in: never lose the boat off the edge
+  if (view.ctrW) { cxT = fx(view.ctrW); cyT = fy(view.ctrW); }
+  else if (view.uz > 1 && bowW) {   // zoomed in: never lose the boat off the edge
     const bx = fx(bowW), by = fy(bowW), hx = Math.max(0, (w/2 - 70)/kT), hy = Math.max(0, (h/2 - 70)/kT);
     cxT = Math.min(bx + hx, Math.max(bx - hx, cxT)); cyT = Math.min(by + hy, Math.max(by - hy, cyT));
   }
   if (view.k == null || kT < view.k*0.98) view.k = kT; else view.k += (kT - view.k)*0.15;
-  view.cx = view.cx == null ? cxT : view.cx + (cxT - view.cx)*0.25;
-  view.cy = view.cy == null ? cyT : view.cy + (cyT - view.cy)*0.25;
+  const snap = view.ctrW || view.frKey !== view.north;   // dragging, or the frame just turned: no easing
+  view.cx = view.cx == null || snap ? cxT : view.cx + (cxT - view.cx)*0.25;
+  view.cy = view.cy == null || snap ? cyT : view.cy + (cyT - view.cy)*0.25;
+  view.frKey = view.north;
   const k = view.k, cx = view.cx, cy = view.cy;
+  view.fr = {O, ux, uy, k};
+  // how far out: span of the narrow side in metres; far fades venue detail out and the UK outline in (20 -> 35 km)
+  const span = Math.min(w, h)/k, far = Math.min(1, Math.max(0, (span - 20000)/15000));
   const S2 = p => ({x:w/2 + (fx(p) - cx)*k, y:h/2 - (fy(p) - cy)*k});
   const vec = v => ({x:v.x*ux.x + v.y*ux.y, y:-(v.x*uy.x + v.y*uy.y)});
   const onScreen = (P, m) => P.x > m && P.x < w - m && P.y > m && P.y < h - m;
 
   // background grid, fixed to the frame
-  let step = [10, 25, 50, 100, 250, 500, 1000, 2000, 5000].find(m => m*k >= Math.min(w, h)/7) || 5000;
+  let step = [10, 25, 50, 100, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000].find(m => m*k >= Math.min(w, h)/7) || 200000;
   if (lay('grid')) {
     ctx.strokeStyle = hc ? 'rgba(0,0,0,.16)' : 'rgba(160,190,215,.13)'; ctx.lineWidth = 1;
     const fxa = cx - w/2/k, fxb = cx + w/2/k, fya = cy - h/2/k, fyb = cy + h/2/k;
@@ -2284,12 +2311,15 @@ function renderView(c, rem, up){
   }
 
   // venue map: shoreline and buoys under everything else
-  if (venue || coastN()) drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen});
-  if (TD.on && TD.mode === 'auto' && lay('stream')) drawStream({ctx, w, h, S2, ref, vec, onScreen});
+  if (far > 0 && lay('land')) drawUK({ctx, dpr, w, h, k, cx, cy, O, ux, uy, ref, hc, far});
+  if ((venue || coastN()) && far < 1) drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen, far, span});
+  if (far >= 1) { ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('© OpenStreetMap · Natural Earth', 8, h - 10); ctx.textAlign = 'center'; }
+  if (far > 0.4) drawVenueDots({ctx, w, h, S2, ref, hc, col, onScreen, span, racing});
+  if (TD.on && TD.mode === 'auto' && lay('stream') && span < 25000) drawStream({ctx, w, h, S2, ref, vec, onScreen});
 
   // wind ladder: rungs square to the wind now, every 100 m (or the grid step), upwind only
   const wNow = implNow() ?? wr;
-  if (racing && RC.leg === 'UP' && lay('ladder') && wNow != null) {
+  if (racing && RC.leg === 'UP' && lay('ladder') && wNow != null && !far) {
     const sp = Math.max(100, step), wu = {x:Math.sin(wNow*D2R), y:Math.cos(wNow*D2R)}, rd = {x:wu.y, y:-wu.x};
     const anc = target || O, diag = (w + h)/k;
     ctx.strokeStyle = hc ? 'rgba(0,60,140,.35)' : 'rgba(120,165,210,.38)'; ctx.lineWidth = 1.3;
@@ -2305,7 +2335,7 @@ function renderView(c, rem, up){
 
   // start line: red until the gun; once racing a thin faint line with no labels
   const transit = L.club && L.club.type === 'transit';
-  if (phL) {
+  if (phL && span < 4000) {   // further out the placeholder line just sits on the boat
     const A = S2(phL.a), B = S2(phL.b);
     ctx.strokeStyle = col.muted; ctx.lineWidth = 3; ctx.setLineDash([8, 7]); ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke(); ctx.setLineDash([]);
@@ -2410,7 +2440,7 @@ function renderView(c, rem, up){
     ctx.beginPath(); ctx.arc(M.x, M.y, 9, 0, Math.PI*2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = col.fg; ctx.font = '800 12px system-ui,sans-serif';
     ctx.fillText(RC.leg === 'DOWN' ? shortName(W.mark.name).toUpperCase() : 'MARK 1', M.x, M.y - 18);
-  } else if (ph && (racing || peek)) {
+  } else if (ph && (racing || peek) && span < 4000) {
     const M = S2(ph);
     ctx.strokeStyle = col.muted; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
     ctx.beginPath(); ctx.arc(M.x, M.y, 13, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
@@ -2419,7 +2449,7 @@ function renderView(c, rem, up){
     view.hits.push({x:M.x, y:M.y, r:36, fn:openMarkSheet});
   }
   // pre-start: mark 1 as an arrow on the edge of the screen; tap to peek at the whole course
-  if (!racing && !peek && target && !(mk && onScreen(S2(mk), 10))) {
+  if (!racing && !peek && target && !far && !(mk && onScreen(S2(mk), 10))) {
     const T0 = S2(target), dx = T0.x - w/2, dy = T0.y - h/2, l = Math.hypot(dx, dy) || 1, ex = dx/l, ey = dy/l;
     const tx = Math.abs(ex) > 1e-3 ? (w/2 - 24)/Math.abs(ex) : Infinity, ty = Math.abs(ey) > 1e-3 ? (h/2 - 24)/Math.abs(ey) : Infinity, t = Math.min(tx, ty);
     const ax = w/2 + ex*t, ay = h/2 + ey*t, set = !!mk;
@@ -2454,7 +2484,14 @@ function renderView(c, rem, up){
     ctx.fillStyle = col.muted; arrowHead(ctx, ax + nv.x*11, ay + nv.y*11, nv.x, nv.y, 10);
     ctx.font = '800 10px system-ui,sans-serif'; ctx.fillText('N', ax - nv.x*6, ay - nv.y*6);
   }
-  if (wr == null) {
+  if (view.north) {
+    const txt = 'NORTH UP · zoomed out · FIT for the boat';
+    ctx.font = '700 12px system-ui,sans-serif';
+    const tw = ctx.measureText(txt).width + 20, bx = w/2, by = 18;   // top: the bottom edge has the credits and scale
+    ctx.fillStyle = hc ? 'rgba(255,255,255,.9)' : 'rgba(10,20,32,.85)'; ctx.strokeStyle = col.accent; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(bx - tw/2, by - 12, tw, 24, 12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = col.accent; ctx.fillText(txt, bx, by + 1);
+  } else if (wr == null) {
     const txt = (g ? 'LINE UP' : 'NORTH UP') + ' · tap to set wind';
     ctx.font = '700 12px system-ui,sans-serif';
     const tw = ctx.measureText(txt).width + 20, bx = w/2, by = h - 18;
@@ -2560,6 +2597,7 @@ function renderView(c, rem, up){
     ctx.globalAlpha = 1;
   }
 
+  if (far > 0) { ctx.globalAlpha = far; ctx.strokeStyle = col.accent; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(bow.x, bow.y, 26, 0, Math.PI*2); ctx.stroke(); ctx.globalAlpha = 1; }
   // boat shape: bow at the computed bow position, pointing along the heading
   const f = vec(dirW || uy), fl = Math.hypot(f.x, f.y) || 1;
   const fwd = {x:f.x/fl, y:f.y/fl}, stb = {x:-fwd.y, y:fwd.x};
@@ -2643,7 +2681,15 @@ function preReadouts(c, rem, up){
   const vt = $('vTime'), vb = $('vBurn'), vd = $('vDist'), vs = $('vStatus'), g = c.g;
   setText($('vCap1'), 'To line'); setText($('vCap2'), 'Burn'); setText($('vCap3'), 'SOG');
   setText(vd, fixFresh() ? spd(sog()) : '--'); setText($('vDistSub'), UNITS[S.units].l + (cog() != null ? ' · ' + deg(cog()) : ''));
-  if (!g) { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), ''); setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), ''); setText(vs, L.pin || L.boat ? 'ping the other end' : 'ping both ends as you sail past them'); setCls(vs, ''); return; }
+  if (!g) {   // no line yet: live boat data while you sail to the ends (to the end you've pinged, heading, GPS)
+    const one = L.pin || L.boat, ok = fixFresh(), dd = one && ok ? toXY(one, fix) : null, h = cog();
+    setText($('vCap1'), one ? (L.pin ? 'To pin' : 'To boat end') : 'Heading'); setText($('vCap2'), 'GPS'); setCls(vt, 'num'); setCls(vb, 'num');
+    if (one) { setText(vt, dd ? fmtDist(Math.hypot(dd.x, dd.y)) : '--'); setText($('vTimeSub'), dd ? deg(brgOf(dd.x, dd.y)) : ''); }
+    else { setText(vt, ok && h != null && sog() > 0.3 ? deg(h) : '--'); setText($('vTimeSub'), ok ? (sog() > 0.3 ? 'over ground' : 'start moving') : 'waiting for GPS'); }
+    setText(vb, ok ? '±' + Math.round(fix.acc) + 'm' : '--'); setCls(vb, 'num ' + (!ok ? '' : fix.acc <= 10 ? 'good' : fix.acc <= 25 ? 'warn' : 'bad'));
+    setText($('vBurnSub'), !ok ? 'no fix' : fix.acc <= 10 ? 'good to ping' : fix.acc <= 25 ? 'ping slowly' : 'wait to ping');
+    setText(vs, one ? 'ping the other end' : 'ping both ends as you sail past them'); setCls(vs, ''); return;
+  }
   if (c.d == null) { setText(vt, '--'); setCls(vt, 'num'); setText($('vTimeSub'), 'waiting for GPS'); setText(vb, '--'); setCls(vb, 'num'); setText($('vBurnSub'), ''); setText(vs, 'waiting for GPS'); setCls(vs, ''); return; }
   const beyond = c.along < 0 ? '◀ outside pin' : c.along > g.len ? 'outside boat ▶' : (Math.abs(c.d)/S.boatLen).toFixed(1) + ' BL';
   if (c.d > 0 && c.outside) { setText(vt, '+' + lineM(c.d)); setCls(vt, 'num warn'); }
@@ -2977,17 +3023,21 @@ const ZOOMS = ['COURSE', 'BOAT', 'LINE'];
 /* Map zoom: + / − buttons and a two-finger pinch. The zoom is a multiplier on the automatic framing, so the
    map keeps following the boat; FIT puts it back to 1. */
 const ZMIN = 0.25, ZMAX = 16, zClamp = z => Math.min(ZMAX, Math.max(ZMIN, z));
-function zoomUI(box, z){
-  const f = box.querySelector('.fit'), on = Math.abs(z - 1) > 0.01;
+// the race map goes much further out (render() stops it at the whole UK)
+const zClampR = z => Math.min(ZMAX, Math.max(1e-6, z));
+function zoomUI(box, z, far){
+  const f = box.querySelector('.fit'), on = Math.abs(z - 1) > 0.01 || !!far;
   f.classList.toggle('on', on);
-  const t = on ? 'FIT|' + (z >= 1 ? (Math.round(z*10)/10) + '×' : '1/' + Math.round(1/z) + '×') : 'FIT';
+  const t = far ? 'FIT|' + far : on ? 'FIT|' + (z >= 1 ? (Math.round(z*10)/10) + '×' : '1/' + Math.round(1/z) + '×') : 'FIT';
   if (f.dataset.t !== t) { f.dataset.t = t; f.innerHTML = ''; const [a, b] = t.split('|'); f.append(a); if (b) { const s = document.createElement('small'); s.textContent = b; f.append(s); } }
 }
-function zoomButtons(box, get, set){
+function zoomButtons(box, get, set, clamp = zClamp){
   box.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     e.stopPropagation(); buzz(20);
-    const z = get(); set(b.dataset.z === 'in' ? zClamp(z*1.6) : b.dataset.z === 'out' ? zClamp(z/1.6) : 1, null);
+    const z = get(), st = z < 0.3 ? 2 : 1.6;   // bigger steps once well out, so the whole UK is a few taps away
+    if (b.dataset.z === 'uk') return set('uk');
+    set(b.dataset.z === 'in' ? clamp(z*st) : b.dataset.z === 'out' ? clamp(z/st) : 1, null);
   });
 }
 // two fingers pinch (zoom about the middle of the fingers), one finger drags if pan is given
@@ -3009,9 +3059,23 @@ function pinchPan(cv, {zoom, pan}){
   // a drag or pinch is not a tap
   cv.addEventListener('click', e => { if (cv._pinched) { e.stopImmediatePropagation(); cv._pinched = false; } }, true);
 }
-zoomButtons($('vZoom'), () => view.uz, z => { view.uz = z; renderNow(); });
-pinchPan($('viewCanvas'), {zoom:f => { view.uz = zClamp(view.uz*f); renderNow(); }});
-$('zoomBtn').onclick = () => { view.mode = ZOOMS[(ZOOMS.indexOf(view.mode) + 1) % ZOOMS.length]; view.modeT = Date.now(); view.uz = 1; buzz(30); renderNow(); };
+zoomButtons($('vZoom'), () => view.uz, z => {
+  view.touchT = Date.now();
+  if (z === 'uk') view.ukGo = true; else { view.uz = z; if (z === 1) view.ctrW = null; }
+  renderNow();
+}, zClampR);
+// pinch to zoom; once zoomed out past the automatic framing, one finger drags the map (FIT brings the boat back)
+pinchPan($('viewCanvas'), {
+  zoom:f => { view.touchT = Date.now(); view.uz = zClampR(view.uz*f); renderNow(); },
+  pan:(dx, dy) => {
+    view.touchT = Date.now();
+    const fr = view.fr; if (!fr || view.uz >= 1 || view.cx == null) return;
+    const c = view.ctrW || {x:fr.O.x + view.cx*fr.ux.x + view.cy*fr.uy.x, y:fr.O.y + view.cx*fr.ux.y + view.cy*fr.uy.y};
+    const sx = -dx/fr.k, sy = dy/fr.k;
+    view.ctrW = {x:c.x + sx*fr.ux.x + sy*fr.uy.x, y:c.y + sx*fr.ux.y + sy*fr.uy.y};
+    renderNow();
+  }});
+$('zoomBtn').onclick = () => { view.mode = ZOOMS[(ZOOMS.indexOf(view.mode) + 1) % ZOOMS.length]; view.modeT = Date.now(); view.uz = 1; view.ctrW = null; buzz(30); renderNow(); };
 $('toolsBtn').onclick = () => {
   setText($('finishBtn'), RC.leg !== 'PRE' || (T.running && remMs() <= 0) ? '🏁 FINISH RACE' : '↺ RESET');
   $('recallBtn').hidden = !(RC.leg !== 'PRE' || T.running);
@@ -4039,20 +4103,78 @@ function drawBuoy(ctx, b, X, Y, hc, small){
     ctx.strokeStyle = '#000'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(X - 3, Y - 3); ctx.lineTo(X + 3, Y + 3); ctx.moveTo(X + 3, Y - 3); ctx.lineTo(X - 3, Y + 3); ctx.stroke();
   }
 }
-function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen}){
+/* ---------------- the whole UK, for the zoomed-out race map ----------------
+   app/uk-outline.json: Natural Earth 1:10m land (public domain), cut to the UK and Ireland and simplified to about
+   200 m by tools/uk_outline.py. About 45 KB; sw.js keeps it with the app so it works offline. Past ~20 km across it
+   fades in as the venue shoreline, seabed, buoys and tide arrows fade out (they'd be unreadable and slow that far out). */
+const UK_MID = {lat:55.3, lon:-4.3}, UK_SPAN = {x:900e3, y:1300e3};
+let ukOut = null, ukCache = null, dotCache = null;
+// lat/lon -> world metres about ref, east-west scaled at the point's own latitude so Scotland isn't stretched when
+// you start in the Solent (within a few km of ref this is the same as toXY)
+const ovXY = (p, ref) => ({x:(p.lon - ref.lon)*D2R*R*Math.cos(p.lat*D2R), y:(p.lat - ref.lat)*D2R*R});
+async function ukLoad(){
+  try { const r = await fetch(new URL('uk-outline.json', location.href).href); if (r.ok) { ukOut = await r.json(); ukCache = null; } } catch (e) {}
+}
+function ukPath(ref){
+  if (!ukOut) return null;
+  const key = ref.lat.toFixed(5) + ',' + ref.lon.toFixed(5);
+  if (ukCache && ukCache.key === key) return ukCache.path;
+  const q = ukOut.q, path = new Path2D();
+  for (const r of ukOut.rings) {
+    let lo = r[0], la = r[1];
+    for (let i = 0; i < r.length; i += 2) {
+      if (i) { lo += r[i]; la += r[i + 1]; }
+      const P = ovXY({lat:la/q, lon:lo/q}, ref); i ? path.lineTo(P.x, P.y) : path.moveTo(P.x, P.y);
+    }
+    path.closePath();
+  }
+  ukCache = {key, path}; return path;
+}
+function drawUK({ctx, dpr, w, h, k, cx, cy, O, ux, uy, ref, hc, far}){
+  const path = ukPath(ref); if (!path) return;
+  const a = k*ux.x, c = k*ux.y, e = w/2 - k*(ux.x*O.x + ux.y*O.y + cx), b = -k*uy.x, d = -k*uy.y, f = h/2 + k*(uy.x*O.x + uy.y*O.y + cy);
+  ctx.save(); ctx.setTransform(dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f); ctx.globalAlpha = far;
+  ctx.fillStyle = hc ? 'rgba(60,90,60,.2)' : 'rgba(95,138,108,.28)'; ctx.fill(path, 'nonzero');
+  ctx.strokeStyle = hc ? 'rgba(30,60,30,.75)' : 'rgba(140,180,150,.6)'; ctx.lineWidth = 1.2/k; ctx.stroke(path);
+  ctx.restore();
+}
+// venues as dots on the far map, named where there's room; before the start a tap opens that venue's preview
+function drawVenueDots({ctx, w, h, S2, ref, hc, col, onScreen, span, racing}){
+  if (!venueIdx) return;
+  const key = ref.lat.toFixed(5) + ',' + ref.lon.toFixed(5) + '|' + venueIdx.venues.length;
+  if (!dotCache || dotCache.key !== key) dotCache = {key, list:venueIdx.venues.map(v => ({v, W:ovXY({lat:(v.bbox[1] + v.bbox[3])/2, lon:(v.bbox[0] + v.bbox[2])/2}, ref)}))};
+  const put = [], tap = !racing && !T.running;
+  ctx.font = '700 11px system-ui,sans-serif'; ctx.textBaseline = 'middle';
+  for (const {v, W} of dotCache.list) {
+    const P = S2(W); if (!onScreen(P, 4)) continue;
+    const here = venue && venue.id === v.id;
+    ctx.fillStyle = here ? col.accent : v.inland ? (hc ? '#2a6f3b' : '#7fd49b') : (hc ? '#0b4f8a' : '#8cc4ff');
+    ctx.beginPath(); ctx.arc(P.x, P.y, here ? 5 : 3.5, 0, Math.PI*2); ctx.fill();
+    if (tap) view.bhits.push({x:P.x, y:P.y, r:18, fn:() => openVenuePreview(v.id)});
+    // names only where they don't collide, and only once zoomed in to a region
+    if (span < 450e3) {
+      const tw = ctx.measureText(v.name).width;
+      if (put.some(o => Math.abs(o.x - P.x) < (o.tw + tw)/2 + 8 && Math.abs(o.y - P.y) < 15) || P.x + 8 + tw > w - 4) continue;
+      put.push({x:P.x + 8 + tw/2, y:P.y, tw});
+      ctx.fillStyle = col.muted; ctx.textAlign = 'left'; ctx.fillText(v.name, P.x + 8, P.y); ctx.textAlign = 'center';
+    }
+  }
+  ctx.textBaseline = 'alphabetic';
+}
+function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen, far = 0, span = 0}){
   // world metres -> screen, the same mapping as S2(), so the shore rotates and zooms with the race map
   const a = k*ux.x, c = k*ux.y, e = w/2 - k*(ux.x*O.x + ux.y*O.y + cx);
   const b = -k*uy.x, d = -k*uy.y, f = h/2 + k*(uy.x*O.x + uy.y*O.y + cy);
-  const sb = venue && sbSelected(venue.id), sbOn = !!sb && drawSeabed(ctx, sb, [dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f], S2, onScreen, k, hc, ref);
+  const sb = venue && sbSelected(venue.id), sbOn = !!sb && far < 1 && drawSeabed(ctx, sb, [dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f], S2, onScreen, k, hc, ref, 1 - far);
   if (lay('land')) {
     ctx.save();
-    ctx.setTransform(dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f);
+    ctx.setTransform(dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f); ctx.globalAlpha = 1 - far;
     ctx.fillStyle = hc ? 'rgba(60,90,60,.16)' : 'rgba(95,138,108,.24)';
     ctx.strokeStyle = hc ? 'rgba(30,60,30,.7)' : 'rgba(140,180,150,.55)'; ctx.lineWidth = 1.2/k;
     const lp = landPaths(ref); ctx.fill(lp.fill, 'nonzero'); ctx.stroke(lp.edge);
     ctx.restore();
   }
-  if (lay('buoys')) {
+  if (lay('buoys') && span < 12000) {   // further out there are hundreds and they hide the coast
     const vis = [];
     for (const bu of allBuoys()) { const P = S2(toXY(bu, ref)); if (onScreen(P, -10)) vis.push([bu, P]); }
     const names = vis.length <= 14;
@@ -5063,22 +5185,22 @@ function sbLabel(ctx, txt, x, y, hc){
   ctx.lineWidth = 3; ctx.strokeStyle = hc ? 'rgba(255,255,255,.85)' : 'rgba(6,18,31,.85)'; ctx.strokeText(txt, x, y);
   ctx.fillStyle = hc ? '#003a66' : '#cfe9f2'; ctx.fillText(txt, x, y);
 }
-function drawSeabed(ctx, p, T, S2, onScreen, k, hc, ref){
+function drawSeabed(ctx, p, T, S2, onScreen, k, hc, ref, fade = 1){
   const sp = sbPaths(p, ref), on = lay('seabed'), lines = lay('contours');
-  if (!on && !lines) return false;
-  ctx.save(); ctx.setTransform(...T);
+  if (!on && !lines || fade <= 0) return false;
+  ctx.save(); ctx.setTransform(...T); ctx.globalAlpha = fade;
   if (on) {   // grid metres -> world metres -> screen; image pixel (i, j) is grid metres (100 i, 100 (ny - j))
     const A = sp.A, s = p.m.step_m;
     ctx.transform(A.a*s, A.b*s, -A.c*s, -A.d*s, A.e + A.c*p.m.ny*s, A.f + A.d*p.m.ny*s);
-    ctx.globalAlpha = hc ? 0.4 : 0.3; ctx.imageSmoothingEnabled = k*s < 6; ctx.drawImage(p.img, 0, 0);
-    ctx.setTransform(...T); ctx.globalAlpha = 1;
+    ctx.globalAlpha = (hc ? 0.4 : 0.3)*fade; ctx.imageSmoothingEnabled = k*s < 6; ctx.drawImage(p.img, 0, 0);
+    ctx.setTransform(...T); ctx.globalAlpha = fade;
   }
   if (lines) for (const lv of SB_LEVELS) {
     if (lv >= 20 && k < 0.02) continue;   // zoomed far out: deep lines off, they just add clutter
     ctx.strokeStyle = sbLineCol(lv, hc); ctx.lineWidth = (lv <= 5 ? 1.4 : 1)/k; ctx.stroke(sp.paths[lv]);
   }
   ctx.restore();
-  if (lines) {
+  if (lines && fade >= 1) {
     const put = [];
     for (const [lv, q] of sp.labels) {
       if (put.length >= 14) break;
@@ -5455,6 +5577,7 @@ applyTheme();
 buildLayers();
 venueInit();
 coastInit();
+ukLoad();
 document.body.classList.add('tab-view'); sizeRace();
 $('windSlider').value = W.dir ?? 0;
 $('verInfo').textContent = 'SailHack v' + VERSION + ' · settings and pings are saved on this phone only.';
