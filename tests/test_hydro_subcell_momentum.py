@@ -165,3 +165,66 @@ class InertanceBenchmarkTests(unittest.TestCase):
             p=row["predictions"][r["selected_rule"]]
             print("INERTANCE_HOLDOUT",row["id"],row["fine_transfer_m3"],
                   p["transfer_m3"],row["selected_half_dt_transfer_m3"])
+
+
+@unittest.skipIf(find_spec("scipy") is None,"Dedicated hydro CI installs SciPy")
+class SectionMomentumTests(unittest.TestCase):
+    def test_rest_variable_section(self):
+        from hydro_inertance_benchmark import patch
+        from hydro_section_momentum import run_sections
+        z=patch(26,12,1.3)
+        r=run_sections(z,0.,0.,5.)
+        self.assertLess(abs(r["transfer_m3"]),1e-8)
+        self.assertLess(r["peak_section_mean_speed_mps"],1e-9)
+
+    def test_uniform_channel_reference(self):
+        from hydro_section_momentum import run_sections
+        z=np.full((50,100),-1.1)
+        s=run_sections(z,.2,0.,5.)
+        _,a=run(z,np.where(np.arange(100)<50,.2,0.),5.,output_interval=2.5)
+        self.assertAlmostEqual(s["transfer_m3"],a["coarse_east_transfer_m3"][0,1],places=7)
+        self.assertLess(s["max_section_residual_m3"],1e-7)
+
+    def test_section_geometry_rejection(self):
+        from hydro_section_momentum import run_sections
+        z=np.full((50,100),-1.)
+        z[24:26,:]=2.
+        with self.assertRaisesRegex(ValueError,"Disconnected"):
+            run_sections(z,.2,0.,5.)
+
+    def test_fresh_geometry_benchmark(self):
+        import json
+        from time import perf_counter
+        from hydro_inertance_benchmark import patch,effective_length
+        from hydro_coarse_momentum import coarse_run
+        from hydro_section_momentum import run_sections
+        rows=[]
+        # Entirely new geometry tuples and head/duration/friction combinations.
+        for width,bank,depth in ((24,12,1.3),(48,24,.8),(90,8,1.6),(100,12,1.2)):
+            z=patch(width,bank,depth)
+            for head,duration,n in ((.15,5.,.02),(.4,15.,.02),(-.35,10.,.035)):
+                west,east=max(head,0.),max(-head,0.)
+                eta=np.where(np.arange(100)<50,west,east)
+                start=perf_counter()
+                r,a=run(z,eta,duration,manning=n,output_interval=2.5)
+                fine_seconds=perf_counter()-start
+                truth=float(a["coarse_east_transfer_m3"][0,1])
+                start=perf_counter()
+                s=run_sections(z,west,east,duration,manning=n)
+                section_seconds=perf_counter()-start
+                c=coarse_run(z,west,east,duration,manning=n,
+                             length=effective_length(z,west,east,"geom100"))
+                self.assertLess(s["max_section_residual_m3"],1e-7)
+                self.assertNotEqual(truth,0.)
+                self.assertEqual([x["time_s"] for x in s["records"]],
+                                 [x["time_s"] for x in r["records"]])
+                series=[(x["time_s"],x["coarse_east_transfer_m3"][0][1],
+                         y["transfer_m3"]) for x,y in zip(r["records"],s["records"])]
+                rows.append(dict(width_m=width,bank_m=bank,depth_m=depth,head_m=head,
+                                 duration_s=duration,manning=n,fine_m3=truth,
+                                 section_m3=s["transfer_m3"],inertance_m3=c["transfer_m3"],
+                                 section_error=abs(s["transfer_m3"]-truth)/abs(truth),
+                                 inertance_error=abs(c["transfer_m3"]-truth)/abs(truth),
+                                 section_seconds=section_seconds,fine_seconds=fine_seconds,
+                                 series=series))
+        print("SECTION_BENCHMARK",json.dumps(rows))
