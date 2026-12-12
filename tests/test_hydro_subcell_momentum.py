@@ -136,3 +136,32 @@ class CoarseMomentumTests(unittest.TestCase):
         z[:,48:52]=.1
         with self.assertRaisesRegex(ValueError,"One-sided"):
             coarse_run(z,.2,0.,5.)
+
+
+@unittest.skipIf(find_spec("scipy") is None,"Dedicated hydro CI installs SciPy")
+class InertanceBenchmarkTests(unittest.TestCase):
+    def test_uniform_section_inertance_and_geometry(self):
+        from hydro_inertance_benchmark import patch,effective_length
+        z=patch(100,4,1.)
+        self.assertAlmostEqual(effective_length(z,.3,0.,"geom28"),28.)
+        z=patch(20,8,1.)
+        self.assertLess(effective_length(z,.3,0.,"geom100"),100.)
+        self.assertAlmostEqual(effective_length(z,.3,0.,"geom8"),8.)
+
+    def test_geometry_holdout_benchmark(self):
+        import json
+        from hydro_inertance_benchmark import run
+        r=run()
+        self.assertEqual(len(r["training"]),16)
+        self.assertEqual(len(r["holdout"]),16)
+        self.assertFalse({x["geometry"] for x in r["training"]} &
+                         {x["geometry"] for x in r["holdout"]})
+        for row in r["training"]+r["holdout"]:
+            for p in row["predictions"].values():
+                self.assertLess(p["mass_residual_m3"],1e-7)
+        print("INERTANCE_BENCHMARK",json.dumps({
+            k:v for k,v in r.items() if k not in ("training","holdout")}))
+        for row in r["holdout"]:
+            p=row["predictions"][r["selected_rule"]]
+            print("INERTANCE_HOLDOUT",row["id"],row["fine_transfer_m3"],
+                  p["transfer_m3"],row["selected_half_dt_transfer_m3"])
