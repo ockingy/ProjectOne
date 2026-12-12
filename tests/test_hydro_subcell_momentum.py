@@ -343,3 +343,95 @@ class GroupedMomentumTests(unittest.TestCase):
                                  grouped_m3=val.tolist(),
                                  relative_vector_error=float(np.linalg.norm(val-ref)/np.linalg.norm(ref))))
         print("GROUPED_BENCHMARK",json.dumps(rows))
+
+@unittest.skipIf(find_spec("scipy") is None, "Dedicated hydro CI installs SciPy")
+class InterfaceTests(unittest.TestCase):
+    def test_compact_step_matches_every_pixel(self):
+        from hydro_solver import step
+        from hydro_interface_momentum import Interfaces
+        rng = np.random.default_rng(928)
+        y, x = np.indices((50, 100))
+        wet = ((x-32)**2+(y-28)**2 > 51) & (y != 13)
+        z = np.where(wet, rng.uniform(-1.5, -.8, wet.shape), 2.)
+        for block in (1, 2, 5, 10):
+            plan = Interfaces(z, wet, block)
+            a = rng.uniform(-.2, .2, (3, plan.count))
+            a[0] = plan.size*a[0]-plan.beds
+            a[1:] *= a[0]
+            q = plan.project(a)
+            full = np.zeros((3,)+z.shape)
+            full[:, wet] = q
+            f = {}
+            expected, _ = step(full, z, np.ones_like(wet), .05, 2., .038, mass_fluxes=f)
+            east, north, _ = coarse_fluxes(f["east_m3"], f["north_m3"])
+            actual, e, n = plan.advance(q, .05, .038)
+            np.testing.assert_allclose(actual, expected[:, wet], rtol=0, atol=2e-13)
+            np.testing.assert_allclose(e, east, rtol=0, atol=1e-13)
+            np.testing.assert_allclose(n, north, rtol=0, atol=1e-13)
+
+    def test_projected_series_both_axes(self):
+        from hydro_interface_benchmark import cases, series
+        from hydro_grouped_momentum import run_grouped
+        from hydro_interface_momentum import experiment
+        _, z, eta, _ = next(cases())
+        for block in (2, 5):
+            old = run_grouped(z, eta, 4., block=block, output_interval=1.)
+            new, _ = experiment(z, eta, 4., block=block, output_interval=1.)
+            self.assertEqual(old["steps"], new["steps"])
+            self.assertLess(new["interface_faces"], 20200)
+            np.testing.assert_allclose(series(old), series(new), atol=1e-9, rtol=0)
+
+    def test_saddle_merge_and_fine_limit(self):
+        from hydro_interface_benchmark import cases
+        from hydro_interface_momentum import experiment
+        _, z, eta, _ = list(cases())[2]
+        with self.assertRaisesRegex(ValueError, "Changing wet topology"):
+            experiment(z, eta, 1.)
+        report, q = experiment(z, eta, 5., dynamic=True)
+        self.assertEqual(report["merges"], 1)
+        self.assertGreater(report["projected_block_steps"], 0)
+        self.assertGreater(report["wetted"], 0)
+        self.assertGreaterEqual(q[0].min(), 0.)
+        self.assertLess(report["max_cell_residual_m3"], 1e-8)
+        _, fine = run(z, eta, 5., output_interval=2.5)
+        _, pixel = experiment(z, eta, 5., dynamic=True, block=1)
+        np.testing.assert_allclose(pixel, fine["state"], rtol=0, atol=1e-13)
+
+    def test_draining_bridge_retains_storage(self):
+        from hydro_interface_momentum import experiment
+        y, x = np.indices((50, 100))
+        z = np.where((y >= 15) & (y < 35), np.where(x == 50, 0., -1.), 2.)
+        for depth, threshold in ((.02, .01), (1.01e-6, 1e-6)):
+            eta = np.where(x == 50, depth, -.1)
+            r, q = experiment(z, eta, 10., dynamic=True, shoreline=threshold)
+            self.assertEqual(r["splits"], 1)
+            self.assertEqual(r["dried"], 20)
+            self.assertLess(abs(r["mass_residual_m3"]), 1e-8)
+            self.assertTrue(np.all((q[0, 15:35, 50] > 0) &
+                                   (q[0, 15:35, 50] <= threshold)))
+
+    def test_disconnected_rest_film_and_dry_domain(self):
+        from hydro_interface_momentum import experiment
+        y, x = np.indices((50, 50))
+        z = np.where(x == 22, 1., -1.+.002*y)
+        eta = np.where(x < 22, .2, -.3)
+        z[4:9, 4:9] = 1.
+        z[6, 6] = .2-5e-7
+        for level in (eta, -3.):
+            r, q = experiment(z, level, 2., dynamic=True)
+            np.testing.assert_allclose(q[0], np.maximum(level-z, 0.), atol=1e-12, rtol=0)
+            self.assertLess(abs(q[1:]).max(), 1e-12)
+            self.assertEqual(r["merges"]+r["splits"], 0)
+
+    def test_shoreline_is_diagnostic_only(self):
+        from hydro_interface_momentum import experiment
+        from hydro_interface_benchmark import cases
+        _, z, eta, _ = list(cases())[3]
+        a, q = experiment(z, eta, 3., dynamic=True)
+        b, other = experiment(z, eta, 3., dynamic=True, shoreline=.01)
+        np.testing.assert_array_equal(q, other)
+        self.assertEqual(a["records"], b["records"])
+        for kwargs in (dict(block=3), dict(clearance=-1), dict(shoreline=.2),
+                       dict(relief=np.nan), dict(max_dt=0)):
+            with self.assertRaises(ValueError):
+                experiment(z, eta, 1., dynamic=True, **kwargs)
