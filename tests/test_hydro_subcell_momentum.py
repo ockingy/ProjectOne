@@ -228,3 +228,59 @@ class SectionMomentumTests(unittest.TestCase):
                                  section_seconds=section_seconds,fine_seconds=fine_seconds,
                                  series=series))
         print("SECTION_BENCHMARK",json.dumps(rows))
+
+
+@unittest.skipIf(find_spec("scipy") is None,"Dedicated hydro CI installs SciPy")
+class ComplexChannelDiagnosticTests(unittest.TestCase):
+    def test_curved_channel_diagnostic(self):
+        import json
+        from hydro_section_momentum import run_sections
+        rows=[]
+        y=np.arange(50)[:,None]
+        x=np.arange(100)
+        # Channel stays open and connected, but its centre moves laterally.
+        for amplitude in (0.,8.,16.):
+            center=24.5+amplitude*np.sin(2*np.pi*(x-50)/80+np.pi/3)
+            z=np.where(abs(y-center[None,:])<7.,-1.2,2.)
+            for head in (.25,-.25):
+                west,east=max(head,0.),max(-head,0.)
+                eta=np.where(x<50,west,east)
+                r,a=run(z,eta,15.,output_interval=2.5)
+                s=run_sections(z,west,east,15.)
+                truth=float(a["coarse_east_transfer_m3"][0,1])
+                self.assertGreater(truth*head,0.)
+                self.assertLess(s["max_section_residual_m3"],1e-7)
+                series=np.array([[u["coarse_east_transfer_m3"][0][1],v["transfer_m3"]]
+                                 for u,v in zip(r["records"],s["records"])])
+                self.assertEqual(len(series),7)
+                # Compare interval-mean discharge, not instantaneous speed.
+                q=np.diff(series,axis=0)/2.5
+                rows.append(dict(amplitude_m=amplitude*2,head_m=head,
+                                 fine_transfer_m3=truth,section_transfer_m3=s["transfer_m3"],
+                                 endpoint_error=abs(s["transfer_m3"]-truth)/abs(truth),
+                                 interval_discharge_rmse_m3s=float(np.sqrt(np.mean((q[:,0]-q[:,1])**2))),
+                                 interval_discharge_nrmse=float(np.linalg.norm(q[:,0]-q[:,1])/np.linalg.norm(q[:,0]))))
+        print("CURVED_DIAGNOSTIC",json.dumps(rows))
+
+    def test_branch_rejected_but_reference_conserves(self):
+        from hydro_section_momentum import run_sections
+        z=np.full((50,100),2.)
+        z[13:37,:50]=-1.
+        z[13:23,50:]=-1.
+        z[27:37,50:]=-1.
+        eta=np.where(np.arange(100)<50,.3,0.)
+        r,a=run(z,eta,10.,output_interval=2.5)
+        self.assertGreater(a["coarse_east_transfer_m3"][0,1],0.)
+        self.assertLess(r["max_cell_mass_residual_m3"],1e-7)
+        with self.assertRaisesRegex(ValueError,"Disconnected"):
+            run_sections(z,.3,0.,10.)
+        print("BRANCH_DIAGNOSTIC fine transfer m3",a["coarse_east_transfer_m3"][0,1])
+
+    def test_reference_axis_rotation(self):
+        z=np.full((50,100),2.)
+        z[15:35,:]=-1.
+        eta=np.broadcast_to(np.where(np.arange(100)<50,.2,0.),z.shape)
+        _,a=run(z,eta,5.,output_interval=2.5)
+        _,b=run(z.T,eta.T,5.,output_interval=2.5)
+        self.assertAlmostEqual(a["coarse_east_transfer_m3"][0,1],
+                               b["coarse_north_transfer_m3"][1,0],places=8)
