@@ -70,3 +70,23 @@ path, not analytic acceptance criteria. Keep outputs local (about
 2.5 GiB); inspect variable headers and the bundled COMP.m comparison
 script before deciding how to evaluate the benchmark quantitatively.
 No conservation or analytic accuracy claim yet.
+
+## Uploaded diagnostic report
+Owner-provided sailhack-report.txt confirms 1760 steps / 5280 s and
+completion. Rank 0 first output stack has 880 time records, 14905 local
+nodes, 29102 local faces and 2 vertical layers. Variables include
+wetdry_node, wetdry_elem, wetdry_side, elev, dahv (depth-averaged
+horizontal vector), zcor and hvel. This is not a global mesh count;
+rank partitions can overlap. No numeric solution arrays were supplied.
+The bundled COMP.m references ../RUN04a/ and a different setup
+(h0=50 m, eta0=2 m, L=430 km, dt=300 s; analytic period approximately
+12 h, comparison to 5 periods). The current run uses dt=3 s and lasts
+88 minutes. Do not use these constants directly or claim analytic
+agreement: inspect actual hgrid.gr3, elev.ic, initial condition,
+friction and settings to determine the correct analytical scale.
+The survey folder is accessible in WSL and contains 1444 ZIP files
+in total, not 1444 validated seabed tiles. Inventory the fifteen
+Colne SurfZone 2019 2 m candidates, their metadata, duplicate names
+and registration grids before any mesh creation. No raw data copied
+or downloaded. Both smoke runs completed; numerical and field gates
+remain open.
