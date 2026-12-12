@@ -5,7 +5,7 @@ from importlib.util import find_spec
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"data"))
 if find_spec("scipy") is not None:
-    from hydro_connectivity import analyse,classify
+    from hydro_connectivity import analyse,classify,lineage
 
 @unittest.skipIf(find_spec("scipy") is None,"Dedicated hydro CI installs SciPy")
 class ConnectivityTests(unittest.TestCase):
@@ -106,3 +106,31 @@ class ConnectivityTests(unittest.TestCase):
         np.testing.assert_allclose(d["edge_width_m"],[4,10])
         np.testing.assert_allclose(d["edge_area_m2"],[4,20])
         self.assertEqual(len(np.unique(d["node_global_component"])),2)
+
+    def test_lineage_tracks_bank_merge_and_new_pool(self):
+        a=self.dry()
+        a[5:15,:]=-2
+        a[5:15,24:26]=.5
+        a[25:28,25:28]=.25
+        _,lo=analyse({(0,0):a},(1,1),0.)
+        _,hi=analyse({(0,0):a},(1,1),.75)
+        r,d=lineage(lo,hi)
+        self.assertEqual(r["upper_local_components_with_multiple_lower_components"],1)
+        self.assertEqual(r["upper_local_components_without_lower_component"],1)
+        self.assertEqual(r["upper_domain_components_with_multiple_lower_components"],1)
+        self.assertEqual(d["lower_node_to_upper_node"].tolist(),[0,0])
+        with self.assertRaises(ValueError):lineage(hi,lo)
+
+    def test_lineage_full_wet_and_initially_dry(self):
+        a=np.full((50,50),-.5)
+        a[:,24:26]=.5
+        _,dry=analyse({(0,0):a},(1,1),-1.)
+        _,lo=analyse({(0,0):a},(1,1),0.)
+        _,hi=analyse({(0,0):a},(1,1),1.)
+        r,_=lineage(dry,lo)
+        self.assertEqual(r["upper_local_components_without_lower_component"],2)
+        r,d=lineage(lo,hi)
+        self.assertEqual(r["upper_local_components_with_multiple_lower_components"],1)
+        self.assertEqual(d["lower_node_to_upper_node"].tolist(),[0,0])
+        self.assertEqual(hi["partial_labels"].shape,(0,50,50))
+        self.assertEqual(lo["partial_labels"].shape,(1,50,50))
