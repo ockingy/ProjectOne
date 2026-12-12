@@ -1,0 +1,123 @@
+{
+  "ring": {
+    "records": 480,
+    "dt": 300.0,
+    "seconds": 432000,
+    "sample_s": 900.0,
+    "elev_rmse_m": 0.007908616770743958,
+    "vector_rmse_ms": 0.0037800020653317,
+    "max_amp_error_m": 0.004816581271766152,
+    "max_lag_abs_s": 372.4053562576714,
+    "max_mean_m": 0.0005456504313270626,
+    "outer_radial_ms": 0.13472033828449537,
+    "sha256": {
+      "param.nml": "984ab069933b8a0deae02969a61d8502fa46d9b6afc055d170291441f086d767",
+      "hgrid.gr3": "91ba4e9986f55d0dc2b48345ee6939f7c65019fa4ef4c55d5e13a3ba56e4a80e",
+      "vgrid.in": "911426a890d637c699d143ffe4b3814eede857c1ad31f08d3e2d9cb694e389eb",
+      "drag.gr3": "70047e3d6d9ae9d57812d0a6e473b246d70b640ca7eb190389a4772638d162a0",
+      "bctides.in": "422511cbec6000d0222457ac0473f476ebaf563bafdbd9ef00d818886d4b28aa"
+    }
+  },
+  "lake": {
+    "records": 100,
+    "dt": 3.0,
+    "seconds": 600,
+    "sample_s": 6.0,
+    "bed_max_m": 5.33947019931702e-09,
+    "elev_rmse_m": 1.021577703137848e-15,
+    "vector_rmse_ms": 1.1925270382420813e-13,
+    "wet_duration_mae_s": null,
+    "initial_m3": 3534131.728047059,
+    "max_abs_dV_fraction": 1.1102230246251565e-15,
+    "final_dV_fraction": 4.440892098500626e-16,
+    "max_wet_xor_m2": 0.0,
+    "max_abs_eta_m": 6.870349880233042e-15,
+    "max_speed_ms": 8.671776984620651e-13,
+    "final_energy_ratio": null,
+    "sha256": {
+      "param.nml": "03e3c88adf1d9c9761e9a1358ed9f43ee1b9748333e790e54d480cebaa79f7f1",
+      "hgrid.gr3": "f9d54959fdd5e32de09f7d7b514b1b1b565dff1a2623f60060c47ecf3d94a952",
+      "vgrid.in": "72c45b0111595433a01e9adf060c70aea3f136d520f990bc61da15f8152c6a65",
+      "drag.gr3": "f2e66ff904e7d3c4cd123a922b8533e3a5e44cc13e8cf7843fd62f2c4597c647",
+      "bctides.in": "f012b20271bcda2902ab7c41c5305a8a42804404601d34689d73ffa8027fe321"
+    }
+  },
+  "bowl1": {
+    "records": 880,
+    "dt": 3.0,
+    "seconds": 5280,
+    "sample_s": 6.0,
+    "bed_max_m": 5.33947019931702e-09,
+    "ic_max_m": 5.537350022954968e-10,
+    "elev_rmse_m": 0.008424666043387971,
+    "vector_rmse_ms": 0.08782679620637272,
+    "wet_duration_mae_s": 85.01565322095124,
+    "initial_m3": 3534199.7196702277,
+    "max_abs_dV_fraction": 0.011555530197048247,
+    "final_dV_fraction": 0.009877570397650137,
+    "max_wet_xor_m2": 280858.3834251934,
+    "max_abs_eta_m": 0.2582104504108429,
+    "max_speed_ms": 0.9455236394184187,
+    "final_energy_ratio": 0.8907713767799424,
+    "sha256": {
+      "param.nml": "d804f5a82b2687a5a5f01691262234685d9eab9317efa5e5419dd5e9c7a9af26",
+      "hgrid.gr3": "f9d54959fdd5e32de09f7d7b514b1b1b565dff1a2623f60060c47ecf3d94a952",
+      "vgrid.in": "72c45b0111595433a01e9adf060c70aea3f136d520f990bc61da15f8152c6a65",
+      "drag.gr3": "f2e66ff904e7d3c4cd123a922b8533e3a5e44cc13e8cf7843fd62f2c4597c647",
+      "bctides.in": "f012b20271bcda2902ab7c41c5305a8a42804404601d34689d73ffa8027fe321",
+      "elev.ic": "59daf6220fc0984a5aaf2fc324692edf59ea4f81c4cd6bfe88f568106623e104"
+    }
+  },
+  "bowl5": {
+    "records": 880,
+    "dt": 3.0,
+    "seconds": 5280,
+    "sample_s": 30.0,
+    "bed_max_m": 5.33947019931702e-09,
+    "ic_max_m": 5.537350022954968e-10,
+    "elev_rmse_m": 0.008428507339616698,
+    "vector_rmse_ms": 0.08797316593611186,
+    "wet_duration_mae_s": 90.62913907284768,
+    "initial_m3": 3534199.7196702277,
+    "max_abs_dV_fraction": 0.011549868750066361,
+    "final_dV_fraction": 0.009877570397650137,
+    "max_wet_xor_m2": 278345.10906238545,
+    "max_abs_eta_m": 0.25676605105400085,
+    "max_speed_ms": 0.9394365927000774,
+    "final_energy_ratio": 0.8907713767799424,
+    "sha256": {
+      "param.nml": "d804f5a82b2687a5a5f01691262234685d9eab9317efa5e5419dd5e9c7a9af26",
+      "hgrid.gr3": "f9d54959fdd5e32de09f7d7b514b1b1b565dff1a2623f60060c47ecf3d94a952",
+      "vgrid.in": "72c45b0111595433a01e9adf060c70aea3f136d520f990bc61da15f8152c6a65",
+      "drag.gr3": "f2e66ff904e7d3c4cd123a922b8533e3a5e44cc13e8cf7843fd62f2c4597c647",
+      "bctides.in": "f012b20271bcda2902ab7c41c5305a8a42804404601d34689d73ffa8027fe321",
+      "elev.ic": "59daf6220fc0984a5aaf2fc324692edf59ea4f81c4cd6bfe88f568106623e104"
+    }
+  },
+  "half": {
+    "records": 176,
+    "dt": 1.5,
+    "seconds": 5280,
+    "sample_s": 30.0,
+    "bed_max_m": 5.33947019931702e-09,
+    "ic_max_m": 5.537350022954968e-10,
+    "elev_rmse_m": 0.010137472920858509,
+    "vector_rmse_ms": 0.1073418011052064,
+    "wet_duration_mae_s": 144.73058398555088,
+    "initial_m3": 3534199.7196702277,
+    "max_abs_dV_fraction": 0.004803326167286404,
+    "final_dV_fraction": 0.0017537307882986575,
+    "max_wet_xor_m2": 400238.90427230526,
+    "max_abs_eta_m": 0.24725554883480072,
+    "max_speed_ms": 0.913461744841825,
+    "final_energy_ratio": 0.809452756554394,
+    "sha256": {
+      "param.nml": "41a5c51ee4bf96407fd01384c9032fab83381b9fe2b97e3cc5834e69979b8f97",
+      "hgrid.gr3": "f9d54959fdd5e32de09f7d7b514b1b1b565dff1a2623f60060c47ecf3d94a952",
+      "vgrid.in": "72c45b0111595433a01e9adf060c70aea3f136d520f990bc61da15f8152c6a65",
+      "drag.gr3": "f2e66ff904e7d3c4cd123a922b8533e3a5e44cc13e8cf7843fd62f2c4597c647",
+      "bctides.in": "f012b20271bcda2902ab7c41c5305a8a42804404601d34689d73ffa8027fe321",
+      "elev.ic": "59daf6220fc0984a5aaf2fc324692edf59ea4f81c4cd6bfe88f568106623e104"
+    }
+  }
+}

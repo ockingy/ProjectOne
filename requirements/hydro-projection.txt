@@ -1,0 +1,3 @@
+# Python 3.12, Linux x86_64. Only the wheels used by the pilot.
+certifi==2026.11.20 --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f
+pyproj==3.7.1 --hash=sha256:084c0a475688f934d386c2ab3b6ce03398a473cd48adfda70d9ab8f87f2394a0
