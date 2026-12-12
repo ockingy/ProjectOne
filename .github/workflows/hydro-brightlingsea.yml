@@ -4,6 +4,11 @@ on:
   push:
     branches: [hydro/brightlingsea-v1]
   workflow_dispatch:
+    inputs:
+      live_download:
+        description: 'Explicitly download real EMODnet data for research'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -26,14 +31,19 @@ jobs:
           python -c 'import numpy, pyproj, shapely, contourpy'
           python -m unittest discover -s tests -p test_bathymetry.py -v
       - name: Retrieve and build Brightlingsea seabed
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: python data/bathymetry.py --venue brightlingsea
       - name: Audit coastal context and source provenance
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: python data/bathymetry_quality.py --venue brightlingsea
       - name: Generate contours and stage versioned customer pack
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: python data/bathymetry_pack.py --venue brightlingsea
       - name: Verify staged customer pack (no upload)
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: python data/bathymetry_publish.py --venue brightlingsea
       - name: Check pack integrity and summarize
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         run: |
           python - <<'PY'
           import gzip, hashlib, json
@@ -57,6 +67,7 @@ jobs:
           cat out/bathymetry/brightlingsea/pack-report.json >> "$GITHUB_STEP_SUMMARY"
           printf '\n```\n' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'workflow_dispatch' && inputs.live_download
         with:
           name: brightlingsea-seabed-experimental
           path: |
