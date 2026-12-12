@@ -90,3 +90,18 @@ Colne SurfZone 2019 2 m candidates, their metadata, duplicate names
 and registration grids before any mesh creation. No raw data copied
 or downloaded. Both smoke runs completed; numerical and field gates
 remain open.
+
+## Stage 2 report
+The filename-only Colne ZIP search returned no matches. This does not
+establish missing tiles: inspect ZIP central directories for original
+SurfZone_DEM_2019_<tile>_2m.tif and companion metadata GPKG entries.
+The actual historical basin mesh header reports 115600 elements and
+58141 nodes. Near-origin bed and elevation samples are consistent with
+an analytic paraboloid of central depth 1 m, radius scale 1500 m and
+initial centre elevation 0.25 m (inferred from rounded samples, not yet
+verified throughout mesh). Do not reuse COMP.m's 50 m / 430 km values.
+Cold start, Cartesian, no Coriolis, dt=3 s, output every 2 steps, wet/dry
+threshold 0.001 m. Drag is read from drag.gr3; verify its values and
+other physics switches before analytic comparison. No mesh or field
+validation claim. Next inventory internal ZIP names and inspect full
+benchmark input consistency, then extract model series for comparison.
