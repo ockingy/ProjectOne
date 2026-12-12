@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-q+iH4frUkqyG0YzSCCiArt7ROCzO4nHB2Jojselm9Mc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-8L4sw4NcUYzHdV7fTvrLqs/9g3MgpcY8vPssYX8qEcQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2768,7 +2768,7 @@ function raceReadouts(){
 }
 const shortName = n => n.length > 18 ? n.slice(0, 17) + '…' : n;
 
-const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)'], ['land', 'Shoreline (venue map)'], ['buoys', 'Buoys (venue map)'], ['stream', 'Tidal stream arrows (tide AUTO)'], ['seabed', 'Seabed depth shading (preview)'], ['contours', 'Depth contours (preview)'], ['surveyODN', 'Use DEFRA survey elevations (ODN, separate preview)']];
+const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)'], ['land', 'Shoreline (venue map)'], ['places', 'Towns, roads, clubs and marinas (venue map)'], ['buoys', 'Buoys (venue map)'], ['stream', 'Tidal stream arrows (tide AUTO)'], ['seabed', 'Seabed depth shading (preview)'], ['contours', 'Depth contours (preview)'], ['surveyODN', 'Use DEFRA survey elevations (ODN, separate preview)']];
 function buildLayers(){
   $$('.layers').forEach(box => {
     box.innerHTML = LAYERS.map(([k, t]) => '<label class="sw">' + t + '<input type="checkbox" data-layer="' + k + '"></label>').join('');
@@ -3902,7 +3902,7 @@ function venueAt(p){   // the smallest venue box you're in (a reservoir inside a
 }
 const venueInland = id => !!(venueIdx && (venueIdx.venues.find(v => v.id === id) || {}).inland);
 function venueDist(v, p){ const c = {lat:(v.bbox[1] + v.bbox[3])/2, lon:(v.bbox[0] + v.bbox[2])/2}, d = toXY(c, p); return Math.hypot(d.x, d.y); }
-function setVenue(doc){ venue = doc; landVer++; renderVenueUI(); renderNow(); streamLoad(false); if (doc && !doc.inland) sbLoadVenue(doc.id, true); }
+function setVenue(doc){ venue = doc; landVer++; renderVenueUI(); renderNow(); streamLoad(false); if (doc) detLoad(doc.id, false); if (doc && !doc.inland) sbLoadVenue(doc.id, true); }
 async function venueInit(){
   try { venueIdx = await vGet('index.json', false); } catch (e) {}
   if (!venueIdx) try { venueIdx = await vGet('index.json', true); } catch (e) {}
@@ -3919,6 +3919,7 @@ async function venueRefresh(){
     venueIdx = await vGet('index.json', true); venueLastCheck = 0; venueOnFix();
     const e = VN.id && venueIdx.venues.find(v => v.id === VN.id);
     if (e && e.v !== VN.v) { setVenue(await vGet(VN.id + '.json', true)); VN.v = e.v; VN.saved = Date.now(); saveVN(); }
+    if (e && e.dv && e.dv !== VN.dv) { await detLoad(VN.id, true); if (detOf(VN.id)) { VN.dv = e.dv; saveVN(); } }
   } catch (e) {}
   renderVenueUI();
 }
@@ -3930,7 +3931,8 @@ async function saveVenue(id, quiet){
   try {
     if (!venueIdx) venueIdx = await vGet('index.json', true);
     const doc = await vGet(id + '.json', true), e = venueIdx.venues.find(v => v.id === id);
-    VN.id = id; VN.v = e ? e.v : null; VN.saved = Date.now(); saveVN();
+    VN.id = id; VN.v = e ? e.v : null; VN.dv = e && e.dv || null; VN.saved = Date.now(); saveVN();
+    if (VN.dv) await detLoad(id, true).catch(() => {});
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     setVenue(doc); if (!quiet) { buzz(60); toast(doc.name + ' map saved for offline'); }
     VN.noAuto = (VN.noAuto || []).filter(x => x !== id); saveVN();
@@ -4067,7 +4069,7 @@ async function openVenueSheet(){
   if (venue) {
     const li = document.createElement('li'), s = document.createElement('span'), u = document.createElement('button');
     s.innerHTML = '<span class="hint">Remove the saved map from this phone</span>'; u.textContent = 'REMOVE';
-    u.onclick = async () => { try { (await caches.open(VDATA)).delete(vUrl(venue.id + '.json')); } catch (e) {} sbDrop(venue.id); sbDrop(venue.id + '-odn'); VN.noAuto = [...(VN.noAuto || []), venue.id]; VN.id = null; VN.v = null; saveVN(); venue = null; landVer++; closeVenueSheet(); renderVenueUI(); renderNow(); };
+    u.onclick = async () => { try { const c = await caches.open(VDATA); c.delete(vUrl(venue.id + '.json')); c.delete(vUrl('detail/' + venue.id + '.json')); } catch (e) {} sbDrop(venue.id); sbDrop(venue.id + '-odn'); VN.noAuto = [...(VN.noAuto || []), venue.id]; VN.id = null; VN.v = null; saveVN(); venue = null; landVer++; closeVenueSheet(); renderVenueUI(); renderNow(); };
     li.append(s, u); ul.append(li);
   }
 }
@@ -4173,14 +4175,19 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   const extra = lay('land') ? visibleShore(box,venue).filter(doc=>!coastCells[doc.id]) : [];
   const detail = !(venue && venueInland(venue.id)) && detailSurvey(ctx,box,p=>S2(toXY(p,ref)),w,h,hc);
   const sb = venue && sbSelected(venue.id), sbOn = !detail && !!sb && far < 1 && drawSeabed(ctx, sb, [dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f], S2, onScreen, k, hc, ref, 1 - far);
+  const det = lay('places') && venue && detOf(venue.id);
   if (lay('land')) {
+    // solid land, so seabed survey cells above the waterline (EA tiles cover a strip of land) don't show as blocks
     ctx.save();
     ctx.setTransform(dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f); ctx.globalAlpha = 1 - far;
-    ctx.fillStyle = hc ? 'rgba(60,90,60,.16)' : 'rgba(95,138,108,.24)';
+    ctx.fillStyle = LAND_FILL(hc);
     ctx.strokeStyle = hc ? 'rgba(30,60,30,.7)' : 'rgba(140,180,150,.55)'; ctx.lineWidth = 1.2/k;
-    const lp = landPaths(ref,extra); ctx.fill(lp.fill, 'nonzero'); ctx.stroke(lp.edge);
+    const lp = landPaths(ref,extra); ctx.fill(lp.fill, 'nonzero');
+    if (det) { const dp = detPaths(det, ref); ctx.save(); ctx.clip(lp.fill, 'nonzero'); detShapes(ctx, dp.built, dp.roads, k, hc, span); ctx.restore(); }
+    ctx.stroke(lp.edge);
     ctx.restore();
   }
+  if (det) { ctx.save(); ctx.globalAlpha = (1 - far)*(RC.leg !== 'PRE' ? 0.75 : 1); detLabels(ctx, det, p => S2(toXY(p, ref)), w, h, hc, span, RC.leg !== 'PRE'); ctx.restore(); }
   if (lay('buoys') && span < 12000) {   // further out there are hundreds and they hide the coast
     const vis = [];
     for (const bu of allBuoys()) { const P = S2(toXY(bu, ref)); if (onScreen(P, -10)) vis.push([bu, P]); }
@@ -5382,6 +5389,92 @@ function drawSeabedPv(ctx, p, X, Y, w, h, hc){
 /* Land from the saved venue and coast squares as one fill path (rings oriented so overlaps fill once) and one
    shoreline path (skipping the square edges, so no grid lines through the land), in metres around ref. */
 const ringArea = r => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] - r[i][0])*(r[j][1] + r[i][1]); return a; };
+/* ---------------- land detail (free): towns, main roads, built-up areas, clubs, marinas ----------------
+   venues/detail/<id>.json, built by data/build_detail.py from OpenStreetMap. Saved with the venue map in 'sailhack-data'
+   so it works offline; the venue index carries its hash (dv) so a newer build is picked up like the map itself. */
+const DET = {};            // venue id -> decoded detail, or 'loading' / 'none'
+function detDecode(doc){
+  const dec = a => { const out = []; let x = 0, y = 0; for (let i = 0; i < a.length; i += 2) { x += a[i]; y += a[i + 1]; out.push([x/1e5, y/1e5]); } return out; };
+  const bbOf = pts => { let a = 180, b = 90, c = -180, e = -90; for (const [x, y] of pts) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); e = Math.max(e, y); } return [a, b, c, e]; };
+  return {
+    places:(doc.places || []).map(([n, r, x, y]) => ({n, r, lon:x/1e5, lat:y/1e5})),
+    roads:(doc.roads || []).map(([c, a]) => { const pts = dec(a); return {c, pts, bb:bbOf(pts)}; }),
+    built:(doc.built || []).map(rings => rings.map(dec)),
+    pois:(doc.pois || []).map(([kd, n, x, y]) => ({kd, n, lon:x/1e5, lat:y/1e5})),
+  };
+}
+async function detLoad(id, fresh){
+  if (!id || DET[id] === 'loading') return;
+  const e = venueIdx && venueIdx.venues.find(v => v.id === id);
+  if (e && !e.dv) { DET[id] = 'none'; return; }      // not built for this venue yet
+  const had = DET[id]; DET[id] = had && had !== 'none' ? had : 'loading';
+  try { DET[id] = detDecode(await vGet('detail/' + id + '.json', fresh)); detVer++; }
+  catch (er) { if (!fresh) { try { DET[id] = detDecode(await vGet('detail/' + id + '.json', true)); detVer++; } catch (e2) { DET[id] = had || 'none'; } } else DET[id] = had || 'none'; }
+  renderNow(); if (pv.id === id) drawVenuePreview();
+}
+let detVer = 0, detCache = null;
+const LAND_FILL = hc => hc ? '#e1e8df' : '#1b2f2b';
+const detOf = id => { const d = DET[id]; return d && typeof d === 'object' ? d : null; };
+// world-metre paths for the race map (like landPaths): built-up fill, and one path per road class
+function detPaths(D, ref){
+  const key = detVer + '|' + ref.lat.toFixed(6) + ',' + ref.lon.toFixed(6) + '|' + (venue ? venue.id : '');
+  if (detCache && detCache.key === key) return detCache;
+  const built = new Path2D(), roads = [null, new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+  for (const poly of D.built) for (const ring of poly) ring.forEach(([lon, lat], i) => { const q = toXY({lat, lon}, ref); i ? built.lineTo(q.x, q.y) : built.moveTo(q.x, q.y); });
+  for (const r of D.roads) { const p = roads[r.c] || roads[4]; r.pts.forEach(([lon, lat], i) => { const q = toXY({lat, lon}, ref); i ? p.lineTo(q.x, q.y) : p.moveTo(q.x, q.y); }); }
+  return detCache = {key, built, roads};
+}
+const DET_ROAD = {dark:[null, ['rgba(240,180,90,.75)', 2.4], ['rgba(230,205,150,.6)', 1.8], ['rgba(195,205,215,.45)', 1.3], ['rgba(175,190,200,.3)', 0.9]],
+                  hc:[null, ['rgba(150,70,0,.85)', 2.4], ['rgba(60,60,60,.75)', 1.8], ['rgba(80,80,80,.6)', 1.3], ['rgba(100,100,100,.45)', 0.9]]};
+const DET_BUILT = hc => hc ? '#cdd2cc' : '#2a3a3b';
+// built-up areas and roads, in whatever transform the caller has set (scale k = screen px per unit)
+function detShapes(ctx, built, roads, k, hc, span){
+  ctx.fillStyle = DET_BUILT(hc); ctx.fill(built, 'evenodd');
+  const st = DET_ROAD[hc ? 'hc' : 'dark'];
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (let c = 4; c >= 1; c--) {
+    if (c === 4 && span > 25000) continue;           // minor roads only once zoomed in to a few towns
+    ctx.strokeStyle = st[c][0]; ctx.lineWidth = st[c][1]/k; ctx.stroke(roads[c]);
+  }
+}
+// names: towns first, then villages, clubs and marinas, never on top of each other
+function detLabels(ctx, D, project, w, h, hc, span, racing){
+  const put = [], fits = (x, y, tw, th) => x - tw/2 > 4 && x + tw/2 < w - 4 && y - th/2 > 4 && y + th/2 < h - 24 &&
+    !put.some(o => Math.abs(o.x - x) < (o.tw + tw)/2 + 6 && Math.abs(o.y - y) < (o.th + th)/2 + 2);
+  const halo = hc ? 'rgba(255,255,255,.9)' : 'rgba(6,18,31,.85)';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const FONT = [null, '800 15px', '700 13px', '600 11px', 'italic 500 10px'];
+  const maxRank = racing ? 2 : span < 9000 ? 4 : span < 35000 ? 3 : 2;
+  for (const p of D.places) {
+    if (p.r > maxRank) continue;
+    const P = project(p); ctx.font = FONT[p.r] + ' system-ui,sans-serif';
+    const tw = ctx.measureText(p.n).width, th = p.r <= 2 ? 16 : 13;
+    if (!fits(P.x, P.y, tw, th)) continue;
+    put.push({x:P.x, y:P.y, tw, th});
+    ctx.lineWidth = 3; ctx.strokeStyle = halo; ctx.strokeText(p.n, P.x, P.y);
+    ctx.fillStyle = hc ? '#111' : p.r <= 2 ? '#e2ebf2' : '#b7c7d4'; ctx.fillText(p.n, P.x, P.y);
+  }
+  if (racing || span > 15000) return;
+  ctx.font = '600 10px system-ui,sans-serif';
+  for (const q of D.pois) {
+    const P = project(q); if (P.x < 0 || P.y < 0 || P.x > w || P.y > h) continue;
+    const named = span < 9000, tw = named ? ctx.measureText(q.n).width + 12 : 10;
+    if (!fits(P.x + (named ? tw/2 - 5 : 0), P.y, tw, 12)) continue;
+    put.push({x:P.x + (named ? tw/2 - 5 : 0), y:P.y, tw, th:12});
+    ctx.lineWidth = 1.2; ctx.strokeStyle = halo;
+    if (q.kd === 'c') {   // sailing club: a small burgee
+      ctx.fillStyle = hc ? '#0b4f8a' : '#5cc8ff';
+      ctx.beginPath(); ctx.moveTo(P.x - 3, P.y + 5); ctx.lineTo(P.x - 3, P.y - 5); ctx.lineTo(P.x + 5, P.y - 2); ctx.lineTo(P.x - 3, P.y + 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {              // marina: a small square with M
+      ctx.fillStyle = hc ? '#5a2d82' : '#c7a6ff'; ctx.fillRect(P.x - 4.5, P.y - 4.5, 9, 9);
+      ctx.fillStyle = hc ? '#fff' : '#06121f'; ctx.font = '800 7px system-ui,sans-serif'; ctx.fillText('M', P.x, P.y + 0.5); ctx.font = '600 10px system-ui,sans-serif';
+    }
+    if (named) {
+      ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeText(q.n, P.x + 7, P.y);
+      ctx.fillStyle = hc ? '#0b3a66' : '#a9dcf5'; ctx.fillText(q.n, P.x + 7, P.y); ctx.textAlign = 'center';
+    }
+  }
+}
 let landCache = null;
 function landSources(){
   const out = [];
@@ -5431,7 +5524,7 @@ async function openVenuePreview(id){
   $('venuePv').hidden = false; drawVenuePreview();
   localStorage.setItem('sl.pvSeen', '1'); renderVenueUI();
   try { pv.doc = await vGet(id + '.json', false); } catch (er) { try { pv.doc = await vGet(id + '.json', true); } catch (e2) {} }
-  drawVenuePreview();
+  drawVenuePreview(); if (lay('places')) detLoad(id, false);
   if (!venueInland(id)) sbLoadVenue(id, !!(venue && venue.id === id));
   /* Tidal stream: the free sample hour first (about 4 KB, so the arrows show at once), then for Pro the live
      forecast (about 150 KB). If the live forecast fails, the sample stays up, labelled as a sample. Before, the
@@ -5486,7 +5579,7 @@ function drawVenuePreview(){
     e.hidden = !detail && (venueInland(pv.id) || !stt);
     setText(e, detail ? 'EA SurfZone and multibeam preview · 50 m grid. Lines show metres below ODN, not chart depth or current water depth. Blank cells lack survey coverage. Not for navigation. Credits in Data sources.' : sb ? (sb.m.datum === 'ODN' ? 'DEFRA survey PREVIEW: elevations relative to Ordnance Datum Newlyn (ODN), NOT chart depth or current water depth. Blank = no survey coverage. Contours in metres below ODN. Not for navigation. ' + sb.m.credit : 'Seabed PREVIEW, not yet checked, not for navigation: depths below chart datum (LAT) from EMODnet, 100 m grid. Shading 0–2, 2–5, 5–10, 10–20, 20+ m; lines at ' + SB_LEVELS.join(', ') + ' m. Switch it off in the map layers.') :
       stt === 'loading' ? 'Loading the seabed preview…' : stt === 'none' ? (sbChoice(pv.id).endsWith('-odn') ? 'No DEFRA survey preview here yet. Switch off the ODN layer to return to EMODnet.' : 'No seabed depths for this venue yet.') : stt === 'error' ? 'Could not load the seabed preview.' : ''); }
-  ctx.fillStyle = hc ? 'rgba(60,90,60,.25)' : 'rgba(95,138,108,.3)'; ctx.beginPath();
+  ctx.fillStyle = LAND_FILL(hc); ctx.beginPath();
   const edge = new Path2D();
   for (const shore of shores) for (const poly of shore.land) poly.forEach((ring0, ri) => {
     const ring = (ri === 0) === (ringArea(ring0) > 0) ? ring0 : ring0.slice().reverse();
@@ -5502,7 +5595,16 @@ function drawVenuePreview(){
     }); ctx.closePath();
   });
   ctx.fill('nonzero');
+  const pdet = lay('places') && detOf(pv.id), pspan = Math.min(w, h)/k*111195;   // metres across
+  if (pdet) {   // towns, roads and clubs, on the land only
+    ctx.save(); ctx.clip('nonzero');
+    const built = new Path2D(), roads = [null, new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+    for (const poly of pdet.built) for (const ring of poly) ring.forEach(([lon, lat], i) => i ? built.lineTo(X(lon), Y(lat)) : built.moveTo(X(lon), Y(lat)));
+    for (const r of pdet.roads) { if (r.bb[2] < box[0] || r.bb[0] > box[2] || r.bb[3] < box[1] || r.bb[1] > box[3]) continue; const p = roads[r.c] || roads[4]; r.pts.forEach(([lon, lat], i) => i ? p.lineTo(X(lon), Y(lat)) : p.moveTo(X(lon), Y(lat))); }
+    detShapes(ctx, built, roads, 1, hc, pspan); ctx.restore();
+  }
   ctx.strokeStyle=hc?'#315839':'#8fb99f'; ctx.lineWidth=1; ctx.lineJoin='round'; ctx.stroke(edge);
+  if (pdet) detLabels(ctx, pdet, p => ({x:X(p.lon), y:Y(p.lat)}), w, h, hc, pspan, false);
   // tidal stream
   const st = pv.st;
   if (st) {
