@@ -284,3 +284,62 @@ class ComplexChannelDiagnosticTests(unittest.TestCase):
         _,b=run(z.T,eta.T,5.,output_interval=2.5)
         self.assertAlmostEqual(a["coarse_east_transfer_m3"][0,1],
                                b["coarse_north_transfer_m3"][1,0],places=8)
+
+
+@unittest.skipIf(find_spec("scipy") is None,"Dedicated hydro CI installs SciPy")
+class GroupedMomentumTests(unittest.TestCase):
+    def test_disconnected_regions_not_combined(self):
+        from hydro_grouped_momentum import groups
+        wet=np.zeros((50,50),bool)
+        wet[0:2,:5]=True
+        wet[3:5,:5]=True
+        ids,n=groups(wet,5)
+        self.assertEqual(n,2)
+        self.assertNotEqual(ids[0,0],ids[4,0])
+
+    def test_rest_and_fine_limit(self):
+        from hydro_grouped_momentum import run_grouped
+        z=np.tile(np.linspace(-2.,-.5,100),(50,1))
+        r=run_grouped(z,0.,2.5)
+        self.assertLess(r["peak_region_mean_speed_mps"],1e-9)
+        eta=np.where(np.arange(100)<50,.2,0.)
+        r=run_grouped(z,eta,2.5,block=1)
+        _,a=run(z,eta,2.5,output_interval=2.5)
+        np.testing.assert_allclose(r["east_m3"],a["coarse_east_transfer_m3"],atol=1e-8)
+
+    def test_wetting_rejected(self):
+        from hydro_grouped_momentum import run_grouped
+        z=np.full((50,100),-1.)
+        z[:,50:]=.1
+        with self.assertRaisesRegex(ValueError,"Changing wet topology"):
+            run_grouped(z,np.where(np.arange(100)<50,.3,0.),2.5)
+
+    def test_complex_directional_benchmark(self):
+        import json
+        from hydro_grouped_momentum import run_grouped
+        y,x=np.indices((100,100))
+        # Curved channel crosses west/east interface; branch crosses north too.
+        curve=30+12*np.sin((x-50)*np.pi/55+.4)
+        main=abs(y-curve)<7
+        branch=(abs(x-70)<6)&(y>curve)
+        scenarios=[("curved",main),("branch",main|branch),
+                   ("parallel",((abs(y-20)<6)|(abs(y-70)<8)))]
+        rows=[]
+        for name,mask in scenarios:
+            z=np.where(mask,-1.4,2.)
+            eta=np.where(x<50,.3,0.)+np.where(y>=50,-.1,0.)
+            r,a=run(z,eta,15.,output_interval=2.5)
+            ref=np.r_[a["coarse_east_transfer_m3"][:,1],
+                      a["coarse_north_transfer_m3"][1,:]]
+            self.assertGreater(np.linalg.norm(ref),1e-6)
+            for block in (2,5,10):
+                s=run_grouped(z,eta,15.,block=block)
+                val=np.r_[np.asarray(s["east_m3"])[:,1],np.asarray(s["north_m3"])[1,:]]
+                self.assertLess(s["max_cell_residual_m3"],1e-7)
+                self.assertLess(s["max_projection_residual"],1e-7)
+                self.assertEqual(len(s["records"]),len(r["records"]))
+                rows.append(dict(scenario=name,block_m=s["block_m"],regions=s["regions"],
+                                 wet_pixels=s["wet_pixels"],reference_m3=ref.tolist(),
+                                 grouped_m3=val.tolist(),
+                                 relative_vector_error=float(np.linalg.norm(val-ref)/np.linalg.norm(ref))))
+        print("GROUPED_BENCHMARK",json.dumps(rows))
