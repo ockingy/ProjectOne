@@ -14,7 +14,7 @@ File format (coordinates are integers in 1e-5 degrees, each line or ring delta-e
   built:  [[outer ring, holes...]]   built-up land (residential, commercial, industrial, retail), merged into blobs
   pois:   [[kind, name, lon, lat]]   kind "c" sailing club, "m" marina
 """
-import json, os, sys, time
+import json, os, re, sys, time
 import requests
 from shapely.geometry import box, LineString, Polygon, MultiLineString
 from shapely.ops import unary_union, linemerge
@@ -23,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'venues', 'detail')
 OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter']
 UA = {'User-Agent': 'SailHack-venue-builder/1.0 (sailing race app; monthly job)'}
+CLUB_NAME = re.compile(r'(sailing|yacht|boat|cruising) club|\b(SC|YC)\b', re.I)
 RANK = {'city': 1, 'town': 2, 'village': 3, 'hamlet': 4, 'suburb': 4}
 ROAD = {'motorway': 1, 'trunk': 1, 'primary': 2, 'secondary': 3, 'tertiary': 4}
 ROAD_TOL = 0.00008     # ~9 m north-south: plenty for a map you look at from 1-20 km across
@@ -109,7 +110,8 @@ def build(v):
             c = el.get('center') or el
             if 'lat' not in c:
                 continue
-            kind = 'm' if t.get('leisure') == 'marina' and t.get('club') != 'sailing' and t.get('sport') != 'sailing' else 'c'
+            club = t.get('club') == 'sailing' or t.get('sport') == 'sailing' or CLUB_NAME.search(t['name'])
+            kind = 'c' if club else 'm'
             key = (kind, t['name'])
             if key in seen:
                 continue
