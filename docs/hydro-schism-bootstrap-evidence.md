@@ -1,0 +1,35 @@
+# SCHISM bootstrap evidence — 12 December 2026
+
+G1 partial milestone: owner supplied terminal screenshots from Ubuntu/WSL
+showing successful compilation and an official tagged Quarter Annulus
+smoke run. These are screenshot observations, not an independently
+reproduced run or numerical accuracy certification.
+
+- Source checkout requested: v5.11.0. Earlier screenshot reports
+  commit 4d350e49481c625002ee2bf7d7fca32777f53c65.
+- GNU Fortran 15.2.0; MPI wrapper reported same compiler; NetCDF-Fortran
+  4.6.2. Exact OS, MPI and CMake versions pending.
+- Local compatibility change: src/CMakeLists.txt CMP0017 OLD -> NEW.
+  Installed python-is-python3 for version-generation build step.
+- CMake configuration: Release, OLDIO=ON, TVD_LIM=VL,
+  CMAKE_POLICY_VERSION_MINIMUM=3.5,
+  CMAKE_Fortran_FLAGS=-fallow-argument-mismatch.
+- Built target pschism, executable pschism_OLDIO_TVD-VL (3.4 MB).
+  MPI rank-mismatch compiler warnings observed; runtime verification
+  required. The flags and source edit must be retained in build provenance.
+- Official case requested via SVN:
+  https://columbia.vims.edu/schism/schism_verification_tests/Tags/QuarterAnnulus_v5.11.0
+  SVN revision not yet collected.
+- Run command supplied: mpirun -np 2 ~/schism/build/bin/pschism_OLDIO_TVD-VL
+- Final screenshot: TIME STEP=1440; TIME=432000 seconds (5 simulated days);
+  "Run completed successfully"; fatal.error zero bytes; two rank-local
+  NetCDF output sets; outputs directory approximately 3.4 MB.
+  Both nonfatal logs are nonempty (111 bytes each), contents unreviewed.
+  Wall-clock runtime not measured from screenshot.
+
+Next collect nonfatal messages, total.out, run log and input provenance;
+inspect NetCDF variables and time coverage, compare the elevation and
+velocity solution with the documented benchmark reference, and run
+separate lake-at-rest and wetting/drying benchmarks. G1 is not yet
+closed; G4 analytical/physical QA remains open. No regional forecast,
+new data download by CI, application integration, or deployment.
