@@ -72,7 +72,7 @@ def flux(a,b,za,zb,axis):
     right[normal]+=.5*G*(b[0]**2-hb**2)
     return left,right
 
-def step(q,z,active,dt,dx,manning=.025,stage=None,open_state=None,coriolis=0.,wind_stress=None):
+def step(q,z,active,dt,dx,manning=.025,stage=None,open_state=None,coriolis=0.,wind_stress=None,*,mass_fluxes=None):
     """One conservative update, excluding masked cells as artificial walls."""
     ny,nx=z.shape
     if q.shape!=(3,ny,nx) or active.shape!=z.shape:
@@ -143,6 +143,12 @@ def step(q,z,active,dt,dx,manning=.025,stage=None,open_state=None,coriolis=0.,wi
     new=momentum_sources(new,active,dt,manning,coriolis,wind_stress)
     # positive means net influx across outer boundary, m3.
     net=dt*dx*(rx[0,:,0].sum()-lx[0,:,-1].sum()+ry[0,0,:].sum()-ly[0,-1,:].sum())
+    if mass_fluxes is not None:
+        # Signed volumes (m³) across fine-grid faces for this accepted step.
+        # Hydrostatic corrections affect momentum only, so either side has
+        # the same conservative depth flux. Includes outer boundary faces.
+        mass_fluxes['east_m3']=dt*dx*lx[0].copy()
+        mass_fluxes['north_m3']=dt*dx*ly[0].copy()
     return new,float(net)
 
 def simulate(z,active,eta,duration,dx=100.,manning=.025,boundary=None,max_dt=10.):
