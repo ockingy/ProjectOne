@@ -21,8 +21,22 @@ test('EA 50 m pages match their hashes, registration, band counts and extents',(
       for (let i=0;i<buf.length;i+=2) if (buf.readInt16LE(i)!==-32768) cells++;
     }
   }
-  assert.equal(tiles,900);
-  assert.equal(cells,4001260);
+  assert.equal(tiles,1340);
+  assert.equal(cells,5454672);
+});
+test('250 m overview matches its hash and the 50 m tiles',()=>{
+  const name=read('app/survey-overview.js').match(/window\.SURVEY_OVERVIEW = "(overview_[0-9a-f]{16})";/)[1];
+  const raw=read('survey50/'+name+'.json');
+  assert.ok(createHash('sha256').update(raw).digest('hex').startsWith(name.slice(9)));
+  const all=new Set();
+  for (const page of Object.keys(index)) for (const [corners] of JSON.parse(read('survey50/'+page+'.json'))) all.add(JSON.stringify(corners));
+  let tiles=0;
+  for (const [corners,data] of JSON.parse(raw)){
+    tiles++;
+    assert.ok(all.has(JSON.stringify(corners)));
+    assert.equal(inflateSync(Buffer.from(data,'base64')).length,800);
+  }
+  assert.equal(tiles,1256);
 });
 test('survey contours never cross missing samples',()=>{
   class Path { lines=0; moveTo(){} lineTo(){this.lines++;} }
