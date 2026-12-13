@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-V3BnmdyrwtPQppciQEgV0StWMxI9oeG2hvHf65r1vCA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-G7T9ga7RWaBNYYUYXZkgkC/jfho7gPz7YFtBKJXofNw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2313,8 +2313,15 @@ function renderView(c, rem, up){
   }
 
   // venue map: shoreline and buoys under everything else
+  let ovDrew = false;
+  if (far > 0 && lay('surveyODN') && window.DecompressionStream) {   // zoomed out: the 250 m EA survey overview, under the land
+    const centre = fromXY({x:O.x+cx*ux.x+cy*uy.x,y:O.y+cx*ux.y+cy*uy.y},ref);
+    const dy = (Math.abs(ux.y)*w+Math.abs(uy.y)*h)/(2*k*R*D2R), dx = (Math.abs(ux.x)*w+Math.abs(uy.x)*h)/(2*k*R*D2R*Math.cos(ref.lat*D2R));
+    ovDrew = overviewSurvey(ctx, [centre.lon-dx,centre.lat-dy,centre.lon+dx,centre.lat+dy], q => S2(toXY(q,ref)), hc);
+  }
   if (far > 0 && lay('land')) drawUK({ctx, dpr, w, h, k, cx, cy, O, ux, uy, ref, hc, far});
   if (far < 1) drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen, far, span});
+  if (ovDrew) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText('EA survey overview (250 m) · ODN · not for navigation', 8, h - 26); ctx.textAlign = 'center'; }
   if (far >= 1) { ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('© OpenStreetMap · Natural Earth', 8, h - 10); ctx.textAlign = 'center'; }
   if (far > 0.4) drawVenueDots({ctx, w, h, S2, ref, hc, col, onScreen, span, racing});
   if (TD.on && TD.mode === 'auto' && lay('stream') && span < 25000) drawStream({ctx, w, h, S2, ref, vec, onScreen});
@@ -4175,7 +4182,7 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   const box = [centre.lon-dx,centre.lat-dy,centre.lon+dx,centre.lat+dy];
   const extra = lay('land') ? visibleShore(box,venue).filter(doc=>!coastCells[doc.id]) : [];
   sbDefer = []; sbCov = [];
-  const detail = !(venue && venueInland(venue.id)) && detailSurvey(ctx,box,p=>S2(toXY(p,ref)),w,h,hc);
+  const detail = far > 0 ? 'far' : !(venue && venueInland(venue.id)) && detailSurvey(ctx,box,p=>S2(toXY(p,ref)),w,h,hc);   // far: the overview is drawn by the caller
   const sb = venue && sbSelected(venue.id), sbOn = !detail && !!sb && far < 1 && drawSeabed(ctx, sb, [dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f], S2, onScreen, k, hc, ref, 1 - far);
   const labels = sbDefer; sbDefer = null;
   const hatched = sbNoData(ctx, hc, 1 - far);
@@ -4206,7 +4213,7 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText('© OpenStreetMap', 8, h - 10);
   if (hatched) { ctx.fillStyle = col.muted; ctx.fillText('hatched water = no depth data', 8, h - 58); }
-  if (detail) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText('EA 50 m · ODN preview · not for navigation',8,h-42); }
+  if (detail === true) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText('EA 50 m · ODN preview · not for navigation',8,h-42); }
   else if (venue && lay('surveyODN') && sbSurveySupported(venue.id) && !sb && (lay('seabed') || lay('contours'))) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText('ODN survey unavailable — switch layer for LAT', 8, h - 42); }
   if (sbOn) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText(sb.m.datum === 'ODN' ? 'Survey PREVIEW (EA), ODN, not for navigation' : 'Seabed PREVIEW (EMODnet), not for navigation', 8, h - 42); }
   ctx.textAlign = 'center';
@@ -5138,7 +5145,7 @@ async function surveyPage(name){
   const response=await fetch('../survey50/'+name+'.json');
   if (!response.ok) throw Error('survey');
   const raw=new Uint8Array(await response.arrayBuffer());
-  if (!(await sbHex(raw)).startsWith(name.split('_')[2])) throw Error('survey hash');
+  if (!(await sbHex(raw)).startsWith(name.split('_').pop())) throw Error('survey hash');
   return JSON.parse(new TextDecoder().decode(raw)).map(([corners,data])=>{
     const xs=corners.map(p=>p[0]), ys=corners.map(p=>p[1]);
     return {corners,data,box:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
@@ -5153,7 +5160,7 @@ async function surveyRaster(tile, n = 100){
   img.width=img.height=n;
   const ctx=img.getContext('2d'), pixels=ctx.createImageData(n,n);
   for (let i=0;i<grid.length;i++) {
-    if (grid[i]===-32768) continue;
+    if (grid[i]===-32768 || (n<100 && grid[i]>=0)) continue;   // the coarse overview leaves dry land to the land layer
     pixels.data.set([...sbBand(grid[i]/10),255],4*i);
   }
   ctx.putImageData(pixels,0,0);
