@@ -1,13 +1,13 @@
 /* SailHack service worker: cache the app shell so it runs 100% offline once loaded.
    One worker for the whole site (scope /): the web app lives at /app/ and the landing page at /.
    Bump CACHE when you change any file so phones pick up the new version. */
-const CACHE = 'sailhack-v1.31.0-map4';
+const CACHE = 'sailhack-v1.31.0-map5';
 const DATA = 'sailhack-data';   // saved venue maps: managed by the page, kept across app updates
 const ASSETS = ['./', './index.html', './site/site.css', './site/site.js', './app/', './app/index.html', './app/currents.html', './app/currents.js', './app/current-data.js', './app/survey-index.js', './app/survey-overview.js', './app/depth-datum.js', './app/uk-outline.json',
   './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(path => new Request(path, {cache:'reload'})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -31,6 +31,22 @@ self.addEventListener('fetch', e => {
   const nav = req.mode === 'navigate';
   const key = nav && /\/app\/(index\.html)?$/.test(url.pathname) ? './app/index.html'
             : nav && /^\/(index\.html)?$/.test(url.pathname) ? './index.html' : req;
+  // A cached page with a stale script hash cannot run its own update code.
+  // Revalidate app navigations, but keep startup bounded on poor connections.
+  if (key === './app/index.html') {
+    const cache = caches.open(CACHE);
+    const fresh = fetch(req, {cache:'no-cache'}).then(res =>
+      res.ok && !res.redirected && res.headers.get('content-type')?.includes('text/html') ? res : null
+    ).catch(() => null);
+    const copy = fresh.then(res => res && res.clone());
+    e.waitUntil(copy.then(async res => { if (res) await (await cache).put(key, res); }).catch(() => {}));
+    e.respondWith((async () => {
+      const saved = await cache.then(c => c.match(key)).catch(() => null);
+      if (!saved) return (await fresh) || Response.error();
+      return (await Promise.race([fresh, new Promise(resolve => setTimeout(resolve, 1200))])) || saved;
+    })());
+    return;
+  }
   e.respondWith(
     caches.open(CACHE).then(async cache => {
       const cached = await cache.match(key, {ignoreSearch: true});
