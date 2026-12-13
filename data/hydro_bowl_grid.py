@@ -34,13 +34,17 @@ def groups(xy, faces, scale):
     total = np.bincount(ci, area, minlength=len(x))
     require(total.max() <= scale**2+1e-5, "overlapping mesh")
     return (np.column_stack((x, y))+scale/2, faces[fi], ci, weights*area[:, None],
-            np.abs(total-scale**2) < 1e-5)
+            np.abs(total-scale**2) < 1e-5, fi, len(faces))
 
 
-def report(mesh, depth, uv, wet):
-    centres, nodes, ci, weights, complete = mesh
+def report(mesh, depth, uv, wet, face_wet):
+    centres, nodes, ci, weights, complete, fi, count = mesh
+    require(face_wet.shape == (count,) and face_wet.dtype == bool, "face mask")
+    require(wet.dtype == bool and wet.shape == depth.shape and uv.shape == (len(depth), 2)
+            and np.isfinite(depth).all() and np.isfinite(uv).all(), "invalid fields")
     # Reject a square if even one intersecting triangle has a dry vertex.
     ok = complete.copy()
+    ok[ci[~face_wet[fi]]] = False
     ok[ci[~(wet & (depth > .001))[nodes].all(1)]] = False
     # Integrate piecewise-linear nodal transport and depth separately.
     def integrate(field):
@@ -63,14 +67,14 @@ def main(root, target):
     require(np.all((faces[:, 2:] >= 1) & (faces[:, 2:] <= n)), "node references")
     grids = {s: groups(nodes[:, 1:3], faces[:, 2:]-1, s) for s in (50, 100)}
     results = []
-    for t, eta, uv, wet in frames(out, n, np.arange(6, 5281, 6), 4):
+    for t, eta, uv, wet, face_wet in frames(out, n, np.arange(6, 5281, 6), 4, elements=ne):
         if t > 1080:
             break
         if t % 60:
             continue
         row = {"seconds": int(t)}
         for s, grid in grids.items():
-            xy, velocity = report(grid, nodes[:, 3]+eta, uv, wet)
+            xy, velocity = report(grid, nodes[:, 3]+eta, uv, wet, face_wet)
             require(len(xy) and np.isfinite(velocity).all(), "invalid report")
             _, reference = bowl(xy, t)
             error = np.sqrt(np.mean(np.sum((reference-velocity)**2, axis=1)))

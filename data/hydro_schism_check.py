@@ -18,31 +18,54 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def frames(out, n, times, ranks):
+def frames(out, n, times, ranks, *, elements=None):
     """Assemble every global node once. Check shared values before discarding ghosts."""
     with ExitStack() as files:
         partitions = []
         seen = np.zeros(n, bool)
+        if elements is not None:
+            face_seen = np.zeros(elements, bool)
         require(len(list(out.glob("local_to_global_*"))) == ranks, "rank count")
         for rank in range(ranks):
             with (out/f"local_to_global_{rank:06}").open() as f:
                 header = list(map(int, next(f).split()))
                 require(header[2] == n and header[4] == ranks, "partition header")
                 next(f)
-                for _ in range(int(next(f))):
-                    next(f)
+                count = int(next(f))
+                face_ids = None
+                if elements is None:
+                    for _ in range(count):
+                        next(f)
+                else:
+                    require(header[1] == elements and count > 0, "element header")
+                    mapping = np.loadtxt(f, dtype=int, max_rows=count, ndmin=2)
+                    face_ids = mapping[:, 1]-1
+                    require(np.array_equal(mapping[:, 0], np.arange(1, count+1))
+                            and face_ids.min() >= 0 and face_ids.max() < elements
+                            and len(np.unique(face_ids)) == count
+                            and not face_seen[face_ids].any(), "element IDs")
+                    face_seen[face_ids] = True
                 pairs = np.loadtxt(f, dtype=int, max_rows=int(next(f)))
             ids = pairs[:, 1]-1
             require(np.array_equal(pairs[:, 0], np.arange(1, len(ids)+1))
                     and ids.min() >= 0 and ids.max() < n and len(set(ids)) == len(ids), "node IDs")
             ds = files.enter_context(Dataset(out/f"schout_{rank:06}_1.nc"))
             require(np.array_equal(ds["time"][:], times), "incomplete time axis")
-            partitions.append((ids, seen[ids], ds))
+            partitions.append((ids, seen[ids], ds, face_ids))
             seen[ids] = True
         require(seen.all(), "missing global nodes")
+        if elements is not None:
+            require(face_seen.all(), "missing global elements")
         for k, t in enumerate(times):
             a = np.empty((n, 4))
-            for ids, shared, ds in partitions:
+            if elements is not None:
+                face_wet = np.empty(elements, bool)
+            for ids, shared, ds, face_ids in partitions:
+                if elements is not None:
+                    flags = ds["wetdry_elem"][k]
+                    require(flags.shape == face_ids.shape and not np.ma.is_masked(flags)
+                            and np.isin(flags, [0, 1]).all(), "element wet flags")
+                    face_wet[face_ids] = flags == 0
                 fields = [ds[v][k] for v in ("elev", "dahv", "wetdry_node")]
                 require(not any(np.ma.is_masked(v) for v in fields), "missing data")
                 local = np.column_stack(fields)
@@ -50,7 +73,8 @@ def frames(out, n, times, ranks):
                         f"rank disagreement at {t}")
                 a[ids] = local
             require(np.isfinite(a).all() and np.isin(a[:, 3], [0, 1]).all(), "invalid data")
-            yield t, a[:, 0], a[:, 1:3], a[:, 3] == 0
+            row = t, a[:, 0], a[:, 1:3], a[:, 3] == 0
+            yield row if elements is None else (*row, face_wet)
 
 
 def bowl(xy, t):

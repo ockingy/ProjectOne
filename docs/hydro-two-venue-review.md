@@ -94,6 +94,40 @@ For the separate solver view run the following in the Checkpoint A Ubuntu enviro
     node tools/hydro/build.mjs "$WORK" "$CLIENT"
     node tools/hydro/smoke.mjs "$WORK/SailHack-Target.html"
 
-Open SailHack-SCHISM.html. This uses existing depth-averaged model output from the synthetic radial basin only. Clip original triangles to each reporting square. Integrate piecewise-linear nodal transport and depth at intersection centroids and divide the totals. Reject partial footprints or any contributing triangle with a dry node or node depth at most 0.001 m. This assumes the known conforming benchmark mesh and uses node flags only. Arbitrary meshes need topology checks, face wetness checks and geographic vector rotation. Narrow channels can lack any full square.
+Open SailHack-SCHISM.html. This uses existing depth-averaged model output from the synthetic radial basin only. Clip original triangles to each reporting square. Integrate piecewise-linear nodal transport and depth at intersection centroids and divide the totals. Reject partial footprints or any contributing triangle with a dry node or node depth at most 0.001 m. The exporter also checks native wetdry_elem flags across all ranks. It assumes the known conforming benchmark mesh. Arbitrary meshes need topology checks and confirmed geographic vector conventions. Narrow channels can lack any full square.
 
 18 samples at 60 s intervals through 1080 s gave 2,180–3,324 accepted squares at 50 m and 524–804 at 100 m. Largest per-frame RMS vector differences against the analytical basin velocity at square centres were 0.02435 and 0.02298 m/s respectively. These include representation differences between a volume-weighted value and a point. They do not measure convergence, confirm real tidal skill or resolve Checkpoint A. Keep the geographic hold.
+
+## Geographic readiness check · 13 December 2026
+
+The geographical hold remains. No regional velocities were generated. Reproduce the following checks in the Checkpoint A Ubuntu environment with PYTHONPATH including data and the private dependency directory.
+
+    python3 data/hydro_grid_support.py ../ColneQA3 ../SolentQA
+    python3 data/hydro_bowl_errors.py "$HOME/sailhack-hydro"
+    python3 -m unittest discover -s tests -p 'test_hydro*.py'
+
+At uniform 0 m ODN, count complete squares whose contributing triangles have all nodal depths above 1 mm. This checks geometry only. Counts overlap between windows and cannot be summed for venue area. The support script also checks stages −2, −1, +1 and +2 m. It makes no claims about water connectivity, exposure history, local currents or source quality.
+
+| Candidate | 50 m possible / full | 100 m possible / full |
+|---|---:|---:|
+| Colne bank | 107 / 112 | 26 / 28 |
+| Colne channel | 120 / 120 | 30 / 30 |
+| Colne sonar | 48 / 48 | 12 / 12 |
+| Solent Bramble | 192 / 192 | 48 / 48 |
+| Solent central | 120 / 120 | 30 / 30 |
+| Solent spit | 9 / 36 | 1 / 9 |
+
+The benchmark exporter now rejects any square touching a positive-area dry element even if every node is wet. Enabling wetdry_elem produced byte-identical 18-frame test output. The reporting tests also compare UTM vector rotation with one-metre geodesic displacements in both zones. Confirm the native component convention before using that rotation.
+
+For the radial benchmark, partition the 176 matched frames by analytical permanent wet area, other jointly wet points and two directions of mask disagreement. Permanent means analytical depth exceeds 0.001 m throughout the continuous cycle. Only include jointly wet velocities in the first two groups. Use zero for the dry side in the other groups, solely for the benchmark norm.
+
+| Step | Permanent RMS m/s | Other jointly wet RMS m/s | Extra wet samples | Missing wet samples | Mask disagreement share of squared error |
+|---|---:|---:|---:|---:|---:|
+| 3 s | 0.04167 | 0.07976 | 47,661 | 50,635 | 65.36% |
+| 1.5 s | 0.05544 | 0.10009 | 48,039 | 91,314 | 61.50% |
+
+Interior error increases in each of the four consecutive 1,320 s windows with the shorter step. Dry mask disagreement alone cannot account for the regression. This comparison does not isolate the physical or numerical cause. Review native energy and volume ledgers and a mesh/time refinement ladder before interpreting the result.
+
+### Missing regional inputs
+
+Each region needs a reviewed connected hgrid.gr3 including verified bathymetry on the selected open arcs and in the channels, compatible vgrid.in, param.nml, drag.gr3 and bctides.in, native elevation and velocity forcing (elev2D.th.nc and uv3D.th.nc if the time-history option is approved), measured upstream discharge, and the documented spatial MSL-to-ODN transformation. Confirm UTC sampling, true vector axes, units, validity masks, datum and source checksums. The local app surface archive lacks the full offshore transport forcing. For verification, collect independent gauge time series and spring/neap current measurements at three sites per region with coordinates, depth support, uncertainty and UTC dates. Retain separate calibration and evaluation windows. No geographical OLDIO schout files exist in the current Ubuntu run directories. The benchmark is excluded from both venue maps.
