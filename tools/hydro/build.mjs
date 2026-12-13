@@ -10,6 +10,7 @@ const clientFile=name=>readFileSync(resolve(client,name),'utf8').replaceAll('\r\
 const local=name=>JSON.parse(readFileSync(resolve(root,name+'.json'),'utf8'));
 const grids=local('hydro-app-grids'), knots=local('hydro-bng-knots');
 const checks=local('hydro-wide-channels');
+const offshore=existsSync(resolve(root,'hydro-offshore.json'))?local('hydro-offshore'):{};
 const tides=existsSync(resolve(root,'hydro-tides-local.json'))?local('hydro-tides-local'):[];
 if(!Array.isArray(tides)||tides.length&&(tides.length!==1411||tides.some(([ms,z],i)=>
   !Number.isSafeInteger(ms)||new Date(ms).getUTCFullYear()!==2026||!Number.isFinite(z)||z<0||z>6||
@@ -19,7 +20,10 @@ const venues=['brightlingsea','solent'].map((id,i)=>{
   if(sample.id!==id||!Number.isFinite(Date.parse(sample.t))||!sample.pts.length||
      ![sample.u,sample.v,sample.q].every(a=>a.length===sample.pts.length&&a.every(Number.isFinite)))
     throw Error('Invalid public sample for '+id);
-  return {tides:i?[]:tides,checks:checks[id].grids,doc:JSON.parse(clientFile('venues/'+id+'.json')),
+  const doc=JSON.parse(clientFile('venues/'+id+'.json')),sea=offshore[id];
+  if(sea&&(sea.venue!==id||sea.datum!=='LAT'||String(sea.bbox_wgs84)!==String(doc.bbox)||
+      Buffer.from(sea.data,'base64').length!==2*sea.nx*sea.ny))throw Error('Offshore grid mismatch');
+  return {sea,tides:i?[]:tides,checks:checks[id].grids,doc,
     detail:JSON.parse(clientFile('venues/detail/'+id+'.json')),sample,grid:grids[i],knots:knots[id]};
 });
 const app=clientFile('app/index.html');

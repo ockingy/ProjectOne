@@ -7,10 +7,13 @@ const sites=[
   [['Colne & harbour',51.805,1.008,3070],['Flag Creek',51.809,1.048,2100],['Lower Colne',51.795,1.011,2850],['Upper Colne',51.839,0.978,3650],['Harbour entrance',51.804,1.023,1560]],
   [['Cowes & Calshot',50.785,-1.294,7200],['Calshot Spit',50.8115,-1.3251,2650],['Central Solent',50.78,-1.27,4200]]
 ];
-const colors=['#536577','#c89b54','#46c9ba','#238bac','#19587d','#102f57'];
+sites[0].push(['Colne offshore',51.766,1.027,7100]);
+sites[1].push(['Western Solent',50.742,-1.46,6400],['Eastern approaches',50.713,-1.059,8400]);
+const colors=['#536577','#c89b54','#46c9ba','#238bac','#19587d','#102f57','#648bc5','#4365a1','#30467f'];
 const rgb=colors.map(s=>parseInt(s.slice(1),16));
 function prepare(record){
   record.detail=detDecode(record.detail);
+  if(record.sea)record.sea.values=new DataView(Uint8Array.from(atob(record.sea.data),c=>c.charCodeAt(0)).buffer);
   const g=record.grid, im=new Image();
   im.onload=()=>{
     const c=document.createElement('canvas');c.width=im.width;c.height=im.height;
@@ -23,31 +26,53 @@ function prepare(record){
   im.onerror=()=>{g.failed=true;if(current===record)refresh()};
   im.src='data:image/png;base64,'+g.png;
 }
-function bedAt(lon,lat){
-  const g=current.grid, [l,b,r,t]=current.doc.bbox;
-  if(!g.values||lon<l||lon>r||lat<b||lat>t)return null;
+function mapGrid(lon,lat,knots){
+  const [l,b,r,t]=current.doc.bbox;
+  if(lon<l||lon>r||lat<b||lat>t)return null;
   const u=64*(lon-l)/(r-l),v=32*(lat-b)/(t-b);
   const i=Math.min(63,Math.floor(u)),j=Math.min(31,Math.floor(v)),a=u-i,c=v-j;
-  const lo=current.knots[j],hi=current.knots[j+1];
+  const lo=knots[j],hi=knots[j+1];
   const interp=k=>(1-c)*((1-a)*lo[i][k]+a*lo[i+1][k])+c*((1-a)*hi[i][k]+a*hi[i+1][k]);
-  const x=Math.floor((interp(0)-g.x)/g.step), y=Math.floor((g.y+g.h-interp(1))/g.step);
+  return [interp(0),interp(1)];
+}
+function bedAt(lon,lat){
+  const g=current.grid,xy=mapGrid(lon,lat,current.knots);
+  if(!xy||!g.values)return null;
+  const x=Math.floor((xy[0]-g.x)/g.step), y=Math.floor((g.y+g.h-xy[1])/g.step);
   if(x<0||x>=g.w/g.step||y<0||y>=g.h/g.step)return null;
   const val=g.values[y*g.w/g.step+x];
   return val<3||val===255||val===3?null:(val-183)/5;
+}
+// Static depths below LAT only. Never convert to ODN or shift with the UK clock.
+function seaAt(lon,lat){
+  const g=current.sea;
+  if(!g?.values||!$('sea').checked)return null;
+  const xy=mapGrid(lon,lat,g.knots);
+  if(!xy)return null;
+  const i=Math.floor((xy[0]-g.x0)/100),j=Math.floor((xy[1]-g.y0)/100);
+  if(i<0||i>=g.nx||j<0||j>=g.ny)return null;
+  const z=g.values.getInt16(2*(j*g.nx+i),true);
+  return z===-32768||z>=0?null:-z/10;
+}
+function displayBand(lon,lat){
+  const z=bedAt(lon,lat);
+  if(z!==null)return band(z);
+  const d=seaAt(lon,lat);
+  return d===null?0:d<=5?6:d<=10?7:8;
 }
 const band=z=>z==null?0:z>=level?1:level-z<=2?2:level-z<=5?3:level-z<=10?4:5;
 const surface=document.createElement('canvas');
 let cached='';
 function drawHydroBed(ctx,w,h){
   if(!bed||!current.grid.values)return;
-  const key=[pv.id,pv.lon,pv.lat,pv.k0,pv.z,w,h,level].join('/');
+  const key=[pv.id,pv.lon,pv.lat,pv.k0,pv.z,w,h,level,$('sea').checked].join('/');
   if(cached!==key){
     const scale=Math.max(1,Math.min(4,current.grid.step*pv.k0*pv.z/111195));
     surface.width=Math.ceil(w/scale);surface.height=Math.ceil(h/scale);
     const g=surface.getContext('2d'),img=g.createImageData(surface.width,surface.height);
     for(let y=0;y<surface.height;y++)for(let x=0;x<surface.width;x++){
       const p=pvInv((x+.5)*w/surface.width,(y+.5)*h/surface.height);
-      const col=rgb[band(bedAt(p.lon,p.lat))],i=4*(y*surface.width+x);
+      const col=rgb[displayBand(p.lon,p.lat)],i=4*(y*surface.width+x);
       img.data[i]=col>>16;img.data[i+1]=(col>>8)&255;img.data[i+2]=col&255;img.data[i+3]=255;
     }
     g.putImageData(img,0,0);cached=key;
@@ -202,7 +227,7 @@ function drawDemo(ctx,X,Y,w,h){
   if(!current.grid.values){$('status').textContent='Waiting for survey';return}
   const wet=(lon,lat)=>{
     const z=bedAt(lon,lat);
-    return z!==null&&z<level&&!landAt(current.doc,lon,lat);
+    return (z===null?seaAt(lon,lat)!==null:z<level)&&!landAt(current.doc,lon,lat);
   };
   const mpp=111195/(pv.k0*pv.z);
   const step=spacing*Math.max(1,Math.ceil(34*mpp/spacing));
@@ -334,6 +359,8 @@ function redraw(){
   ctx.restore();
 }
 function refresh(){
+  $('seaControl').hidden=!current.sea;
+  $('seaInfo').hidden=!current.sea||!$('sea').checked||!bed;
   const guide=$('guide').value&&!$('grid').value&&arrows;
   $('spacing').disabled=!$('guide').value;
   $('guideBadge').hidden=!guide;
@@ -354,7 +381,8 @@ function refresh(){
   redraw();
   $('read').innerHTML=pins.map(({lon,lat},i)=>{
     const z=bedAt(lon,lat);
-    const txt=landAt(current.doc,lon,lat)?'Mapped land':z===null?'No complete survey block':
+    const depth=z===null?seaAt(lon,lat):null;
+    const txt=landAt(current.doc,lon,lat)?'Mapped land':depth!==null?'EMODnet · '+depth.toFixed(1)+' m below LAT · static':z===null?'No complete survey block':
       'Bed '+z.toFixed(1)+' m ODN · '+(level<=z?'at or above level':(level-z).toFixed(1)+' m below level');
     return '<b>'+('AB'[i])+'</b> '+txt+'<br><small>'+(demoLayer()?demoReading(pins[i]):sampleDistance(lat,lon))+'</small>';
   }).join('<br>')||(demoLayer()?'Tap two red arrows to compare.':'Tap the map to start.');
@@ -367,7 +395,7 @@ function refresh(){
     'Survey averages on '+g.step+' m squares. Grey means incomplete or missing data. Reference wind is illustrative.';
   $('sample').textContent='Snapshot · '+current.sample.t.replace('T',' ').replace('Z',' UTC')+'. Source spacing ≈ 2 km. Purple arrows show flow direction. Tap the map to check sample distance. A nearby point can be across a bank.';
   if(guide)$('sample').textContent='Hand-traced bends with manual direction. White arrows mark unknown depth. Gold uses the test level to hide exposed banks. Neither indicates a navigable route, speed or tide phase.';
-  if(demoLayer())$('sample').textContent='Display test only. Longer arrows show larger fictional speeds (0.5, 1.0 and 1.5 kn). Hand-drawn orientations. Missing depth and exposed areas are skipped. Zoom in to reduce overlap.';
+  if(demoLayer())$('sample').textContent='Display test only. Longer arrows show larger fictional speeds (0.5, 1.0 and 1.5 kn). Hand-drawn orientations. Offshore depths are static. Zoom in to reduce overlap.';
   if(!arrows&&!$('grid').value)$('status').textContent='Arrows off';
   $('pvZoom').hidden=false;
 }
@@ -469,6 +497,7 @@ $('pvZoom').onclick=()=>{course=!course;$('grid').value='';frame()};
 $('arrows').onclick=()=>{arrows=!arrows;refresh()};
 for(const id of ['guide','spacing'])$(id).onchange=()=>{pins=[];arrows=true;$('grid').value='';refresh()};
 $('bed').onclick=()=>{bed=!bed;refresh()};
+$('sea').onchange=()=>{pins=[];refresh()};
 $('buoys').onclick=()=>{buoys=!buoys;refresh()};
 function setLevel(v){$('tideMode').checked=false;if(pins.some(p=>p.demo))pins=[];$('stage').value=level=v;refresh()}
 $('stage').oninput=e=>setLevel(Number(e.target.value));

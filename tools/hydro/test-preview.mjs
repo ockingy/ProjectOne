@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {inflateSync} from 'node:zlib';
 const html=readFileSync(process.argv[2],'utf8');
 assert(!/SOURCE ONLY|<\/?template>|APP_CANVAS|APP_SCRIPT|APP_DATA|APP_STYLE/.test(html));
 assert(html.includes('<canvas id="pvCanvas"'));
@@ -111,6 +112,38 @@ if(events.length){
 }
 for(const r of records){
   assert.equal(r.doc.id,r.sample.id);
+  if(r.sea){
+    const g=r.grid,sea=r.sea;
+    const png=Buffer.from(g.png,'base64');
+    assert.equal(png.toString('ascii',37,41),'IDAT');
+    const raw=inflateSync(png.subarray(41,41+png.readUInt32BE(33)));
+    const width=g.w/g.step;
+    g.values=raw.filter((_,i)=>i%(width+1)!==0);
+    assert.equal(g.values.length,width*g.h/g.step);
+    sea.values=new DataView(Uint8Array.from(Buffer.from(sea.data,'base64')).buffer);
+    const toggle={checked:true};
+    const query=new Function('current','$',script.slice(script.indexOf('function mapGrid('),
+      script.indexOf('const surface=document.createElement'))+
+      ';let level=0;return {bedAt,seaAt,displayBand,set:v=>level=v}')(r,()=>toggle);
+    const [x,y]=r.doc.id==='brightlingsea'?[1.027,51.756]:[-1.46,50.742];
+    assert(query.seaAt(x,y)>0);
+    assert.equal(query.seaAt(0,0),null);
+    let extra=0;
+    for(let i=-20;i<=20;i++)for(let j=-10;j<=10;j++){
+      const lon=x+i*.00145,lat=y+j*.0009;
+      if(query.bedAt(lon,lat)!==null){
+        assert(query.displayBand(lon,lat)<6);
+      }else if(query.seaAt(lon,lat)!==null){
+        const band=query.displayBand(lon,lat);
+        assert(band>=6);
+        query.set(3.2);assert.equal(query.displayBand(lon,lat),band);query.set(0);
+        toggle.checked=false;assert.equal(query.displayBand(lon,lat),0);toggle.checked=true;
+        extra++;
+      }
+    }
+    assert(extra>400);
+    console.log(r.doc.id,extra,'additional static LAT samples in 861-point offshore test');
+  }
   assert.equal(r.knots.length,33);
   assert(r.knots.every(row=>row.length===65));
   for(const width of [50,100]){
