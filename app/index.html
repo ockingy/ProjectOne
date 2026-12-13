@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-OANWRcvmBri057MNqF0QvDLBTgBuLSnzp44zcohP+JI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-HqLkrHn0dQFXXSb8xR68buxh20zBXdIrvxCN1fljB5c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -443,6 +443,7 @@ html.signed #gate{display:none}
   <p class="hint" style="text-align:center;font-size:13px;margin:4px 0 0"><a href="../pricing.html" style="color:var(--accent)">Pricing</a> · <a href="../pricing.html#refunds" style="color:var(--accent)">Refunds</a> · <a href="../terms.html" style="color:var(--accent)">Terms</a> · <a href="../privacy.html" style="color:var(--accent)">Privacy</a></p>
 </div></div>
 <script src="./survey-index.js"></script>
+<script src="./survey-overview.js"></script>
 <script>
 /* Before anything draws: a phone holding an unexpired account token opens straight into the app (offline too).
    The signature is checked properly once the main script runs (acctBoot); this only avoids a flash of the gate. */
@@ -1019,7 +1020,7 @@ html.signed #gate{display:none}
 
 <script>
 'use strict';
-const VERSION = '1.29.0';
+const VERSION = '1.30.0';
 const $ = id => document.getElementById(id);
 const $$ = sel => Array.from(document.querySelectorAll(sel));
 
@@ -2346,8 +2347,15 @@ function renderView(c, rem, up, motion){
   }
 
   // venue map: shoreline and buoys under everything else
+  let ovDrew = false;
+  if (far > 0 && lay('surveyODN') && window.DecompressionStream) {   // zoomed out: the 250 m EA survey overview, under the land
+    const centre = fromXY({x:O.x+cx*ux.x+cy*uy.x,y:O.y+cx*ux.y+cy*uy.y},ref);
+    const dy = (Math.abs(ux.y)*w+Math.abs(uy.y)*h)/(2*k*R*D2R), dx = (Math.abs(ux.x)*w+Math.abs(uy.x)*h)/(2*k*R*D2R*Math.cos(ref.lat*D2R));
+    ovDrew = overviewSurvey(ctx, [centre.lon-dx,centre.lat-dy,centre.lon+dx,centre.lat+dy], q => S2(toXY(q,ref)), hc);
+  }
   if (far > 0 && lay('land')) drawUK({ctx, dpr, w, h, k, cx, cy, O, ux, uy, ref, hc, far});
   if (far < 1) drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen, far, span});
+  if (ovDrew) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText('EA survey overview (250 m) · ODN · not for navigation', 8, h - 26); ctx.textAlign = 'center'; }
   if (far >= 1) { ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('© OpenStreetMap · Natural Earth', 8, h - 10); ctx.textAlign = 'center'; }
   if (far > 0.4) drawVenueDots({ctx, w, h, S2, ref, hc, col, onScreen, span, racing});
   if (TD.on && TD.mode === 'auto' && lay('stream') && span < 25000) drawStream({ctx, w, h, S2, ref, vec, onScreen});
@@ -4218,7 +4226,7 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   const box = [centre.lon-dx,centre.lat-dy,centre.lon+dx,centre.lat+dy];
   const extra = lay('land') ? visibleShore(box,venue).filter(doc=>!coastCells[doc.id]) : [];
   sbDefer = []; sbCov = [];
-  const detail = !(venue && venueInland(venue.id)) && detailSurvey(ctx,box,p=>S2(toXY(p,ref)),w,h,hc);
+  const detail = far > 0 ? 'far' : !(venue && venueInland(venue.id)) && detailSurvey(ctx,box,p=>S2(toXY(p,ref)),w,h,hc);   // far: the overview is drawn by the caller
   const sb = venue && sbSelected(venue.id), sbOn = !detail && !!sb && far < 1 && drawSeabed(ctx, sb, [dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f], S2, onScreen, k, hc, ref, 1 - far);
   const labels = sbDefer; sbDefer = null;
   const hatched = sbNoData(ctx, hc, 1 - far);
@@ -4249,7 +4257,7 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText('© OpenStreetMap', 8, h - 10);
   if (hatched) { ctx.fillStyle = col.muted; ctx.fillText('hatched water = no depth data', 8, h - 58); }
-  if (detail) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText('EA 50 m · ODN preview · not for navigation',8,h-42); }
+  if (detail === true) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText('EA 50 m · ODN preview · not for navigation',8,h-42); }
   else if (venue && lay('surveyODN') && sbSurveySupported(venue.id) && !sb && (lay('seabed') || lay('contours'))) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText('ODN survey unavailable — switch layer for LAT', 8, h - 42); }
   if (sbOn) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.fillText(sb.m.datum === 'ODN' ? 'Survey PREVIEW (EA), ODN, not for navigation' : 'Seabed PREVIEW (EMODnet), not for navigation', 8, h - 42); }
   ctx.textAlign = 'center';
@@ -5181,22 +5189,22 @@ async function surveyPage(name){
   const response=await fetch('../survey50/'+name+'.json');
   if (!response.ok) throw Error('survey');
   const raw=new Uint8Array(await response.arrayBuffer());
-  if (!(await sbHex(raw)).startsWith(name.split('_')[2])) throw Error('survey hash');
+  if (!(await sbHex(raw)).startsWith(name.split('_').pop())) throw Error('survey hash');
   return JSON.parse(new TextDecoder().decode(raw)).map(([corners,data])=>{
     const xs=corners.map(p=>p[0]), ys=corners.map(p=>p[1]);
     return {corners,data,box:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
   });
 }
-async function surveyRaster(tile){
+async function surveyRaster(tile, n = 100){
   const bytes=Uint8Array.from(atob(tile.data), c=>c.charCodeAt(0));
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
   const buf=await new Response(stream).arrayBuffer();
-  if (buf.byteLength!==20000) throw Error('survey length');
+  if (buf.byteLength!==2*n*n) throw Error('survey length');
   const grid=new Int16Array(buf), img=document.createElement('canvas');
-  img.width=img.height=100;
-  const ctx=img.getContext('2d'), pixels=ctx.createImageData(100,100);
+  img.width=img.height=n;
+  const ctx=img.getContext('2d'), pixels=ctx.createImageData(n,n);
   for (let i=0;i<grid.length;i++) {
-    if (grid[i]===-32768) continue;
+    if (grid[i]===-32768 || (n<100 && grid[i]>=0)) continue;   // the coarse overview leaves dry land to the land layer
     pixels.data.set([...sbBand(grid[i]/10),255],4*i);
   }
   ctx.putImageData(pixels,0,0);
@@ -5226,11 +5234,45 @@ function surveyLines(grid){
   }
   return paths;
 }
+// Zoomed out (or while the 50 m pages load): the 250 m overview of every survey tile, shading only.
+// It never hatches "no depth data", which at UK scale would cover the whole sea.
+const surveyOv = {page:null, loading:false, failed:0, img:new Map()};
+function overviewSurvey(ctx,box,project,hc){
+  const name=window.SURVEY_OVERVIEW;
+  if (!name || !lay('seabed')) return false;
+  if (!surveyOv.page){
+    if (!surveyOv.loading && surveyOv.failed < Date.now()){
+      surveyOv.loading=true;
+      surveyPage(name).then(p=>{ surveyOv.page=p; }).catch(()=>{ surveyOv.failed=Date.now()+60000; })
+        .finally(()=>{ surveyOv.loading=false; if (!redrawMaps) redrawMaps=requestAnimationFrame(()=>{ redrawMaps=0; renderNow(); drawVenuePreview(); }); });
+    }
+    return false;
+  }
+  let drew=false;
+  ctx.save(); ctx.imageSmoothingEnabled=false; ctx.globalAlpha=hc ? .45 : .38;
+  surveyOv.page.forEach((tile,i)=>{
+    if (!intersectsMap(box,tile.box)) return;
+    const r=surveyOv.img.get(i);
+    if (r===undefined){
+      surveyOv.img.set(i,null);
+      surveyRaster(tile,20).then(v=>surveyOv.img.set(i,v)).catch(()=>{}).finally(()=>{
+        if (!redrawMaps) redrawMaps=requestAnimationFrame(()=>{ redrawMaps=0; renderNow(); drawVenuePreview(); });
+      });
+      return;
+    }
+    if (!r) return;
+    const [o,u,v]=tile.corners.map(([lon,lat])=>project({lon,lat}));
+    ctx.save(); ctx.transform((u.x-o.x)/20,(u.y-o.y)/20,(v.x-o.x)/20,(v.y-o.y)/20,o.x,o.y);
+    ctx.drawImage(r.img,0,0); ctx.restore(); drew=true;
+  });
+  ctx.restore();
+  return drew;
+}
 function detailSurvey(ctx,box,project,w,h,hc){
   if (!lay('surveyODN') || !(lay('seabed') || lay('contours')) || !window.DecompressionStream) return false;
   const pages=Object.entries(window.SURVEY_INDEX || {}).filter(([,bounds])=>intersectsMap(box,bounds));
-  if (!pages.length || pages.length>12) return false;
-  if ((box[2]-box[0])*(box[3]-box[1])>.16) return false;
+  if (!pages.length) return false;
+  if (pages.length>12 || (box[2]-box[0])*(box[3]-box[1])>.16) return overviewSurvey(ctx,box,project,hc);
   const tiles=[];
   let ready=true;
   for (const [name] of pages){
@@ -5242,7 +5284,7 @@ function detailSurvey(ctx,box,project,w,h,hc){
       if (raster) tiles.push([tile,raster]); else ready=false;
     });
   }
-  if (!ready || !tiles.length || tiles.length>72) return false;
+  if (!ready || !tiles.length || tiles.length>72) return overviewSurvey(ctx,box,project,hc);
   const put=[];
   for (const [tile,r] of tiles){
     const [o,u,v]=tile.corners.map(([lon,lat])=>project({lon,lat}));
