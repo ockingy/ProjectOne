@@ -867,9 +867,24 @@ html.signed #gate{display:none}
     <h2>Venue preview <span class="hint" id="pvSub"></span></h2>
     <div class="bname" id="pvName" style="font-size:22px;font-weight:800;margin:0 0 4px"></div>
     <div class="pvwrap"><canvas id="pvCanvas" style="width:100%;height:50vh;display:block;border-radius:12px;background:var(--bg);touch-action:none"></canvas><div class="zm" id="pvZm"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" class="fit" aria-label="Back to the whole view">FIT</button></div></div>
+    <div id="pvModel" hidden style="margin-top:6px">
+      <button id="pvLoad" style="width:100%">Load SCHISM replay</button>
+      <input id="pvFile" type="file" accept=".json,application/json" hidden>
+      <div id="pvTimeline" hidden>
+        <output id="pvClock" class="hint"></output>
+        <canvas id="pvLevel" width="640" height="92" aria-label="Selected cell water level over the replay, gaps indicate unavailable values" style="display:block;width:100%;height:46px;background:#07182b;border-radius:6px"></canvas>
+        <div style="display:flex;align-items:center;gap:8px">
+          <button id="pvPrev" aria-label="Back 15 minutes">−15m</button>
+          <input id="pvTime" type="range" min="0" step="1" aria-label="Historical model time" style="flex:1;min-width:0">
+          <button id="pvNext" aria-label="Forward 15 minutes">+15m</button>
+        </div>
+        <output id="pvRead" aria-live="polite" style="font-weight:700;font-size:14px"></output>
+      </div>
+      <div class="hint" id="pvError" role="alert"></div>
+    </div>
     <p class="hint" id="pvNote" style="margin:6px 0"></p>
     <p class="hint" id="pvSeabed" style="margin:0 0 6px" hidden></p>
-    <p class="hint" style="margin:0 0 6px">Tap the map to add a tidal diamond, or the stream you know for a spot. The start line and Mark 1 are a sample. On the day, ping the real ends as you sail past them and pick Mark 1 from the buoys.</p>
+    <p id="pvEditHint" class="hint" style="margin:0 0 6px">Tap the map to add a tidal diamond, or the stream you know for a spot. The start line and Mark 1 are a sample. On the day, ping the real ends as you sail past them and pick Mark 1 from the buoys.</p>
     <div class="grid3 chbar" id="pvCh" style="margin-top:6px"><button data-ch="go" data-w="pv" style="grid-column:1/-1">DRAW A CHANNEL</button><button data-ch="undo" data-w="pv" hidden>UNDO</button><button data-ch="done" data-w="pv" class="vn-go" hidden>DONE</button><button data-ch="cancel" data-w="pv" hidden>CANCEL</button></div>
     <div class="grid3" style="margin-top:6px"><button id="pvZoom">WHOLE VENUE</button><button id="pvSave" class="vn-go">SAVE</button><button id="pvClose">CLOSE</button></div>
   </div>
@@ -2255,7 +2270,7 @@ function locateBrowse(id){
   browse.centre=id==='brightlingsea'?{lon:1.01,lat:51.8}:id==='solent'?{lon:-1.207,lat:50.77}:{lon:(a+c)/2,lat:(b+d)/2};
   browse.span=e?Math.max(1500,Math.min(14500,Math.max((c-a)*70000,(d-b)*111195))):1450000;
   if(id==='brightlingsea')browse.span=7800;
-  browse.lastId=id;$('exPlace').value=id||'';browse.pick=null;browse.dirty=true;renderNow();
+  browse.pin=null;browse.lastId=id;$('exPlace').value=id||'';browse.pick=null;browse.dirty=true;renderNow();
 }
 function showBrowse(on,redraw=true){
   browse.open=on;browse.dirty=true;
@@ -2275,10 +2290,13 @@ function setBrowseTime(i){
   browse.points=SHReplay.replayFrame(browse.pack,i);
   $('exTime').value=i;
   setText($('exClock'),new Date(Date.parse(browse.pack.local[0].start)+i*900000).toISOString().slice(0,16).replace('T',' ')+' UTC');
-  browse.pick=null;browse.dirty=true;renderNow();
+  if(browse.pick?.step)browse.pin=browse.pick;
+  else if(browse.pick)browse.pin=null;
+  browse.pick=browse.pin?browse.points.find(p=>p.step===browse.pin.step&&p.cell===browse.pin.cell):null;
+  browse.dirty=true;renderNow();
 }
 function importBrowse(data){
-  browse.pack=SHReplay.replayPack(data);
+  browse.pack=SHReplay.replayPack(data);browse.pin=browse.pick=null;
   $('exTimeline').hidden=false;$('exTime').max=browse.pack.local[0].data.length-1;
   setText($('exLoad'),'Exit replay');setBrowseTime(Math.min(80,+$('exTime').max));
 }
@@ -2303,9 +2321,9 @@ function mapSamples(entries){
   }
   return {points,stamp};
 }
-function drawBrowseField(ctx,points,project,w,h,span){
+function drawBrowseField(ctx,points,project,w,h,span,target=browse){
   const busy=new Set(),text=new Set(),size=span>50000?13:16;
-  browse.drawn=[];ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 10px system-ui';ctx.lineCap='round';
+  target.drawn=[];ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 10px system-ui';ctx.lineCap='round';
   for(const p of points){
     const {x,y}=project(p);
     if(x<9||x>w-9||y<8||y>h-18||x<150&&y>h-67)continue;
@@ -2315,7 +2333,7 @@ function drawBrowseField(ctx,points,project,w,h,span){
     const speed=Math.hypot(p.u,p.v),kn=speed*3600/1852;
     const dx=p.u/(speed||1),dy=-p.v/(speed||1),r=Math.min(8,3+3*kn);
     const color=p.step?(p.flag?'#ffca60':'#ff6558'):'#d6adff';
-    browse.drawn.push({p,x,y,kn});
+    target.drawn.push({p,x,y,kn});
     ctx.beginPath();
     if(kn<.05){ctx.arc(x,y,1.8,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();continue}
     const tx=x+r*dx,ty=y+r*dy;
@@ -2361,6 +2379,8 @@ function renderBrowse({ctx,cv,dpr,w,h,hc,col}){
     ctx.beginPath();ctx.arc(x,y,12,0,2*Math.PI);ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke();
     label=(p.step?'SCHISM '+p.step+' m'+(p.flag?' · caution':''):'Copernicus surface')+' · '+kn.toFixed(2)+' kn'+(kn>=.05?' → '+Math.round(brgOf(p.u,p.v))%360+'°T':'');
   }
+  if(picked?.p.step)label+=' · '+waterText(picked.p);
+  if(browse.pack&&browse.pin&&!browse.pick)label='Selected cell dry or unavailable';
   const source=browse.pack?'Replay · red 50/100 m · amber uncertain · violet ~1.5 km':
     sample.stamp?'Sample '+sample.stamp+' · violet ~1.5 km':'Sample · zoom to a coastal venue or load a pack';
   setText($('exStatus'),(label?(browse.pack?'Replay · ':'Sample · ')+label:source)+' · '+browse.drawn.length+' arrows · experimental');
@@ -2925,7 +2945,7 @@ $('viewCanvas').addEventListener('pointerup', e => {
   if(browse.open){
     if(hit){hit.fn();return}
     const dist=q=>Math.hypot(q.x-x,q.y-y);
-    browse.pick=browse.drawn.filter(q=>dist(q)<16).sort((a,b)=>dist(a)-dist(b))[0]?.p;
+    browse.pin=null;browse.pick=browse.drawn.filter(q=>dist(q)<16).sort((a,b)=>dist(a)-dist(b))[0]?.p;
     browse.dirty=true;renderNow();return;
   }
   if (hit) { buzz(30); hit.fn(); }
@@ -5910,13 +5930,101 @@ function allBuoys(){
    Mark 1 around the venue's open-water spot (venue file "demo"), and the tidal stream: live for Pro, one sample
    hour for free (stream/<venue>/preview.json). */
 const pv = {doc:null, st:null, live:false, id:null, area:true, z:1, c:null, k0:0, cl:1, w:0, h:0};
+function waterText(p){
+  return 'Level '+p.level.toFixed(2)+' m ODN · depth '+p.depth.toFixed(2)+' m';
+}
+const previewRuns=new Map();
+function previewTime(i){
+  const r=pv.run;
+  i=Math.max(0,Math.min(i,r.data.length-1));
+  pv.frame=SHReplay.localFrame(r,i);
+  $('pvTime').value=i;
+  $('pvPrev').disabled=i===0;$('pvNext').disabled=i===r.data.length-1;
+  setText($('pvClock'),'Historical · '+new Date(Date.parse(r.start)+900000*i).toISOString().slice(0,16).replace('T',' ')+' UTC');
+  drawVenuePreview();
+}
+function previewMode(run){
+  pv.run=run;pv.series=null;pv.cell=null;pv.drawn=[];pv.frame=[];
+  $('pvModel').hidden=!['brightlingsea','solent'].includes(pv.id);
+  $('pvTimeline').hidden=!run;
+  $('pvCh').hidden=$('pvEditHint').hidden=!!run;
+  setText($('pvError'),'');
+  const step=pv.id==='brightlingsea'?50:100;
+  setText($('pvLoad'),run?'Exit '+step+' m replay':'Load '+step+' m SCHISM replay');
+  if(!run)return drawVenuePreview();
+  $('pvTime').max=run.data.length-1;
+  previewTime(0);
+}
+$('pvPrev').onclick=()=>previewTime(+$('pvTime').value-1);
+$('pvNext').onclick=()=>previewTime(+$('pvTime').value+1);
+$('pvTime').oninput=e=>previewTime(+e.target.value);
+$('pvLoad').onclick=()=>{
+  if(pv.run){previewRuns.delete(pv.id);return previewMode(null)}
+  if(chDraw)return setText($('pvError'),'Finish drawing the channel first.');
+  const run=browse.pack?.local.find(r=>r.venue===pv.id);
+  if(run)return previewMode(run);
+  $('pvFile').click();
+};
+$('pvFile').onchange=async e=>{
+  const file=e.target.files[0],id=pv.id;
+  e.target.value='';
+  if(!file)return;
+  try{
+    if(file.size>64000000)throw Error();
+    const run=SHReplay.venueRun(JSON.parse(await file.text()),id);
+    if(id!==pv.id)return;
+    previewRuns.set(id,run);previewMode(run);
+  }catch{if(id===pv.id)setText($('pvError'),'Choose a matching SCHISM run or SailHack replay JSON under 64 MB.')}
+};
+function drawLevelTrace(){
+  const cv=$('pvLevel'),c=cv.getContext('2d');
+  c.clearRect(0,0,cv.width,cv.height);
+  if(pv.cell==null)return;
+  if(pv.series?.cell!==pv.cell)pv.series={cell:pv.cell,levels:SHReplay.levelSeries(pv.run,pv.cell)};
+  const a=pv.series.levels,valid=a.filter(Number.isFinite);
+  if(!valid.length)return;
+  const lo=Math.min(...valid),hi=Math.max(...valid),i=+$('pvTime').value;
+  const x=j=>96+j*534/(a.length-1),y=v=>hi===lo?46:80-(v-lo)*68/(hi-lo);
+  c.font='bold 19px system-ui';c.fillStyle='#dcecf8';
+  c.fillText(hi.toFixed(2)+'m',5,22);
+  if(hi!==lo)c.fillText(lo.toFixed(2)+'m',5,86);
+  c.beginPath();c.strokeStyle='#41c8ff';c.lineWidth=4;
+  a.forEach((v,j)=>{
+    if(v==null)return;
+    if(a[j-1]==null)c.moveTo(x(j),y(v));
+    else c.lineTo(x(j),y(v));
+    if(a[j-1]==null&&a[j+1]==null)c.fillRect(x(j)-2,y(v)-2,4,4);
+  });
+  c.stroke();c.fillStyle='#ffca60';c.fillRect(x(i)-1,0,3,92);
+  if(a[i]!=null){c.beginPath();c.arc(x(i),y(a[i]),7,0,2*Math.PI);c.fill()}
+}
+function drawPreviewRun(ctx,X,Y,w,h,span){
+  const project=p=>({x:X(p.lon),y:Y(p.lat)});
+  drawBrowseField(ctx,pv.frame,project,w,h,span,pv);
+  if(pv.cell==null&&pv.drawn.length){
+    const distance=q=>Math.hypot(q.x-w/2,q.y-h/2);
+    pv.cell=pv.drawn.reduce((a,b)=>distance(a)<=distance(b)?a:b).p.cell;
+  }
+  const p=pv.frame.find(q=>q.cell===pv.cell);
+  let read=pv.cell==null?'No model cells in view':'Selected cell dry or unavailable';
+  if(p){
+    const {x,y}=project(p),kn=Math.hypot(p.u,p.v)*3600/1852;
+    ctx.save();ctx.beginPath();ctx.arc(x,y,10,0,2*Math.PI);ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke();ctx.restore();
+    read=waterText(p)+' · '+kn.toFixed(2)+' kn'+(kn>=.05?' → '+Math.round(brgOf(p.u,p.v))%360+'°T':'')+
+      (p.flag?' · caution':'')+(x<0||x>w||y<0||y>h?' · off screen':'');
+  }
+  drawLevelTrace();
+  setText($('pvRead'),read);
+  setText($('pvNote'),'Experimental SCHISM '+pv.run.step+' m · tap an arrow to track its cell. Amber = sensitive or unpaired. Blank = no displayed flow.'+
+    (pv.id==='brightlingsea'?' Upper Flag Creek lacks usable flow. Colne level check failed.':'')+' Not for navigation.');
+}
 async function openVenuePreview(id){
   pv.id = id; pv.doc = null; pv.st = null; pv.live = false; pv.fb = false; pv.stState = 'loading'; pv.z = 1; pv.c = null;
   const e = venueIdx && venueIdx.venues.find(v => v.id === id);
   setText($('pvName'), e ? e.name : ''); setText($('pvSub'), e ? e.area : '');
   setText($('pvNote'), navigator.onLine ? 'Loading…' : 'Connect once to load the preview.');
   $('pvSave').hidden = !!(venue && venue.id === id);
-  $('venuePv').hidden = false; drawVenuePreview();
+  $('venuePv').hidden = false; previewMode(previewRuns.get(id)||null);
   localStorage.setItem('sl.pvSeen', '1'); renderVenueUI();
   try { pv.doc = await vGet(id + '.json', false); } catch (er) { try { pv.doc = await vGet(id + '.json', true); } catch (e2) {} }
   drawVenuePreview(); if (lay('places')) detLoad(id, false);
@@ -6008,8 +6116,9 @@ function drawVenuePreview(){
   ctx.strokeStyle=hc?'#315839':'#8fb99f'; ctx.lineWidth=1; ctx.lineJoin='round'; ctx.stroke(edge);
   if (pdet) detLabels(ctx, pdet, p => ({x:X(p.lon), y:Y(p.lat)}), w, h, hc, pspan, false, 66, [[0, 0, 160, 125]]);
   // tidal stream
-  const st = pv.st;
-  if (st) {
+  const st = pv.run ? null : pv.st;
+  if (pv.run) drawPreviewRun(ctx,X,Y,w,h,pspan);
+  else if (st) {
     let U = st.u, V = st.v, when = st.t ? Date.parse(st.t) : null;
     if (pv.live && st.hours) {
       const P = stPrep(st), f = (stModelT(P, Date.now()) - P.t0)/P.step;
@@ -6017,30 +6126,22 @@ function drawVenuePreview(){
         U = st.pts.map((_, i) => st.u[h0*P.n + i] + (st.u[h1*P.n + i] - st.u[h0*P.n + i])*fr); V = st.pts.map((_, i) => st.v[h0*P.n + i] + (st.v[h1*P.n + i] - st.v[h0*P.n + i])*fr); when = Date.now(); }
       else U = null;
     }
-    const PX = pv.live && st.hours ? {doc:st, dia:DM.v[st.id] || [], learn:LR.v[st.id] || null} : null;
-    if (U) {   // arrows on an even screen grid (not every model point), none on land
-      const S = 46, sample = (lat, lon) => {
-        let ws = 0, u = 0, v = 0;
-        st.pts.forEach(([la, lo], i) => { const dd = stDist(lat, lon, la, lo); if (dd < 2500) { const wt = (st.q && st.q[i] === 0 ? 0.3 : 1)/Math.max(dd, 50)**2; ws += wt; u += wt*U[i]; v += wt*V[i]; } });
-        return stAdjust(ws ? {x:u/ws/100, y:v/ws/100} : null, lat, lon, Date.now(), PX);
-      };
-      ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle = '#b48cff'; ctx.globalAlpha = 0.8;
-      for (let y = S*0.75; y < h - 18; y += S) for (let x = S*0.6; x < w - 8; x += S) {
-        const p = pvInv(x, y); if (shores.some(doc=>landAt(doc,p.lon,p.lat))) continue;
-        const m = sample(p.lat, p.lon); if (!m) continue;
-        const kn = Math.hypot(m.x, m.y)*1.943844; if (kn < 0.05) continue;
-        const ex = m.x/Math.hypot(m.x, m.y), ey = -m.y/Math.hypot(m.x, m.y), len = Math.min(26, 8 + kn*10);
-        ctx.beginPath(); ctx.moveTo(x - ex*len/2, y - ey*len/2); ctx.lineTo(x + ex*(len/2 - 4), y + ey*(len/2 - 4)); ctx.stroke();
-        arrowHead(ctx, x + ex*len/2, y + ey*len/2, ex, ey, 5);
-      }
-      ctx.globalAlpha = 1;
+    if (U) {
+      // A regional stream may run across a tributary. Show only supported source locations.
+      const points=[];
+      st.pts.forEach(([lat,lon],i)=>{
+        if(st.q?.[i]!==1||![lat,lon,U[i],V[i]].every(Number.isFinite)||
+          shores.some(doc=>landAt(doc,lon,lat)))return;
+        points.push({lat,lon,u:U[i]/100,v:V[i]/100,step:0});
+      });
+      drawBrowseField(ctx,points,p=>({x:X(p.lon),y:Y(p.lat)}),w,h,pspan,pv);
       const sampleTxt = 'SAMPLE tidal stream for ' + (when ? new Date(when).toLocaleDateString([], {weekday:'short'}) + ' ' + hhmmLocal(when) : 'one hour') + ', not now. ';
-      setText($('pvNote'), pv.live ? 'Tidal stream now (tide AUTO). On the water it follows you and the clock.' :
-        sampleTxt + (pv.fb ? 'The live Pro forecast could not be loaded: reopen the preview to try again.' : proTok() ? 'Loading the live forecast…' : 'Live stream at your position, through the race, is SailHack Pro.'));
+      setText($('pvNote'), 'Regional ~1.5 km · creek flow unresolved. '+(pv.live ? 'Forecast now.' :
+        sampleTxt + (pv.fb ? 'The live Pro forecast could not be loaded: reopen the preview to try again.' : proTok() ? 'Loading the live forecast…' : 'Live stream at your position, through the race, is SailHack Pro.')));
     } else if (pv.live) setText($('pvNote'), 'The live forecast has run out: connect to update it.');
   } else setText($('pvNote'), pv.stState === 'loading' ? 'Loading the tidal stream…' : pv.stState === 'none' ? 'No tide model here yet: the map, buoys and line work everywhere.' :
     pv.stState === 'offline' || !navigator.onLine ? 'No signal: connect once to load the tidal stream.' : 'Could not load the tidal stream. Reopen the preview to try again.');
-  { const st = pv.st, PX = st && pv.live && st.hours ? {doc:st, dia:DM.v[pv.id] || [], learn:null} : null;
+  if (!pv.run) { const st = pv.st, PX = st && pv.live && st.hours ? {doc:st, dia:DM.v[pv.id] || [], learn:null} : null;
     ctx._chSeen = null;
     for (const dm of DM.v[pv.id] || []) drawDiamond(ctx, {x:X(dm.lon), y:Y(dm.lat)}, PX ? stAdjust(null, dm.lat, dm.lon, Date.now(), PX) : null, dm.n, v => ({x:v.x, y:-v.y}), !!dm.g); }
   chOverlay(ctx, 'pv', X, Y);
@@ -6050,7 +6151,7 @@ function drawVenuePreview(){
   // sample start line and Mark 1, square to the wind (yours, or a south-westerly)
   const dm = d.demo;
   $('pvZoom').hidden = !dm;
-  if (dm) {
+  if (dm && !pv.run) {
     const wd = (W.dir ?? 225)*D2R, ux = Math.sin(wd), uy = Math.cos(wd);         // towards the wind
     const half = Math.min(200, dm.r*0.3), up = Math.min(1852, dm.r*0.85);
     const at = (along, across) => ({x:X(dm.lon + (ux*along + uy*across)*M/cl), y:Y(dm.lat + (uy*along - ux*across)*M)});
@@ -6154,6 +6255,13 @@ $('chDel').onclick = () => {
 $('chClose').onclick = () => { $('chSheet').hidden = true; chEdit = null; };
 function canvasTap(cv, inv, vid){
   cv.addEventListener('click', e => {
+    if(cv.id==='pvCanvas'&&pv.run){
+      const r=cv.getBoundingClientRect();
+      const distance=q=>Math.hypot(q.x-e.clientX+r.left,q.y-e.clientY+r.top);
+      const hit=pv.drawn.filter(q=>distance(q)<16).sort((a,b)=>distance(a)-distance(b))[0];
+      if(hit){pv.cell=hit.p.cell;drawVenuePreview()}
+      return;
+    }
     if (!inv() || !vid()) return;
     const r = cv.getBoundingClientRect(), p = inv()(e.clientX - r.left, e.clientY - r.top);
     if (chDraw && chDraw.w === cv.id.slice(0, 2)) { chDraw.pts.push([Math.round(p.lat*1e5)/1e5, Math.round(p.lon*1e5)/1e5]); chUI(); return; }

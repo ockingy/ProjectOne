@@ -22,15 +22,43 @@ function replayFrame(p,i){
   const a=decode(p.frames[hour]),b=f?decode(p.frames[hour+1]):a;
   const sample=j=>(a.getInt16(j,true)*(1-f)+b.getInt16(j,true)*f)/100;
   const points=[];
-  for(const r of p.local){
-    const frame=decode(r.data[i]),quality=decode(r.delta[i]);
-    r.points.forEach(([lon,lat],j)=>{
-      const east=frame.getInt16(8*j,true);
-      if(east!==-32768)points.push({lon,lat,u:east/1000,v:frame.getInt16(8*j+2,true)/1000,step:r.step,flag:quality.getUint8(j)>40});
-    });
-  }
+  for(const r of p.local)for(const point of localFrame(r,i))points.push(point);
   p.points.forEach(([lon,lat],j)=>points.push({lon,lat,u:sample(4*j),v:sample(4*j+2),step:0}));
   return points;
 }
-return {replayPack,replayFrame};
+// A private pilot_export.py run can also be opened without a regional archive.
+function venueRun(file,id){
+  const r=file.schema==='sailhack-replay-1'?replayPack(file).local.find(v=>v.venue===id):file;
+  const step=id==='brightlingsea'?50:id==='solent'?100:0;
+  const n=r.points.length;
+  if(!step||r.venue!==id||r.step!==step||r.seconds!==900||!Number.isFinite(Date.parse(r.start))||
+    !/(Z|[+-]\d\d:\d\d)$/.test(r.start)||!n||n>100000||
+    !r.points.every(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x)<=180&&Math.abs(y)<=90)||
+    r.data.length<2||r.data.length>673||!r.data.every(s=>typeof s==='string'&&atob(s).length===8*n)||
+    (r.delta!=null&&(r.delta.length!==r.data.length||!r.delta.every(s=>typeof s==='string'&&atob(s).length===n))))
+    throw Error('Invalid venue run');
+  return r;
+}
+function localFrame(r,i){
+  const frame=decode(r.data[i]),quality=r.delta?decode(r.delta[i]):null,points=[];
+  r.points.forEach(([lon,lat],j)=>{
+    const at=k=>frame.getInt16(8*j+k,true);
+    const east=at(0),north=at(2),level=at(4),depth=at(6);
+    if(east===-32768||north===-32768||level===-32768||depth<=0)return;
+    points.push({lon,lat,u:east/1000,v:north/1000,level:level/1000,depth:depth/100,
+      cell:j,step:r.step,flag:!quality||quality.getUint8(j)>40});
+  });
+  return points;
+}
+// Decode only the aligned base64 groups covering one cell, even in a large run.
+function levelSeries(run,cell){
+  const offset=8*cell,start=Math.floor(offset/3)*4,j=offset%3;
+  return run.data.map(s=>{
+    const f=decode(s.slice(start,start+4*Math.ceil((j+8)/3)));
+    const z=f.getInt16(j+4,true);
+    return f.getInt16(j,true)===-32768||f.getInt16(j+2,true)===-32768||
+      z===-32768||f.getInt16(j+6,true)<=0?null:z/1000;
+  });
+}
+return {replayPack,replayFrame,venueRun,localFrame,levelSeries};
 })();
