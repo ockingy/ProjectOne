@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<!-- POLICY -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SailHack • Hydro venue preview</title>
+<style>
+APP_STYLE
+.river #orientation,.river #bed,.river #arrows,.river #pvZoom,.river #legend,.river aside{display:none}
+.river article{display:block}.river .pvwrap{background:#155989}
+#sourceLine{color:#93e8f8;font-size:14px;margin:6px 0 10px}
+#prevHour,#nextHour,#prevTide,#nextTide{font-size:12px;padding:4px}
+@media(min-width:801px){article>section{position:sticky;top:6px;align-self:start}}
+#clockDay{width:auto;color-scheme:dark;background:#061728;color:white;border:1px solid #486579;border-radius:6px;padding:6px}
+#turns{display:grid;grid-template-columns:1fr 1fr;gap:5px}#turns button{font-size:12px;padding:5px}
+#tideNow{font-weight:bold;color:#78dbff;margin:7px 0}#tideMode{width:auto}
+#guideBadge{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);color:#ffe071;background:#061728ee;padding:5px 8px;border-radius:6px;font:bold 12px system-ui;pointer-events:none;text-align:center;width:max-content;max-width:60%}
+#guideBadge.demo{position:static;transform:none;margin:0 auto;max-width:100%;color:#ffb8ad}
+#orientation{margin-bottom:10px}#orientation select{max-width:100%}
+#targetBar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:9px 0}
+#targetBar[hidden],.river #targetBar{display:none}
+#targetBar a{color:#89dcff;font-size:13px;margin-left:auto}
+#density{color:#ffcb91;font-size:13px}
+body.design main{max-width:1550px}
+body.design #guideBadge.demo{position:absolute;top:8px;bottom:auto;left:50%;transform:translateX(-50%);max-width:72%;font-size:11px}
+body.design #demoScale{display:none}
+body.design #orientation{display:none}
+body.design #seaControl{font-size:13px}
+body{font-size:15px}main{max-width:1200px;margin:auto;padding:12px}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h1{font-size:23px;margin:0}h1 span{color:var(--accent)}header small{color:#ffca6c}
+button,select{font:700 14px system-ui;min-height:40px;border-radius:9px}
+select{padding:0 9px;background:var(--panel);color:var(--fg);border:1px solid var(--line)}
+button.on{background:var(--accent);color:#06121f;border-color:var(--accent)}button:disabled{opacity:.4}
+nav{justify-content:flex-start;margin:12px 0}article{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:12px}
+aside,.pvwrap,footer{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.pvwrap{padding:0;overflow:hidden}#pvCanvas{height:clamp(375px,66vh,750px)!important}
+h2{font-size:17px;margin:0 0 7px}p,small{font-weight:500;color:#b8ccdc;font-size:13px;line-height:1.45}
+p{margin:6px 0 12px}input{width:100%;accent-color:var(--accent)}output{color:#78dbff}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+#read{padding:10px;background:#061728;border-radius:10px;font-size:14px;line-height:1.65}
+#read b{color:#6ee6da}#read b:nth-of-type(2){color:#ffce6e}
+#legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;margin:9px 0}
+i{width:14px;height:12px;display:inline-block;margin-right:4px;vertical-align:-1px;border-radius:3px}
+footer{margin-top:10px;font-size:12px;color:#acc3d4;font-weight:500}#status{color:#e6c8ff}#pvCanvas{cursor:crosshair}
+@media(max-width:800px){article{display:block}#pvCanvas{height:46vh!important;min-height:300px}main{padding:8px}nav{gap:5px}button,select{font-size:13px}aside{padding:12px}header small{font-size:11px}}
+</style>
+<!-- SOURCE ONLY -->
+<section style="margin:8vh auto;max-width:36rem;padding:2rem;background:#081a2a;color:white;border-radius:16px;font:16px/1.6 system-ui">
+<h1>SailHack Hydro</h1>
+<p style="color:white">This is the build template. The map and arrows are in the offline preview.</p>
+<a style="color:#6ee6da;font-weight:bold" href="../../../SailHack-Hydro-App.html">Open the Brightlingsea and Solent map →</a>
+<p style="color:white">If you use a separate build folder, open SailHack-Hydro-App.html there. Build instructions are in docs/hydro-two-venue-review.md.</p>
+</section>
+<template>
+<!-- END SOURCE ONLY -->
+<main id="venuePv">
+<header><h1>SailHack <span>Hydro</span></h1><small>LOCAL VENUE PREVIEW · NOT FOR NAVIGATION</small></header>
+<nav><button id="brightlingsea">Brightlingsea</button><button id="solent">Solent</button><button id="river" hidden>Thames river</button>
+<select aria-label="Map area" id="area"></select><button id="bed">Survey</button><button id="arrows">Arrows</button><button id="buoys">Buoys</button><button id="pvZoom">Sample course</button></nav>
+<div id="targetBar" hidden>
+<button id="overview">Estuary</button><button id="channel">Flag Creek</button>
+<button id="fifty">50 m</button><button id="hundred">100 m</button>
+<button id="reverse">Reverse arrows</button><button id="native">Model currents</button>
+<span id="density"></span><a id="benchLink" href="SailHack-SCHISM.html">SCHISM test basin ↗</a></div>
+<div id="orientation"><label for="guide">Arrow layer </label>
+<select id="guide"><option value="">Model currents</option><option value="up">Upstream guide</option><option value="down">Downstream guide</option><option value="demoUp">Red demo · upstream</option><option value="demoDown">Red demo · downstream</option></select>
+<select aria-label="Arrow spacing" id="spacing"><option value="50">50 m</option><option value="100">100 m</option></select>
+<small id="guideKey">White arrows · depth unknown</small></div>
+<div id="seaControl" hidden style="margin-bottom:10px"><label><input type="checkbox" id="sea" checked style="width:auto"> Offshore depths</label> <small>100 m EMODnet · static below LAT</small></div>
+<div id="sourceLine"></div>
+<article><section>APP_CANVAS
+<div id="demoScale" hidden style="margin-top:10px;font:bold 13px system-ui">Example speeds
+<svg width="24" height="12" aria-hidden="true"><path d="M8 6h10m-4-3 4 3-4 3" stroke="#ff564c" stroke-width="2.3" fill="none"/></svg>0.5 kn
+<svg width="30" height="12" aria-hidden="true"><path d="M8 6h16m-5-3 5 3-5 3" stroke="#ff564c" stroke-width="2.3" fill="none"/></svg>1.0 kn
+<svg width="36" height="12" aria-hidden="true"><path d="M8 6h22m-6-4 6 4-6 4" stroke="#ff564c" stroke-width="2.3" fill="none"/></svg>1.5 kn</div>
+<div id="legend"></div>
+<div id="seaInfo" hidden style="font-size:12px;margin-bottom:8px">Static below LAT ·
+<i style="background:#648bc5"></i>0–5 m &nbsp; <i style="background:#4365a1"></i>5–10 m &nbsp; <i style="background:#30467f"></i>Over 10 m
+<br><small>EMODnet fills survey gaps. It may include interpolation. The time slider only changes local ODN shading.</small></div>
+<small id="advice"></small></section>
+<aside>
+<h2>Compare two spots</h2>
+<p>Tap A and B on the water. A third tap starts again. Drag to pan or pinch to zoom.</p>
+<div id="read" aria-live="polite"></div>
+<hr>
+<section id="clockPanel" hidden>
+<h2 id="station">Brightlingsea · UK time</h2>
+<div class="row"><input type="date" aria-label="Sailing date" id="clockDay" min="2026-01-01" max="2026-12-31"><button id="now">Now</button></div>
+<div id="tideNow"></div>
+<input type="range" aria-label="UK time of day" id="clockMinute" min="0" max="1439" step="1">
+<div class="row"><button id="prevHour">−1 hr</button><button id="nextHour">+1 hr</button><button id="prevTide">Prev HW</button><button id="nextTide">Next HW</button></div>
+<p id="phase"></p>
+<div id="cycle"><small>Compare ranges in the forecast at this phase</small>
+<div class="row"><button id="neap">Neap end</button><button id="spring">Spring end</button></div></div>
+<div id="turns"></div>
+<p id="tideNote"></p>
+<div id="linkLevel"><label><input id="tideMode" type="checkbox"> Apply estimated level to map</label>
+<p>Assumes table heights above Brightlingsea chart datum (ODN −2.44 m). A uniform level only. Arrows remain independent of time.</p>
+</div></section>
+<div class="row"><label for="stage">Map water level</label><output id="level"></output></div>
+<input id="stage" type="range" min="-2" max="2" step="0.2" value="0">
+<div class="row"><button id="low">−2 m</button><button id="zero">0 m</button><button id="high">+2 m</button></div>
+<p>Manual changes override any linked table. Shading compares bed height with water level, without modelling flooding or flow.</p>
+<hr>
+<div class="row"><label for="grid">Channel check</label>
+<select id="grid"><option value="">Off</option><option value="100">100 m</option><option value="50">50 m</option></select></div>
+<p id="gridInfo"></p>
+<h2>Arrow source</h2>
+<div id="status"></div>
+<p id="sample"></p>
+<small>Local SCHISM predictions are unavailable. No verified flood, ebb, slack or spring–neap series yet.</small>
+</aside></article>
+<footer>Private test · EA SurfZone 2019, including older surveys and filled gaps. © Environment Agency copyright and/or database right 2019. All rights reserved. Data/image courtesy of the Channel Coastal Observatory. Data available under New Forest District Council. © OpenStreetMap contributors. Generated using E.U. Copernicus Marine Service Information.</footer>
+<footer>Offshore backdrop created by EMODnet (https://emodnet.ec.europa.eu/en/), owned by the EU and licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). DTM 2024 resampled and quantised by SailHack, shaded by depth for this preview. Not for navigation.</footer>
+</main>
+<script type="application/json" id="payload">APP_DATA</script>
+<script>APP_SCRIPT</script></template></html>

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<!-- POLICY -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SailHack • UK & Ireland</title>
+<style>
+APP_STYLE
+body{margin:0;padding:12px;background:#061421;color:white;font:14px system-ui}
+header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header,footer{justify-content:space-between;color:#a1bed1}
+strong{font-size:20px;color:white}strong span{color:#34cbfc}
+nav{margin:12px 0}button,select,input{font:600 14px system-ui;color:white;background:#14344d;border:1px solid #315778;border-radius:9px;padding:10px;min-height:44px;cursor:pointer}
+select,input{min-width:0;flex:1 1 175px}input::placeholder{color:#c7dae7}
+button[aria-pressed=true],button:hover{background:#30c6fa;color:#061421}
+.pvwrap{border:1px solid #265373;border-radius:12px;overflow:hidden}
+#pvCanvas{height:max(380px,calc(100dvh - 195px))!important}
+#note{margin:8px 0;color:#94e6ff;font-weight:600}
+footer{margin-top:10px;font-size:12px}
+@media(max-width:700px){#pvCanvas{height:max(340px,calc(100dvh - 300px))!important}nav button{padding:7px}}
+</style>
+<header><strong>SailHack <span>UK &amp; Ireland</span></strong><span id="count"></span></header>
+<nav><button id="uk">UK</button><input type="search" id="find" aria-label="Find venues" placeholder="Search venues, clubs or towns">
+<select id="pick" aria-label="Venue"></select>
+<button id="river">Thames</button><button id="detail" aria-pressed="true">Land detail</button><button id="marks" aria-pressed="false">Buoys</button></nav>
+<div id="note" role="status"></div>
+<section id="venuePv">APP_CANVAS</section>
+<footer><span>© OpenStreetMap contributors · ODbL · Overview from Natural Earth</span><span>Offline preview · Grey outside coverage · Not for navigation</span></footer>
+<script type="application/json" id="payload">APP_DATA</script>
+<script>APP_SCRIPT</script></html>

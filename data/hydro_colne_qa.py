@@ -6,7 +6,44 @@ from hydro_validate import KNOT, metrics
 # Angular speeds in degrees per mean solar hour. No local station constants.
 SPEED = {"M2": 28.9841042, "S2": 30., "N2": 28.4397295, "K1": 15.0410686,
          "O1": 13.9430356, "M4": 57.9682084, "MS4": 58.9841042, "M6": 86.9523126}
-SITES = ("Brightlingsea Creek", "Medway creeks", "Chichester Harbour entrance")
+SITES = ("Brightlingsea Creek", "Medway creeks", "Chichester Harbour entrance",
+         "Flag Creek", "Calshot Spit")
+
+
+def cycle_check(site, obs, model, phase, cycle, seaward):
+    """Stratify one held-out station by independent labels, never by model sign.
+
+    True EN depth means in m/s. The caller must establish a local seaward tangent,
+    collocation, provenance, sample independence and observed reversal windows.
+    One record per stratum demonstrates presence only, never acceptance.
+    """
+    stages = ("flood", "slack_after_flood", "ebb", "slack_after_ebb")
+    ranges = ("neap", "building", "spring", "declining")
+    o, p, axis = [np.asarray(a, float) for a in (obs, model, seaward)]
+    phase, cycle = np.asarray(phase), np.asarray(cycle)
+    if (site not in SITES or o.ndim != 2 or o.shape[1] != 2 or not len(o)
+            or o.shape != p.shape or phase.shape != (len(o),) or cycle.shape != phase.shape
+            or not np.isfinite([o, p]).all() or axis.shape != (2,)
+            or not np.isclose(np.linalg.norm(axis), 1.)
+            or not np.isin(phase, stages).all() or not np.isin(cycle, ranges).all()):
+        raise ValueError("Require paired observations, independent labels and unit site axis")
+    scores, missing = {}, []
+    for tide in ranges:
+        for stage in stages:
+            key = tide + "/" + stage
+            use = (cycle == tide) & (phase == stage)
+            if not use.any():
+                missing.append(key)
+                continue
+            row = scores[key] = metrics(o[use], p[use])
+            if stage in ("flood", "ebb"):
+                sign = 1 if stage == "ebb" else -1
+                along = sign*(o[use]@axis)
+                expected = along >= .5*KNOT
+                row.update(established_along=int(expected.sum()),
+                           observed_opposite=int((along <= -.5*KNOT).sum()),
+                           wrong_or_stalled=int((expected & (sign*(p[use]@axis) <= 0)).sum()))
+    return dict(site=site, missing=missing, scores=scores)
 
 
 def external(utc, zos, current_utc, uv, normal, msl, *, datum, provenance):
