@@ -82,3 +82,52 @@ test('Race resolves neighbouring wet cells on close zoom with local knot labels'
   const origins=arrows.map(p=>({x:p.x-7*p.dx,y:p.y-7*p.dy}));
   assert.ok(origins.some(a=>origins.some(b=>Math.abs(Math.hypot(a.x-b.x,a.y-b.y)-20)<.1)));
 });
+
+test('survey pixels invert rotated axes, preserve gaps and use chart datum metres',()=>{
+  const sampler=Function(section('function colneSampler','let colneBedKey')+';return colneSampler')();
+  const grid=new Int16Array(10000).fill(-32768);
+  grid[100*20+10]=-67;
+  const sample=sampler([[{corners:[[1,52],[1.1,51.99],[.99,51.9]]},{grid}]],null);
+  assert.equal(sample(1+.105*.1-.205*.01,52-.105*.01-.205*.1),-6.7);
+  assert.equal(sample(1,52),undefined);
+  assert.equal(sample(2,52),undefined);
+});
+
+test('a deep band takes more flow, changes direction and refreshes a cached map',()=>{
+  const {colneGrid}=Function(read('app/current-data.js')+';return SHReplay')();
+  const mask=Function(section('function landMask','function gridDijkstra')+';return landMask')();
+  const base=colneGrid(map,mask);
+  const bed=(lon,lat)=>Math.abs(lon-(1.014-(lat-51.79)*.45))<.002?-6:0;
+  const grid=colneGrid(map,mask,bed);
+  const strip=grid.filter(p=>Math.abs(p.lat-51.79)<.001&&Math.abs(p.lon-1.014)<.008);
+  const mean=a=>a.reduce((s,p)=>s+Math.hypot(p.east,p.north),0)/a.length;
+  assert.ok(mean(strip.filter(p=>bed(p.lon,p.lat)<0))>1.3*mean(strip.filter(p=>!bed(p.lon,p.lat))));
+  assert.ok(strip.some(p=>{
+    const q=base.find(b=>b.cell===p.cell);
+    return Math.abs(p.east*q.north-p.north*q.east)>.01;
+  }));
+  assert.equal(colneGrid(map,mask,bed),grid);
+});
+
+test('Brightlingsea opens straight into the 50 m timeline and accepts late forecast data',async()=>{
+  const nodes={}, $=id=>nodes[id]??={}, pv={};
+  const init=Function('pv','$','map',read('app/current-data.js')+'\n'+
+    section('function landMask','function gridDijkstra')+
+    section('function colneSampler','function flagRacePhase')+
+    section('function waterText','function drawVenuePreview(){')+`
+      const venueIdx=null,venue=null,localStorage={setItem(){}},navigator={onLine:true},chDraw=null;
+      const setText=(e,s)=>e.textContent=s, drawVenuePreview=()=>{},renderVenueUI=()=>{},vGet=async()=>map;
+      const lay=()=>false,venueInland=()=>false,sbLoadVenue=()=>{},proTok=()=>'test',streamDoc=()=>null;
+      const SAPI='',fetch=async url=>({ok:true,json:async()=>url.endsWith('latest.json')?
+        {hw:[{k:'HW',t:new Date(Date.now()-10800000).toISOString()},{k:'LW',t:new Date(Date.now()+10800000).toISOString()}]}:{}});
+      return openVenuePreview;`)(pv,$,map);
+  await init('brightlingsea');
+  assert.equal(nodes.pvTimeline.hidden,false);
+  assert.equal(pv.creek.index,48);
+  assert.ok(pv.frame.length>3000);
+  assert.match(nodes.pvClock.textContent,/Forecast estimate/);
+  nodes.pvNext.onclick();
+  assert.equal(pv.creek.index,49);
+  nodes.pvCreek.onclick();
+  assert.equal(nodes.pvTimeline.hidden,true);
+});
