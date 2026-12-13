@@ -34,7 +34,7 @@ const code=[
   part('function drawBuoy(', '/* ---------------- the whole UK'),line('const ringArea ='),
   line('const LAND_FILL ='),part('function detDecode(', 'async function detLoad('),
   part('const DET_ROAD =','let landCache ='),
-  part('const ZMIN =',"zoomButtons($('vZoom')"),line('const pv = {doc:'),
+  part('const ZMIN =',"zoomButtons($('vZoom')").replace('ZMAX = 16','ZMAX = 128'),line('const pv = {doc:'),
   part('function drawVenuePreview(){','  const shores=[d,'),
   'const shores=[d], st=null, sb=null; drawHydroBed(ctx, w, h);',
   part('  ctx.fillStyle = LAND_FILL(hc); ctx.beginPath();\n  const edge = new Path2D();','  // tidal stream\n  const st = pv.st;'),

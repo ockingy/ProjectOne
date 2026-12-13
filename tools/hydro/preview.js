@@ -59,6 +59,43 @@ function flow(u,v){
   const bearing=(Math.round(Math.atan2(u,v)*180/Math.PI)+360)%360;
   return speed.toFixed(2)+' kn'+(speed<.05?' · weak flow':' → '+String(bearing).padStart(3,'0')+'°T');
 }
+// Keep arrow centres at source positions. Only labels require a wide gap.
+function layoutSamples(points){
+  const bins=new Map(), visible=[];
+  for(const p of points){
+    const i=Math.floor(p.x/55), j=Math.floor(p.y/55);
+    const nearby=[];
+    for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){
+      for(const q of bins.get(a+','+b)||[]){
+        const d=Math.hypot(p.x-q.x,p.y-q.y);
+        if(d<55)nearby.push([q,d]);
+      }
+    }
+    if(nearby.some(([,d])=>d<6))continue;
+    p.gap=55;
+    for(const [q,d] of nearby){
+      p.gap=Math.min(p.gap,d);
+      q.gap=Math.min(q.gap,d);
+    }
+    const key=i+','+j;
+    if(!bins.has(key))bins.set(key,[]);
+    bins.get(key).push(p);visible.push(p);
+  }
+  return visible;
+}
+function eligible(lat,lon,i){
+  if(!current.sample.q[i]||landAt(current.doc,lon,lat))return false;
+  const z=bedAt(lon,lat);
+  return z===null||z<level;
+}
+function sampleDistance(lat,lon){
+  let best=Infinity;
+  current.sample.pts.forEach(([y,x],i)=>{
+    const d=111195*Math.hypot(y-lat,(x-lon)*Math.cos(lat*D2R));
+    if(d<best&&eligible(y,x,i))best=d;
+  });
+  return Number.isFinite(best)?'Nearest eligible current sample ≈ '+(best>=1000?(best/1000).toFixed(1)+' km':Math.round(best)+' m')+' away':'No eligible current samples';
+}
 function drawHydroCurrents(ctx,X,Y,w,h){
   if($('grid').value){
     const {coords,n,frames}=current.checks[$('grid').value];
@@ -87,27 +124,32 @@ function drawHydroCurrents(ctx,X,Y,w,h){
   if(!arrows)return;
   const s=current.sample;
   ctx.save();ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-  const taken=[];
+  const candidates=[],labels=[];
   s.pts.forEach(([lat,lon],i)=>{
     const x=X(lon),y=Y(lat),u=s.u[i],v=s.v[i],m=Math.hypot(u,v);
-    const z=bedAt(lon,lat);
-    if(!s.q[i]||x<55||x>w-55||y<22||y>h-40||landAt(current.doc,lon,lat)||
-       (x<120 && y>h-240)||(z!==null&&z>=level))return;
-    if(taken.some(([a,b])=>Math.abs(a-x)<107&&Math.abs(b-y)<55))return;
-    taken.push([x,y]);
+    if(x<4||x>w-4||y<4||y>h-4||(x<68&&y>h-205)||!eligible(lat,lon,i))return;
+    candidates.push({x,y,u,v,m});
+  });
+  const taken=layoutSamples(candidates);
+  taken.forEach(({x,y,u,v,m,gap})=>{
     ctx.strokeStyle='#06121f';ctx.lineWidth=5;ctx.fillStyle='#f0bfff';
+    const r=Math.min(21,10+m*.09,gap*.39);
     if(m*.01943844>=.05){
-      const dx=u/m,dy=-v/m,r=Math.min(21,10+m*.09);
+      const dx=u/m,dy=-v/m;
+      ctx.lineWidth=Math.min(5,r*.58);
       ctx.beginPath();ctx.moveTo(x-r*dx,y-r*dy);ctx.lineTo(x+r*dx,y+r*dy);ctx.stroke();
-      ctx.strokeStyle='#f0bfff';ctx.lineWidth=2.8;ctx.stroke();arrowHead(ctx,x+r*dx,y+r*dy,dx,dy,8);
-    }
-    ctx.fillRect(x-2,y-2,4,4);
+      ctx.strokeStyle='#f0bfff';ctx.lineWidth=Math.min(2.8,r*.32);ctx.stroke();
+      arrowHead(ctx,x+r*dx,y+r*dy,dx,dy,Math.min(8,r));
+    }else ctx.fillRect(x-2,y-2,4,4);
+    if(gap<55||x<62||x>w-62||y>h-40||
+       labels.some(([a,b])=>Math.abs(a-x)<126&&Math.abs(b-y)<55))return;
+    labels.push([x,y]);
     const t=flow(u,v);
     ctx.fillStyle='rgba(3,14,32,.9)';ctx.fillRect(x-ctx.measureText(t).width/2-5,y+18,ctx.measureText(t).width+10,18);
     ctx.fillStyle='#f4dfff';ctx.fillText(t,x,y+27);
   });
   ctx.restore();
-  $('status').textContent=taken.length?'Copernicus · '+taken.length+' sample point'+(taken.length===1?'':'s'):'No eligible current points in view. Zoom out.';
+  $('status').textContent=taken.length?'Copernicus · '+taken.length+' sample point'+(taken.length===1?'':'s'):'No eligible current points in view. Blank water means unknown flow.';
 }
 function redraw(){
   drawVenuePreview();
@@ -138,14 +180,14 @@ function refresh(){
     const z=bedAt(lon,lat);
     const txt=landAt(current.doc,lon,lat)?'Mapped land':z===null?'No complete survey block':
       'Bed '+z.toFixed(1)+' m ODN · '+(level<=z?'at or above level':(level-z).toFixed(1)+' m below level');
-    return '<b>'+('AB'[i])+'</b> '+txt;
+    return '<b>'+('AB'[i])+'</b> '+txt+'<br><small>'+sampleDistance(lat,lon)+'</small>';
   }).join('<br>')||'Tap the map to start.';
   $('legend').innerHTML=bed?['Unknown','At or above level','0–2 m below','2–5 m','5–10 m','Over 10 m'].map((l,i)=>'<span><i style="background:'+colors[i]+'"></i>'+l+'</span>').join(''):'Survey shading off';
   $('advice').textContent=g.failed?'Survey unavailable':!g.values?'Reading local survey…':
     course?'Original sample start and Mark 1. Wind is illustrative.':
     pv.id==='brightlingsea'&&$('area').value==='1'?'Flag Creek area · Eastern tile has 2017 LiDAR only. Submerged channel shape and current direction remain unverified.':
     'Survey averages on '+g.step+' m squares. Grey means incomplete or missing data. Reference wind is illustrative.';
-  $('sample').textContent='Snapshot · '+current.sample.t.replace('T',' ').replace('Z',' UTC')+'. Purple arrows point towards the true bearing shown. Coarse points only. Hidden on exposed banks. No local interpolation.';
+  $('sample').textContent='Snapshot · '+current.sample.t.replace('T',' ').replace('Z',' UTC')+'. Source spacing ≈ 2 km. Purple arrows show flow direction. Tap the map to check sample distance. A nearby point can be across a bank.';
   if(!arrows)$('status').textContent='Current arrows off';
   redraw();
   $('pvZoom').hidden=false;
