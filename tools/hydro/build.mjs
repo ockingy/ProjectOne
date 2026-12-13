@@ -46,7 +46,7 @@ const code=[
 ].join('\n');
 new Function(code);
 let html=here('preview.html').replace('APP_STYLE',()=>css)
-  .replace('APP_CANVAS',()=>line('<div class="pvwrap"><canvas id="pvCanvas"'))
+  .replace('APP_CANVAS',()=>line('<div class="pvwrap"><canvas id="pvCanvas"').replace('</canvas>','</canvas><div hidden id="guideBadge"></div>'))
   .replace('APP_DATA',()=>JSON.stringify(venues).replaceAll('<','\\u003c'))
   .replace('APP_SCRIPT',()=>code);
 html=html.replace('<!-- POLICY -->',tagFor(html).replace("connect-src 'self' https://api.sailhack.com","connect-src 'none'"));

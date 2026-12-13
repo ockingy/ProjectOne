@@ -21,6 +21,16 @@ The builder extracts named sections of the pinned app and recalculates script ha
 
 ## What each layer means
 
+In the offline Brightlingsea harness, start with the upstream guide. Switch Map area between Colne & harbour, Upper Colne, Harbour entrance and Flag Creek. Select 50 or 100 m beside Arrow layer. Change to downstream to reverse the diagram, or Archived currents to see only the dated public sample. Channel check is separate and pauses both layers.
+
+These chevrons are orientation graphics only. The three polylines are approximate hand traces of the local survey display and mapped channels. They cover part of the Colne, the harbour towards the Flag Creek bend and the southern arm. The [Tendring reference for Flag Creek](https://tdcdemocracy.tendringdc.gov.uk/documents/g2409/Public%20reports%20pack%2028th-Jan-2025%20Community%20Leadership%20Overview%20and%20Scrutiny%20Committee.pdf#page=131) is a location cross-check only. The schematic is neither a surveyed centreline nor a route. Nominal spacing follows distance along each polyline. Mapped land and known exposed points are suppressed, and marker wings shrink or disappear at banks. White means one or more depth samples are missing. Gold indicates the sampled points are below the selected level. This cannot establish wet connectivity or flow. No speeds are assigned and the tide tables do not select direction.
+
+### Specification check
+
+* Local graphics review only. Tests cover both spacings, reversal, masks and unknown depth. Neither the schematic nor the synthetic vectors feed the regional solver or scoring.
+* G3–G8 remain open. Require verified channel geometry, convergence, forcing, datum alignment and independent comparisons across tidal stages before reporting 100 m currents. A 50 m display interval supplies no evidence for 50 m predictive skill.
+* No G9 integration, release or production change. Review the research harness separately from Checkpoint A scientific approval.
+
 The two archived samples have roughly 2 km spacing. Map taps report approximate straight-line distance to the nearest eligible point, even across banks. This is a coverage diagnostic only. Zoom extends to 128× in this local harness. Arrow centres retain their positions down to a six-pixel separation, with labels suppressed separately. At 71 pixels per 500 m, the renderer test checks 50 m and 100 m synthetic rows and rejects mapped land, exposed bed and poor quality. Those rows never enter the preview. This checks rendering capacity only.
 
 * Purple arrows show the app's archived Copernicus preview at original point positions, filtering low quality and mapped land. Labels show speed in knots and direction towards in degrees true. Below 0.05 kn there is no bearing. Overlapping symbols are thinned. A manual stage can hide arrows over exposed banks but cannot change the archived vector. A missing point is unknown. The public sample can repeat vectors near shore. It gives no evidence of local dynamics or comparison skill.

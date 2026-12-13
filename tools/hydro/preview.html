@@ -5,6 +5,8 @@
 <title>SailHack • Hydro venue preview</title>
 <style>
 APP_STYLE
+#guideBadge{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);color:#ffe071;background:#061728ee;padding:5px 8px;border-radius:6px;font:bold 12px system-ui;pointer-events:none;text-align:center;width:max-content;max-width:60%}
+#orientation{margin-bottom:10px}#orientation select{max-width:100%}
 body{font-size:15px}main{max-width:1200px;margin:auto;padding:12px}
 header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 h1{font-size:23px;margin:0}h1 span{color:var(--accent)}header small{color:#ffca6c}
@@ -27,7 +29,11 @@ footer{margin-top:10px;font-size:12px;color:#acc3d4;font-weight:500}#status{colo
 <main id="venuePv">
 <header><h1>SailHack <span>Hydro</span></h1><small>LOCAL VENUE PREVIEW · NOT FOR NAVIGATION</small></header>
 <nav><button id="brightlingsea">Brightlingsea</button><button id="solent">Solent</button>
-<select aria-label="Map area" id="area"></select><button id="bed">Survey</button><button id="arrows">Current arrows</button><button id="buoys">Buoys</button><button id="pvZoom">Sample course</button></nav>
+<select aria-label="Map area" id="area"></select><button id="bed">Survey</button><button id="arrows">Arrows</button><button id="buoys">Buoys</button><button id="pvZoom">Sample course</button></nav>
+<div id="orientation"><label for="guide">Arrow layer </label>
+<select id="guide"><option value="up">Upstream guide</option><option value="down">Downstream guide</option><option value="">Archived currents</option></select>
+<select aria-label="Guide spacing" id="spacing"><option value="50">50 m</option><option value="100">100 m</option></select>
+<small id="guideKey">White arrows · depth unknown</small></div>
 <article><section>APP_CANVAS
 <div id="legend"></div><small id="advice"></small></section>
 <aside>
@@ -43,7 +49,7 @@ footer{margin-top:10px;font-size:12px;color:#acc3d4;font-weight:500}#status{colo
 <div class="row"><button id="low">−2 m</button><button id="zero">0 m</button><button id="high">+2 m</button></div>
 <p>Manual level above Ordnance Datum Newlyn. Colours compare the level with the bed. This does not model flooding or drive the arrows.</p>
 <hr>
-<h2>Current source</h2>
+<h2>Arrow source</h2>
 <div id="status"></div>
 <p id="sample"></p>
 <small>Local SCHISM predictions are unavailable. No verified flood, ebb, slack or spring–neap series yet.</small>
