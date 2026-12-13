@@ -1,5 +1,5 @@
 // Private venue-preview harness. No account, paid data, service worker or production changes.
-import {readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,existsSync,readdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const here = name=>readFileSync(new URL(name,import.meta.url),'utf8').replaceAll('\r\n','\n');
@@ -11,6 +11,21 @@ const local=name=>JSON.parse(readFileSync(resolve(root,name+'.json'),'utf8'));
 const grids=local('hydro-app-grids'), knots=local('hydro-bng-knots');
 const checks=local('hydro-wide-channels');
 const offshore=existsSync(resolve(root,'hydro-offshore.json'))?local('hydro-offshore'):{};
+const forecastDir=resolve(process.argv[4]||resolve(root,'preview-check/forecast'));
+function models(id){
+  if(!existsSync(forecastDir))return [];
+  const runs=readdirSync(forecastDir).filter(f=>new RegExp('^'+id+'-[0-9]+[.]json$').test(f)).map(f=>{
+    const {id:venue,t0,hours,step,pts,u,v,q,hwModel,model}=JSON.parse(readFileSync(resolve(forecastDir,f)));
+    const start=Date.parse(t0),n=pts.length;
+    if(venue!==id||model!=='NWSHELF_ANALYSISFORECAST_PHY_004_013'||step!==3600||
+      !Number.isFinite(start)||!Number.isInteger(hours)||hours<2||hours>168||!n||
+      !pts.every(p=>p.length===2&&p.every(Number.isFinite))||
+      q.length!==n||!q.every(x=>[0,1].includes(x))||
+      ![u,v].every(a=>a.length===n*hours&&a.every(Number.isFinite)))throw Error('Bad model '+f);
+    return {start,hours,pts,u,v,q,events:hwModel.map(e=>[Date.parse(e.t),e.h,e.k])};
+  });
+  return runs.sort((a,b)=>b.start-a.start);
+}
 const tides=existsSync(resolve(root,'hydro-tides-local.json'))?local('hydro-tides-local'):[];
 if(!Array.isArray(tides)||tides.length&&(tides.length!==1411||tides.some(([ms,z],i)=>
   !Number.isSafeInteger(ms)||new Date(ms).getUTCFullYear()!==2026||!Number.isFinite(z)||z<0||z>6||
@@ -23,9 +38,10 @@ const venues=['brightlingsea','solent'].map((id,i)=>{
   const doc=JSON.parse(clientFile('venues/'+id+'.json')),sea=offshore[id];
   if(sea&&(sea.venue!==id||sea.datum!=='LAT'||String(sea.bbox_wgs84)!==String(doc.bbox)||
       Buffer.from(sea.data,'base64').length!==2*sea.nx*sea.ny))throw Error('Offshore grid mismatch');
-  return {sea,tides:i?[]:tides,checks:checks[id].grids,doc,
+  return {runs:models(id),sea,tides:i?[]:tides,checks:checks[id].grids,doc,
     detail:JSON.parse(clientFile('venues/detail/'+id+'.json')),sample,grid:grids[i],knots:knots[id]};
 });
+if(existsSync(resolve(root,'hydro-river.json')))venues.push({...local('hydro-river'),runs:[],tides:[],grid:{}});
 const app=clientFile('app/index.html');
 function part(start,end) {
   const i=app.indexOf(start),j=app.indexOf(end,i+start.length);
@@ -60,4 +76,31 @@ let html=here('preview.html').replace(/<!-- SOURCE ONLY -->[\s\S]*?<!-- END SOUR
   .replace('APP_SCRIPT',()=>code);
 html=html.replace('<!-- POLICY -->',tagFor(html).replace("connect-src 'self' https://api.sailhack.com","connect-src 'none'"));
 writeFileSync(resolve(root,'SailHack-Hydro-App.html'),html);
+writeFileSync(resolve(root,'SailHack-Model.html'),html);
+if(venues[2])writeFileSync(resolve(root,'SailHack-Thames.html'),html);
 writeFileSync(resolve(root,'SailHack-Arrow-Demo.html'),html.replace('<title>SailHack • Hydro venue preview','<title>SailHack • Fictional arrow demo'));
+
+// Optional, separate offline land atlas. Never embed tide tables or forecast archives here.
+const atlasRoot=resolve(root,'preview-check/atlas');
+if(existsSync(resolve(atlasRoot,'venues/index.json'))){
+  const read=name=>JSON.parse(readFileSync(resolve(atlasRoot,name+'.json'),'utf8'));
+  const list=read('venues/index').venues.map(({id,name,area,region,covers})=>{
+    const doc=read('venues/'+id),detail=read('venues/detail/'+id);
+    if(doc.id!==id||!doc.land.length||!detail.places)throw Error('Invalid map '+id);
+    return {doc,detail,name,region,area,covers};
+  }).sort((a,b)=>a.name.localeCompare(b.name));
+  if(venues[2])list.push({doc:venues[2].doc,detail:venues[2].detail,name:'Thames river',
+    region:'South East',area:'Walton to the estuary',covers:'Kingston Hampton Court Richmond Teddington Westminster'});
+  const script=code.slice(0,code.indexOf('drawHydroCurrents(ctx,X,Y,w,h);'))
+    .replace('drawHydroBed(ctx, w, h);','paint(ctx,X,Y,w,h);')+
+    part('  // buoys\n  const small = d.buoys.length','  // sample start line and Mark 1')+
+    'ctx.fillStyle="#c5dae6";ctx.font="bold 12px system-ui";ctx.textAlign="right";ctx.fillText("N ↑",w-10,20);}\n'+
+    part('function pvZoomAt(', "$('pvZoom').onclick").replaceAll('drawVenuePreview();','refresh();')+here('atlas.js');
+  new Function(script);
+  const page=here('atlas.html').replace('APP_STYLE',()=>css)
+    .replace('APP_CANVAS',()=>line('<div class="pvwrap"><canvas id="pvCanvas"'))
+    .replace('APP_DATA',()=>JSON.stringify({list,outline:read('app/uk-outline')}).replaceAll('<','\\u003c'))
+    .replace('APP_SCRIPT',()=>script);
+  writeFileSync(resolve(root,'SailHack-UK.html'),page.replace('<!-- POLICY -->',
+    tagFor(page).replace("connect-src 'self' https://api.sailhack.com","connect-src 'none'")));
+}

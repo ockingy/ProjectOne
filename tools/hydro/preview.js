@@ -9,10 +9,16 @@ const sites=[
 ];
 sites[0].push(['Colne offshore',51.766,1.027,7100]);
 sites[1].push(['Western Solent',50.742,-1.46,6400],['Eastern approaches',50.713,-1.059,8400]);
+sites.push([['Kingston & Hampton Court',51.406,-.324,4380],['Walton-on-Thames',51.393,-.417,4900],
+  ['Teddington',51.432,-.326,2500],['Richmond & Kew',51.464,-.301,6300],['Putney',51.469,-.217,3750],
+  ['Westminster',51.499,-.123,3450],['Tower Bridge',51.505,-.076,3700],['Greenwich',51.489,0,4900],
+  ['Dartford',51.47,.255,8500],['Gravesend',51.45,.38,7600],['Medway & estuary',51.467,.65,21000]]);
+const riverMode=()=>pv.id==='river';
 const colors=['#536577','#c89b54','#46c9ba','#238bac','#19587d','#102f57','#648bc5','#4365a1','#30467f'];
 const rgb=colors.map(s=>parseInt(s.slice(1),16));
 function prepare(record){
   record.detail=detDecode(record.detail);
+  if(record.doc.id==='river')return;
   if(record.sea)record.sea.values=new DataView(Uint8Array.from(atob(record.sea.data),c=>c.charCodeAt(0)).buffer);
   const g=record.grid, im=new Image();
   im.onload=()=>{
@@ -64,6 +70,13 @@ const band=z=>z==null?0:z>=level?1:level-z<=2?2:level-z<=5?3:level-z<=10?4:5;
 const surface=document.createElement('canvas');
 let cached='';
 function drawHydroBed(ctx,w,h){
+  if(riverMode()){
+    ctx.fillStyle='#536577';ctx.fillRect(0,0,w,h);
+    const [l,b,r,t]=current.doc.bbox,k=pv.k0*pv.z;
+    ctx.fillStyle='#217798';
+    ctx.fillRect(w/2+(l-pv.lon)*pv.cl*k,h/2+(pv.lat-t)*k,(r-l)*pv.cl*k,(t-b)*k);
+    return;
+  }
   if(!bed||!current.grid.values)return;
   const key=[pv.id,pv.lon,pv.lat,pv.k0,pv.z,w,h,level,$('sea').checked].join('/');
   if(cached!==key){
@@ -114,12 +127,14 @@ function eligible(lat,lon,i){
   return z===null||z<level;
 }
 function sampleDistance(lat,lon){
-  let best=Infinity;
+  let best=Infinity,idx;
   current.sample.pts.forEach(([y,x],i)=>{
     const d=111195*Math.hypot(y-lat,(x-lon)*Math.cos(lat*D2R));
-    if(d<best&&eligible(y,x,i))best=d;
+    if(d<best&&eligible(y,x,i)){best=d;idx=i}
   });
-  return Number.isFinite(best)?'Nearest eligible current sample ≈ '+(best>=1000?(best/1000).toFixed(1)+' km':Math.round(best)+' m')+' away':'No eligible current samples';
+  if(!Number.isFinite(best))return 'No eligible current samples';
+  const rate=best<100?flow(current.sample.u[idx],current.sample.v[idx])+' · ':'';
+  return rate+'Nearest model point ≈ '+(best>=1000?(best/1000).toFixed(1)+' km':Math.round(best)+' m')+' away';
 }
 // Hand-traced orientation guides only. Never used for current estimates.
 const guides=[
@@ -280,6 +295,7 @@ function compareDemo(a,b){
   return 'Demo · '+(change===0?'Equal speeds':(change>0?'B':'A')+' faster by '+Math.abs(change).toFixed(1)+'kn')+' · '+turn+'° apart';
 }
 function drawHydroCurrents(ctx,X,Y,w,h){
+  if(pv.id==='river')return;
   if($('grid').value){
     const {coords,n,frames}=current.checks[$('grid').value];
     const nearest=Math.round(level*5);
@@ -332,15 +348,16 @@ function drawHydroCurrents(ctx,X,Y,w,h){
       ctx.strokeStyle='#f0bfff';ctx.lineWidth=Math.min(2.8,r*.32);ctx.stroke();
       arrowHead(ctx,x+r*dx,y+r*dy,dx,dy,Math.min(8,r));
     }else ctx.fillRect(x-2,y-2,4,4);
-    if(gap<55||x<62||x>w-62||y>h-40||
-       labels.some(([a,b])=>Math.abs(a-x)<126&&Math.abs(b-y)<55))return;
+    if(gap<36||x<24||x>w-24||y>h-40||
+       labels.some(([a,b])=>Math.abs(a-x)<48&&Math.abs(b-y)<35))return;
     labels.push([x,y]);
-    const t=flow(u,v);
+    const t=m*.01943844<.05?'weak':(m*.01943844).toFixed(1)+'kn';
     ctx.fillStyle='rgba(3,14,32,.9)';ctx.fillRect(x-ctx.measureText(t).width/2-5,y+18,ctx.measureText(t).width+10,18);
     ctx.fillStyle='#f4dfff';ctx.fillText(t,x,y+27);
   });
   ctx.restore();
   $('status').textContent=taken.length?'Copernicus · '+taken.length+' sample point'+(taken.length===1?'':'s'):'No eligible current points in view. Blank water means unknown flow.';
+  if(current.runs?.length)$('guideBadge').textContent=taken.length?'Surface model · '+taken.length+' points · no creek-scale resolution':'No model points here at this time';
 }
 function redraw(){
   drawVenuePreview();
@@ -359,11 +376,23 @@ function redraw(){
   ctx.restore();
 }
 function refresh(){
+  document.body.classList.toggle('river',riverMode());
+  $('river').classList.toggle('on',riverMode());
+  if(riverMode()){
+    for(const id of ['brightlingsea','solent','guideBadge','demoScale','seaControl','seaInfo']){
+      if(['brightlingsea','solent'].includes(id)){$(id).classList.remove('on');$(id).setAttribute('aria-pressed',false)}
+      else $(id).hidden=true;
+    }
+    $('sourceLine').textContent='Thames · shoreline only · Walton to the estuary · no depth or current predictions';
+    $('advice').textContent='OpenStreetMap riverbanks and islands. Teddington marks the tidal limit. Drag or zoom to follow the river.';
+    pv.doc={...current.doc,demo:null,buoys:buoys?current.doc.buoys:[]};
+    $('buoys').disabled=false;$('buoys').classList.toggle('on',buoys);redraw();return;
+  }
   $('seaControl').hidden=!current.sea;
   $('seaInfo').hidden=!current.sea||!$('sea').checked||!bed;
   const guide=$('guide').value&&!$('grid').value&&arrows;
-  $('spacing').disabled=!$('guide').value;
-  $('guideBadge').hidden=!guide;
+  $('spacing').hidden=!$('guide').value;
+  $('guideBadge').hidden=!guide&&(!current.runs.length||!arrows||!!$('grid').value);
   $('guideBadge').classList.toggle('demo',demoLayer());
   $('guideKey').hidden=!guide;
   $('guideBadge').textContent=($('guide').value==='up'?'Upstream':'Downstream')+' · '+$('spacing').value+' m · guide only, no tide data';
@@ -394,6 +423,12 @@ function refresh(){
     pv.id==='brightlingsea'&&$('area').value==='1'?'Flag Creek area · Eastern tile has 2017 LiDAR only. Submerged channel shape and current direction remain unverified.':
     'Survey averages on '+g.step+' m squares. Grey means incomplete or missing data. Reference wind is illustrative.';
   $('sample').textContent='Snapshot · '+current.sample.t.replace('T',' ').replace('Z',' UTC')+'. Source spacing ≈ 2 km. Purple arrows show flow direction. Tap the map to check sample distance. A nearby point can be across a bank.';
+  if(current.runs.length){
+    const runs=current.runs,last=runs[0],available=current.sample.pts.length>0;
+    const dates=ukDay.format(runs.at(-1).start)+' to '+ukDay.format(last.start+(last.hours-1)*HR);
+    $('sample').textContent='Copernicus surface currents · hourly east/north components interpolated in time only. '+dates+'. Blank means no usable sample. Nearby vectors may repeat. Channel bends and creeks are unresolved.';
+    $('sourceLine').textContent=guide||!arrows?'':ukDay.format(selectedTime)+' · '+ukTime.format(selectedTime)+' · '+(available?'Copernicus surface model · native points ~1.5–2 km · run '+ukDay.format(current.sample.start):'No current data · archive '+dates);
+  }else $('sourceLine').textContent=guide?'':$('sample').textContent;
   if(guide)$('sample').textContent='Hand-traced bends with manual direction. White arrows mark unknown depth. Gold uses the test level to hide exposed banks. Neither indicates a navigable route, speed or tide phase.';
   if(demoLayer())$('sample').textContent='Display test only. Longer arrows show larger fictional speeds (0.5, 1.0 and 1.5 kn). Hand-drawn orientations. Offshore depths are static. Zoom in to reduce overlap.';
   if(!arrows&&!$('grid').value)$('status').textContent='Arrows off';
@@ -419,33 +454,94 @@ function tableAt(events,ms){
   const i=events.findIndex(([t])=>t>=ms);
   if(i<0)return null;
   const [b,v]=events[i];
-  if(b===ms)return {height:v,label:v>3?'High water':'Low water'};
+  if(b===ms)return {height:v,label:(events[i][2]?events[i][2]==='HW':v>3)?'High water':'Low water'};
   if(!i)return null;
   const [a,u]=events[i-1];
   return {height:u+(v-u)*(1-Math.cos(Math.PI*(ms-a)/(b-a)))/2,label:v>u?'Rising estimate':'Falling estimate'};
 }
+const HR=3600000;
+function forecastAt(runs,ms){
+  const r=runs.find(d=>ms>=d.start&&ms<=d.start+(d.hours-1)*HR);
+  if(!r)return null;
+  const h=(ms-r.start)/HR,i=Math.floor(h),f=h-i,n=r.pts.length;
+  const q=r.q.slice(),u=[],v=[];
+  for(let k=0;k<n;k++){
+    const a=i*n+k,b=f?a+n:a;
+    if((!r.u[a]&&!r.v[a])||(!r.u[b]&&!r.v[b]))q[k]=0;
+    u.push(r.u[a]*(1-f)+r.u[b]*f);v.push(r.v[a]*(1-f)+r.v[b]*f);
+  }
+  return {pts:r.pts,u,v,q,t:new Date(ms).toISOString(),start:r.start};
+}
+function tideCycles(events){
+  const cycles=[];
+  for(let i=1;i<events.length;i++){
+    const [a,z]=events[i-1],[b,w]=events[i];
+    if(b-a<3*HR||b-a>9*HR||w===z)continue;
+    cycles.push({a,b,rising:w>z,range:Math.abs(w-z)});
+  }
+  return cycles;
+}
+function compareRange(cycles,ms,runs,high){
+  const ref=cycles.find(c=>c.a<=ms&&ms<c.b);
+  if(!ref)return null;
+  const f=(ms-ref.a)/(ref.b-ref.a);
+  const options=cycles.filter(c=>c.rising===ref.rising).map(c=>({
+    time:Math.round((c.a+f*(c.b-c.a))/60000)*60000,range:c.range
+  })).filter(c=>runs.some(r=>r.start<=c.time&&c.time<=r.start+(r.hours-1)*HR));
+  return options.sort((a,b)=>(high?-1:1)*(a.range-b.range)||Math.abs(ms-a.time)-Math.abs(ms-b.time))[0];
+}
+function modelEvents(runs){
+  const out=[];
+  for(const r of runs)for(const e of r.events)
+    if(!out.some(a=>a[2]===e[2]&&Math.abs(a[0]-e[0])<4*HR))out.push(e);
+  return out.sort((a,b)=>a[0]-b[0]);
+}
+let selectedTime=Date.now(),followNow=true;
+function jump(time,now=false){
+  if(!Number.isFinite(time)||!ukDay.format(time).startsWith('2026-'))return;
+  followNow=now;useClock(time);
+}
 function updateClock(){
-  const events=current.tides;
+  const events=current.events;
   if(!events.length)return;
   const day=$('clockDay').value;
   if(!/^2026-/.test(day)){ $('clockDay').value=ukDay.format(events[0][0]);return updateClock() }
   const [start,end]=dayBounds(day);
   $('clockMinute').max=(end-start)/60000-1;
   const ms=start+Number($('clockMinute').value)*60000;
+  selectedTime=ms;
+  const runs=current.runs;
+  if(runs.length)current.sample=forecastAt(runs,ms)||{pts:[],q:[],u:[],v:[],t:new Date(ms).toISOString()};
   const est=tableAt(events,ms);
-  $('tideNow').textContent=ukTime.format(ms)+' · '+(est?est.height.toFixed(2)+' m · '+est.label:'Outside table');
+  const local=current.tides.length>0;
+  $('tideNow').textContent=ukTime.format(ms)+' · '+(est?(local?est.height.toFixed(2)+' m · ':'')+est.label:'Outside tide record');
+  $('now').classList.toggle('on',followNow);
   $('turns').replaceChildren();
-  for(const [t,h] of events)if(t>=start&&t<end){
+  for(const [t,h,kind] of events)if(t>=start&&t<end){
     const btn=document.createElement('button');
-    btn.textContent=(h>3?'HW ':'LW ')+ukTime.format(t).split(' ')[0]+' · '+h.toFixed(1)+'m';
+    btn.textContent=kind+' '+ukTime.format(t).split(' ')[0]+(local?' · '+h.toFixed(1)+'m':'');
     btn.title=ukTime.format(t);btn.classList.toggle('on',ms===t);
-    btn.onclick=()=>{$('clockMinute').value=(t-start)/60000;updateClock()};
+    btn.onclick=()=>jump(t);
     $('turns').append(btn);
   }
-  $('tideNote').textContent='2026 harbour predictions · cosine estimate between printed highs and lows. No weather correction.';
+  const highs=events.filter(e=>e[2]==='HW');
+  const cycle=current.cycles.find(c=>c.a<=ms&&ms<c.b);
+  $('phase').textContent=cycle?'Range '+cycle.range.toFixed(1)+' m · '+(Math.abs(ms-(cycle.rising?cycle.b:cycle.a))/HR).toFixed(1)+' h '+(cycle.rising?'before':'after')+' HW':'';
+  const jumps={prevHour:ms-HR,nextHour:ms+HR,prevTide:highs.filter(e=>e[0]<ms).at(-1)?.[0],nextTide:highs.find(e=>e[0]>ms)?.[0]};
+  $('cycle').hidden=!runs.length;
+  for(const id of ['spring','neap']){
+    const target=compareRange(current.cycles,ms,runs,id==='spring');
+    jumps[id]=target?.time;
+    $(id).textContent=(id==='spring'?'Spring':'Neap')+(target?' · '+target.range.toFixed(1)+'m':'');
+  }
+  for(const [id,time] of Object.entries(jumps)){
+    $(id).disabled=!Number.isFinite(time)||!ukDay.format(time).startsWith('2026-');
+    $(id).onclick=()=>jump(time);
+  }
+  $('tideNote').textContent=local?'2026 harbour predictions · cosine estimate between printed highs and lows. No weather correction.':'Portsmouth model turns. Relative ranges only. Local timing varies across the Solent.';
   $('tideMode').disabled=!est;
   if(!est)$('tideMode').checked=false;
-  if(est&&$('tideMode').checked){
+  if(est&&local&&$('tideMode').checked){
     level=est.height-2.44;
     $('stage').value=level;
     if(demoLayer())pins=[];
@@ -460,7 +556,11 @@ function useClock(ms){
   updateClock();
 }
 function setupLevel(){
-  const bsea=pv.id==='brightlingsea',events=current.tides;
+  const bsea=pv.id==='brightlingsea';
+  const events=current.events=current.tides.length?current.tides.map(([t,h])=>[t,h,h>3?'HW':'LW']):modelEvents(current.runs);
+  current.cycles=tideCycles(events);
+  $('station').textContent=(bsea?'Brightlingsea':'Portsmouth')+' · UK time';
+  $('linkLevel').hidden=!current.tides.length;
   $('clockPanel').hidden=!events.length;
   const min=bsea?-2.6:-2,max=bsea?3.2:2;
   Object.assign($('stage'),{min,max,step:bsea ? .01 : .2,value:0});
@@ -473,15 +573,20 @@ function setupLevel(){
   if(events.length){
     const now=Date.now(),inYear=ukDay.format(now).startsWith('2026-');
     $('now').disabled=!inYear;
-    useClock(inYear?now:events[0][0]);
+    useClock(inYear?(followNow?now:selectedTime):events[0][0]);
   }
 }
-$('clockDay').onchange=$('clockMinute').oninput=$('tideMode').onchange=updateClock;
-$('now').onclick=()=>useClock(Date.now());
+$('clockDay').onchange=$('clockMinute').oninput=()=>{followNow=false;updateClock()};
+$('tideMode').onchange=updateClock;
+$('now').onclick=()=>jump(Date.now(),true);
+setInterval(()=>{if(followNow&&current.events?.length)jump(Date.now(),true)},60000);
 function choose(i){
   current=records[i];pv.id=current.doc.id;course=false;buoys=false;
   $('area').innerHTML=sites[i].map(([n],j)=>'<option value="'+j+'">'+n+'</option>').join('');
   $('area').insertAdjacentHTML('beforeend','<option value="whole">Whole venue</option>');
+  $('area').value='0';
+  if(riverMode()){$('grid').value='';pins=[];frame();return}
+  if(!$('guide').value&&current.runs.length)$('area').value=i?'2':'5';
   for(const option of $('guide').options)option.hidden=!!i&&['up','down'].includes(option.value);
   if(i&&['up','down'].includes($('guide').value))$('guide').value='';
   $('guide').querySelector('[value="demoUp"]').textContent=i?'Red demo · eastward':'Red demo · upstream';
@@ -491,6 +596,7 @@ function choose(i){
   frame();
 }
 $('brightlingsea').onclick=()=>choose(0);$('solent').onclick=()=>choose(1);
+$('river').hidden=records.length<3;$('river').onclick=()=>choose(2);
 $('area').onchange=()=>{course=false;$('grid').value='';frame()};
 $('grid').onchange=()=>{course=false;$('area').value=$('grid').value?'1':'0';frame()};
 $('pvZoom').onclick=()=>{course=!course;$('grid').value='';frame()};
@@ -502,13 +608,22 @@ $('buoys').onclick=()=>{buoys=!buoys;refresh()};
 function setLevel(v){$('tideMode').checked=false;if(pins.some(p=>p.demo))pins=[];$('stage').value=level=v;refresh()}
 $('stage').oninput=e=>setLevel(Number(e.target.value));
 cv.addEventListener('click',e=>{
+  if(riverMode())return;
   if(pins.length===2)pins=[];
   const pin=pvInv(e.offsetX,e.offsetY);
   const demo=demoLayer()?nearbyDemo(pin):null;
+  if(!demo&&!$('guide').value&&arrows&&!$('grid').value){
+    let limit=14,nearest=null;
+    current.sample.pts.forEach(([lat,lon],i)=>{
+      const d=Math.hypot((pin.lon-lon)*pv.cl,lat-pin.lat)*pv.k0*pv.z;
+      if(d<limit&&eligible(lat,lon,i)){limit=d;nearest={lon,lat}}
+    });
+    if(nearest)Object.assign(pin,nearest);
+  }
   pins.push(demo?{lon:demo.point.lon,lat:demo.point.lat,demo}:pin);
   refresh();
 });
 cv.addEventListener('wheel',e=>{e.preventDefault();pvZoomAt(pv.z*(e.deltaY>0?.8:1.25),e.offsetX,e.offsetY)},{passive:false});
 window.addEventListener('resize',refresh);
 if(location.hash==='#demo'||location.pathname.endsWith('/SailHack-Arrow-Demo.html'))$('guide').value='demoUp';
-records.forEach(prepare);choose(0);
+records.forEach(prepare);choose(records[2]&&location.pathname.endsWith('/SailHack-Thames.html')?2:0);

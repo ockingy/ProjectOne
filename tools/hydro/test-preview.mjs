@@ -86,9 +86,32 @@ for(const step of [50,100]){
   assert(sampleDistance(...pts[5]).includes(step+' m away'));
 }
 const records=JSON.parse(html.match(/id="payload">([\s\S]+?)<\/script>/)[1]);
+if(records[2]){
+  const river=records.pop();
+  assert.equal(river.doc.id,'river');
+  assert(river.doc.bbox[0]<-.4&&river.doc.bbox[2]>.8);
+  assert.equal(river.runs.length,0);
+}
 assert.deepEqual(records.map(r=>r.doc.id),['brightlingsea','solent']);
 const clockSource=script.slice(script.indexOf('const ukDay='),script.indexOf('function updateClock('));
 const {dayBounds,tableAt,ukTime}=new Function(clockSource+';return {dayBounds,tableAt,ukTime}')();
+const {forecastAt,modelEvents,tideCycles,compareRange}=new Function(clockSource+
+  ';return {forecastAt,modelEvents,tideCycles,compareRange}')();
+for(const {runs,tides,doc} of records){
+  if(!runs.length)continue;
+  const last=runs[0],from=runs.at(-1).start,end=last.start+(last.hours-1)*3600000;
+  assert.equal(forecastAt(runs,from-1),null);assert.equal(forecastAt(runs,end+1),null);
+  for(let t=from;t<=end;t+=3600000){
+    const f=forecastAt(runs,t);assert(f&&f.pts.length===f.u.length);
+  }
+  const half=forecastAt(runs,last.start+1800000);
+  assert.equal(half.u[0],(last.u[0]+last.u[last.pts.length])/2);
+  const cycles=tideCycles(tides.length?tides:modelEvents(runs));
+  const ms=last.start+12*3600000;
+  const lo=compareRange(cycles,ms,runs,false),hi=compareRange(cycles,ms,runs,true);
+  assert(lo.range<hi.range);
+  console.log(doc.id,(end-from)/3600000+1,'hours',lo.range,hi.range);
+}
 for(const [day,hours] of [['2026-03-29',23],['2026-07-10',24],['2026-10-25',25]]){
   const [start,end]=dayBounds(day);
   assert.equal((end-start)/3600000,hours);
