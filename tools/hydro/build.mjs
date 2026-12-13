@@ -45,7 +45,8 @@ const code=[
   here('preview.js')
 ].join('\n');
 new Function(code);
-let html=here('preview.html').replace('APP_STYLE',()=>css)
+let html=here('preview.html').replace(/<!-- SOURCE ONLY -->[\s\S]*?<!-- END SOURCE ONLY -->/,'')
+  .replace('</template>','').replace('APP_STYLE',()=>css)
   .replace('APP_CANVAS',()=>line('<div class="pvwrap"><canvas id="pvCanvas"').replace('</canvas>','</canvas><div hidden id="guideBadge"></div>'))
   .replace('APP_DATA',()=>JSON.stringify(venues).replaceAll('<','\\u003c'))
   .replace('APP_SCRIPT',()=>code);

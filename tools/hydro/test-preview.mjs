@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const html=readFileSync(process.argv[2],'utf8');
+assert(!/SOURCE ONLY|<\/?template>|APP_CANVAS|APP_SCRIPT|APP_DATA|APP_STYLE/.test(html));
+assert(html.includes('<canvas id="pvCanvas"'));
 const script=html.match(/<script>([\s\S]+?)<\/script>/)[1];
 new Function(script);
 assert(html.includes("connect-src 'none'"));
