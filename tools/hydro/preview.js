@@ -155,50 +155,66 @@ function drawGuides(ctx,X,Y,w,h){
 // Isolated visual fixture. Speeds are test values, never derived from tides or depths.
 const westArm=[[1.002826,51.804332],[0.996594,51.805231],[0.990507,51.805681],[0.982971,51.805951],[0.977754,51.80676],[0.971232,51.808919],[0.966884,51.810088],[0.962826,51.810537],[0.95529,51.809908],[0.946594,51.808739],[0.938478,51.80685],[0.935725,51.805501]];
 function demoLayer(){
-  return pv.id==='brightlingsea'&&$('guide').value.startsWith('demo')&&!$('grid').value&&arrows;
+  return $('guide').value.startsWith('demo')&&!$('grid').value&&arrows;
 }
-function demoField(spacing,sign,wet){
-  const result=[];
-  for(const [branch,line] of [...guides,westArm].entries()){
-    const limit=[1300,220,110,300][branch];
-    for(const p of guidePoints(line,spacing)){
-      if(!wet(p.lon,p.lat))continue;
-      const scale=111195*Math.cos(p.lat*Math.PI/180);
-      for(const side of [-1,1]){
-        for(let offset=0;offset<=limit;offset+=10){
-          const lon=p.lon+side*offset*p.dy/scale,lat=p.lat-side*offset*p.dx/111195;
-          if(offset&&!wet(lon,lat))break;
-          if(offset%spacing||(!offset&&side===1))continue;
-          // Three fixed illustration bands to compare glyph lengths.
-          const speed=offset===0?[1.5,1,.5,1][branch]:offset<=limit*.28?1:.5;
-          result.push({lon,lat,speed,dx:p.dx*sign,dy:p.dy*sign,offset});
-        }
-      }
-    }
+// Synthetic display fixture only. Nearest sketch segment controls glyph angle.
+// Never feed this field to the forecast, prediction scoring or routing.
+function demoLines(id){
+  return id==='solent'
+    ? [[[-1.6,50.69],[-1.5,50.74],[-1.36,50.78],[-1.26,50.78],[-1.13,50.76],[-1,50.75]],
+       [[-1.31,50.78],[-1.33,50.81],[-1.38,50.86]]]
+    : [[[1.065,51.69],[1.027,51.764],...guides[0]],guides[1],guides[2],westArm];
+}
+function demoField(id,spacing,sign,wet,box,cl){
+  const [left,bottom,right,top]=box,sy=111195,sx=sy*cl;
+  const lines=demoLines(id),segments=[];
+  for(const line of lines)for(let i=1;i<line.length;i++){
+    const [a,b]=line[i-1],[c,d]=line[i];
+    const u=(c-a)*sx,v=(b-d)*sy,len=Math.hypot(u,v);
+    segments.push({a,b,len,dx:u/len,dy:v/len});
   }
-  return result.sort((a,b)=>a.offset-b.offset);
+  const result=[];
+  function add(lon,lat){
+    if(lon<left||lon>right||lat<bottom||lat>top||!wet(lon,lat))return;
+    let best=Infinity,axis;
+    for(const s of segments){
+      const x=(lon-s.a)*sx,y=(s.b-lat)*sy;
+      const t=Math.max(0,Math.min(s.len,x*s.dx+y*s.dy));
+      const d=(x-t*s.dx)**2+(y-t*s.dy)**2;
+      if(d<best){best=d;axis=s}
+    }
+    // Deliberately fixed example bands, no time, tide or surveyed speed input.
+    const speed=best<75**2?1.5:best<270**2?1:.5;
+    result.push({lon,lat,dx:axis.dx*sign,dy:axis.dy*sign,speed});
+  }
+  // Anchor the grid to geographic coordinates so panning keeps positions stable.
+  for(let y=Math.ceil(bottom*sy/spacing);y<=top*sy/spacing;y++)
+    for(let x=Math.ceil(left*sx/spacing);x<=right*sx/spacing;x++)
+      add(x*spacing/sx,y*spacing/sy);
+  // A narrow bend can pass entirely between grid centres.
+  for(const line of lines)for(const p of guidePoints(line,spacing))add(p.lon,p.lat);
+  return result;
 }
-let fieldKey='',field=[],shown=[];
+let shown=[];
 function drawDemo(ctx,X,Y,w,h){
   const spacing=Number($('spacing').value),sign=$('guide').value==='demoUp'?1:-1;
-  const key=[spacing,sign,level].join('/');
   shown=[];
   if(!current.grid.values){$('status').textContent='Waiting for survey';return}
   const wet=(lon,lat)=>{
     const z=bedAt(lon,lat);
     return z!==null&&z<level&&!landAt(current.doc,lon,lat);
   };
-  if(fieldKey!==key){
-    field=demoField(spacing,sign,wet);fieldKey=key;
-  }
-  const labels=[];
+  const mpp=111195/(pv.k0*pv.z);
+  const step=spacing*Math.max(1,Math.ceil(34*mpp/spacing));
+  const nw=pvInv(0,0),se=pvInv(w,h);
+  const field=demoField(pv.id,step,sign,wet,[nw.lon,se.lat,se.lon,nw.lat],pv.cl);
   ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-  ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font='bold 10px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
   for(const p of field){
     const x=X(p.lon),y=Y(p.lat),{dx,dy,speed}=p;
-    if(x<14||x>w-14||y<14||y>h-32||(x<70&&y>h-218))continue;
-    const r=2+speed*6,head=3+speed*1.5;
-    if(shown.some(q=>Math.hypot(x-q.x,y-q.y)<r+q.r+5))continue;
+    if(x<16||x>w-16||y<14||y>h-27||(x<78&&(y>h-206||y<66)))continue;
+    const r=2+speed*5,head=3+speed*1.5;
+    if(shown.some(q=>Math.abs(x-q.x)<32&&Math.abs(y-q.y)<33))continue;
     const tipX=x+r*dx,tipY=y+r*dy;
     const inside=(a,b)=>{const v=pvInv(a,b);return wet(v.lon,v.lat)};
     const wings=[-1,1].map(k=>[tipX-head*(dx+k*.61*dy),tipY-head*(dy-k*.61*dx)]);
@@ -211,28 +227,42 @@ function drawDemo(ctx,X,Y,w,h){
     shown.push({...p,x,y,r});
   }
   for(const {x,y,speed} of shown){
-    if(x<32||x>w-32||y>h-63||labels.some(q=>Math.abs(x-q.x)<125&&Math.abs(y-q.y)<85))continue;
-    const side=[1,-1].find(s=>y+21*s>10&&!shown.some(q=>Math.abs(q.x-x)<34&&Math.abs(q.y-y-21*s)<19));
-    if(!side)continue;
-    labels.push({x,y});
-    ctx.fillStyle='#061728eb';ctx.fillRect(x-23,y+side*21-8,46,16);
-    ctx.fillStyle='#ffe1d9';ctx.fillText(speed.toFixed(1)+' kn',x,y+side*21);
+    ctx.fillStyle='#061728e6';ctx.fillRect(x-15,y+10,30,12);
+    ctx.fillStyle='#fff';ctx.fillText(speed.toFixed(1)+'kn',x,y+16);
   }
   ctx.restore();
-  $('status').textContent='Demo · '+shown.length+' arrows · zoom in for finer spacing';
+  $('status').textContent='Demo · '+shown.length+' arrows · '+step+' m display grid'+(step>spacing?' · zoom for '+spacing+' m':'');
 }
-function demoReading({lon,lat}){
+function nearbyDemo({lon,lat}){
   const k=pv.k0*pv.z;
-  const distance=p=>Math.hypot((p.lon-lon)*pv.cl,p.lat-lat)*k;
+  const distance=p=>{
+    const x=(p.lon-lon)*pv.cl*k,y=(lat-p.lat)*k;
+    return Math.min(Math.hypot(x,y),Math.hypot(x,y+16));
+  };
   const p=shown.reduce((a,b)=>!a||distance(b)<distance(a)?b:a,null);
-  if(!p||distance(p)>16)return 'Tap a red arrow to inspect it';
+  if(!p||distance(p)>16)return null;
   const bearing=(Math.round(Math.atan2(p.dx,-p.dy)*180/Math.PI)+360)%360;
-  return 'DEMO · '+p.speed.toFixed(1)+' kn → '+String(bearing).padStart(3,'0')+'°T';
+  return {point:p,bearing};
+}
+function demoReading(pin){
+  if(!pin.demo)return 'No demo arrow selected here';
+  const {point,bearing}=pin.demo;
+  return 'DEMO · '+point.speed.toFixed(1)+'kn → '+String(bearing).padStart(3,'0')+'°T';
+}
+function compareDemo(a,b){
+  const change=b.point.speed-a.point.speed;
+  const turn=Math.abs((b.bearing-a.bearing+540)%360-180);
+  return 'Demo · '+(change===0?'Equal speeds':(change>0?'B':'A')+' faster by '+Math.abs(change).toFixed(1)+'kn')+' · '+turn+'° apart';
 }
 function drawHydroCurrents(ctx,X,Y,w,h){
   if($('grid').value){
     const {coords,n,frames}=current.checks[$('grid').value];
-    const flags=frames[Math.round(level*5)+10];
+    const nearest=Math.round(level*5);
+    if(level< -2||level>2){
+      $('gridInfo').textContent='Channel check only covers −2 to +2 m ODN. Grid hidden at this level.';
+      $('status').textContent='Arrows paused for channel check';return;
+    }
+    const flags=frames[nearest+10];
     ctx.save();
     for(let i=0;i<flags.length;i++){
       const a=Math.floor(i/n)*(n+1)+i%n;
@@ -250,6 +280,7 @@ function drawHydroCurrents(ctx,X,Y,w,h){
     ctx.restore();
     const count=c=>flags.split(c).length-1;
     $('gridInfo').textContent='Pink · '+count('X')+' split wet areas. Amber · '+count('?')+' incomplete. Green outline · '+count('W')+' with one wet area. '+count('D')+' dry. Geometry only, not flow.';
+    $('gridInfo').textContent='Grid at '+(nearest/5).toFixed(1)+' m ODN · '+$('gridInfo').textContent;
     $('status').textContent='Arrows paused for channel check';
     return;
   }
@@ -303,17 +334,17 @@ function redraw(){
   ctx.restore();
 }
 function refresh(){
-  const local=pv.id==='brightlingsea',guide=local&&$('guide').value&&!$('grid').value&&arrows;
-  $('orientation').hidden=!local;
+  const guide=$('guide').value&&!$('grid').value&&arrows;
   $('spacing').disabled=!$('guide').value;
   $('guideBadge').hidden=!guide;
+  $('guideBadge').classList.toggle('demo',demoLayer());
   $('guideKey').hidden=!guide;
   $('guideBadge').textContent=($('guide').value==='up'?'Upstream':'Downstream')+' · '+$('spacing').value+' m · guide only, no tide data';
   $('guideKey').textContent=demoLayer()?'Red arrows · fictional speeds · tap for knots and bearing':'White arrows · depth unknown';
   $('demoScale').hidden=!demoLayer();
   if(demoLayer())$('guideBadge').textContent='DEMO · fictional speeds · no tide prediction';
   $('arrows').disabled=!!$('grid').value;
-  $('level').textContent=level.toFixed(1)+' m ODN';
+  $('level').textContent=level.toFixed(2)+' m ODN';
   for(const [id,on] of Object.entries({bed,arrows:arrows&&!$('grid').value,buoys,pvZoom:course,brightlingsea:pv.id==='brightlingsea',solent:pv.id==='solent'})){
     $(id).classList.toggle('on',on);$(id).setAttribute('aria-pressed',on);
   }
@@ -325,8 +356,10 @@ function refresh(){
     const z=bedAt(lon,lat);
     const txt=landAt(current.doc,lon,lat)?'Mapped land':z===null?'No complete survey block':
       'Bed '+z.toFixed(1)+' m ODN · '+(level<=z?'at or above level':(level-z).toFixed(1)+' m below level');
-    return '<b>'+('AB'[i])+'</b> '+txt+'<br><small>'+(demoLayer()?demoReading({lon,lat}):sampleDistance(lat,lon))+'</small>';
-  }).join('<br>')||'Tap the map to start.';
+    return '<b>'+('AB'[i])+'</b> '+txt+'<br><small>'+(demoLayer()?demoReading(pins[i]):sampleDistance(lat,lon))+'</small>';
+  }).join('<br>')||(demoLayer()?'Tap two red arrows to compare.':'Tap the map to start.');
+  if(demoLayer()&&pins.length===2&&pins.every(p=>p.demo))
+    $('read').innerHTML+='<hr>'+compareDemo(pins[0].demo,pins[1].demo);
   $('legend').innerHTML=bed?['Unknown','At or above level','0–2 m below','2–5 m','5–10 m','Over 10 m'].map((l,i)=>'<span><i style="background:'+colors[i]+'"></i>'+l+'</span>').join(''):'Survey shading off';
   $('advice').textContent=g.failed?'Survey unavailable':!g.values?'Reading local survey…':
     course?'Original sample start and Mark 1. Wind is illustrative.':
@@ -339,15 +372,94 @@ function refresh(){
   $('pvZoom').hidden=false;
 }
 function frame(){
-  const [,lat,lon,span]=$('grid').value&&pv.id==='brightlingsea'?['Grid',51.8154,1.053,3640]:sites[records.indexOf(current)][+$('area').value];
+  const whole=$('area').value==='whole';
+  const [,lat,lon,span]=whole?[]:$('grid').value&&pv.id==='brightlingsea'?['Grid',51.8154,1.053,3640]:sites[records.indexOf(current)][+$('area').value];
+  if(whole&&!course){pv.area=false;pv.c=null;pv.z=1;pins=[];refresh();return}
   pv.area=course;pv.c=course?null:{lat,lon};pv.z=1;pins=[];
   refresh();
   if(!course){pv.z=zClamp(Math.min(pv.w,pv.h)*111195/(span*pv.k0));refresh()}
 }
+// UK calendar days have 23, 24 or 25 hours. Keep every event in UTC.
+const ukDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
+const ukTime=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
+function dayBounds(day){
+  const d=Date.parse(day+'T00:00Z');
+  const midnight=t=>ukDay.format(t-3600000)===ukDay.format(t)?t-3600000:t;
+  return [midnight(d),midnight(d+86400000)];
+}
+function tableAt(events,ms){
+  const i=events.findIndex(([t])=>t>=ms);
+  if(i<0)return null;
+  const [b,v]=events[i];
+  if(b===ms)return {height:v,label:v>3?'High water':'Low water'};
+  if(!i)return null;
+  const [a,u]=events[i-1];
+  return {height:u+(v-u)*(1-Math.cos(Math.PI*(ms-a)/(b-a)))/2,label:v>u?'Rising estimate':'Falling estimate'};
+}
+function updateClock(){
+  const events=current.tides;
+  if(!events.length)return;
+  const day=$('clockDay').value;
+  if(!/^2026-/.test(day)){ $('clockDay').value=ukDay.format(events[0][0]);return updateClock() }
+  const [start,end]=dayBounds(day);
+  $('clockMinute').max=(end-start)/60000-1;
+  const ms=start+Number($('clockMinute').value)*60000;
+  const est=tableAt(events,ms);
+  $('tideNow').textContent=ukTime.format(ms)+' · '+(est?est.height.toFixed(2)+' m · '+est.label:'Outside table');
+  $('turns').replaceChildren();
+  for(const [t,h] of events)if(t>=start&&t<end){
+    const btn=document.createElement('button');
+    btn.textContent=(h>3?'HW ':'LW ')+ukTime.format(t).split(' ')[0]+' · '+h.toFixed(1)+'m';
+    btn.title=ukTime.format(t);btn.classList.toggle('on',ms===t);
+    btn.onclick=()=>{$('clockMinute').value=(t-start)/60000;updateClock()};
+    $('turns').append(btn);
+  }
+  $('tideNote').textContent='2026 harbour predictions · cosine estimate between printed highs and lows. No weather correction.';
+  $('tideMode').disabled=!est;
+  if(!est)$('tideMode').checked=false;
+  if(est&&$('tideMode').checked){
+    level=est.height-2.44;
+    $('stage').value=level;
+    if(demoLayer())pins=[];
+  }
+  refresh();
+}
+function useClock(ms){
+  const day=ukDay.format(ms);
+  $('clockDay').value=day;
+  $('clockMinute').max=1499;
+  $('clockMinute').value=Math.floor((ms-dayBounds(day)[0])/60000);
+  updateClock();
+}
+function setupLevel(){
+  const bsea=pv.id==='brightlingsea',events=current.tides;
+  $('clockPanel').hidden=!events.length;
+  const min=bsea?-2.6:-2,max=bsea?3.2:2;
+  Object.assign($('stage'),{min,max,step:bsea ? .01 : .2,value:0});
+  for(const [id,v] of [['low',min],['zero',0],['high',max]]){
+    $(id).textContent=(v>0?'+':'')+v+' m';
+    $(id).onclick=()=>setLevel(v);
+  }
+  level=0;
+  $('tideMode').checked=false;
+  if(events.length){
+    const now=Date.now(),inYear=ukDay.format(now).startsWith('2026-');
+    $('now').disabled=!inYear;
+    useClock(inYear?now:events[0][0]);
+  }
+}
+$('clockDay').onchange=$('clockMinute').oninput=$('tideMode').onchange=updateClock;
+$('now').onclick=()=>useClock(Date.now());
 function choose(i){
   current=records[i];pv.id=current.doc.id;course=false;buoys=false;
   $('area').innerHTML=sites[i].map(([n],j)=>'<option value="'+j+'">'+n+'</option>').join('');
+  $('area').insertAdjacentHTML('beforeend','<option value="whole">Whole venue</option>');
+  for(const option of $('guide').options)option.hidden=!!i&&['up','down'].includes(option.value);
+  if(i&&['up','down'].includes($('guide').value))$('guide').value='';
+  $('guide').querySelector('[value="demoUp"]').textContent=i?'Red demo · eastward':'Red demo · upstream';
+  $('guide').querySelector('[value="demoDown"]').textContent=i?'Red demo · westward':'Red demo · downstream';
   if($('grid').value)$('area').value='1';
+  pins=[];setupLevel();
   frame();
 }
 $('brightlingsea').onclick=()=>choose(0);$('solent').onclick=()=>choose(1);
@@ -355,12 +467,18 @@ $('area').onchange=()=>{course=false;$('grid').value='';frame()};
 $('grid').onchange=()=>{course=false;$('area').value=$('grid').value?'1':'0';frame()};
 $('pvZoom').onclick=()=>{course=!course;$('grid').value='';frame()};
 $('arrows').onclick=()=>{arrows=!arrows;refresh()};
-for(const id of ['guide','spacing'])$(id).onchange=()=>{arrows=true;$('grid').value='';refresh()};
+for(const id of ['guide','spacing'])$(id).onchange=()=>{pins=[];arrows=true;$('grid').value='';refresh()};
 $('bed').onclick=()=>{bed=!bed;refresh()};
 $('buoys').onclick=()=>{buoys=!buoys;refresh()};
-$('stage').oninput=e=>{level=Number(e.target.value);refresh()};
-for(const [k,v] of Object.entries({low:-2,zero:0,high:2}))$(k).onclick=()=>{$('stage').value=level=v;refresh()};
-cv.addEventListener('click',e=>{if(pins.length===2)pins=[];pins.push(pvInv(e.offsetX,e.offsetY));refresh()});
+function setLevel(v){$('tideMode').checked=false;if(pins.some(p=>p.demo))pins=[];$('stage').value=level=v;refresh()}
+$('stage').oninput=e=>setLevel(Number(e.target.value));
+cv.addEventListener('click',e=>{
+  if(pins.length===2)pins=[];
+  const pin=pvInv(e.offsetX,e.offsetY);
+  const demo=demoLayer()?nearbyDemo(pin):null;
+  pins.push(demo?{lon:demo.point.lon,lat:demo.point.lat,demo}:pin);
+  refresh();
+});
 cv.addEventListener('wheel',e=>{e.preventDefault();pvZoomAt(pv.z*(e.deltaY>0?.8:1.25),e.offsetX,e.offsetY)},{passive:false});
 window.addEventListener('resize',refresh);
 if(location.hash==='#demo'||location.pathname.endsWith('/SailHack-Arrow-Demo.html'))$('guide').value='demoUp';

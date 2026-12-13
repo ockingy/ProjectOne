@@ -1,5 +1,5 @@
 // Private venue-preview harness. No account, paid data, service worker or production changes.
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const here = name=>readFileSync(new URL(name,import.meta.url),'utf8').replaceAll('\r\n','\n');
@@ -10,12 +10,16 @@ const clientFile=name=>readFileSync(resolve(client,name),'utf8').replaceAll('\r\
 const local=name=>JSON.parse(readFileSync(resolve(root,name+'.json'),'utf8'));
 const grids=local('hydro-app-grids'), knots=local('hydro-bng-knots');
 const checks=local('hydro-wide-channels');
+const tides=existsSync(resolve(root,'hydro-tides-local.json'))?local('hydro-tides-local'):[];
+if(!Array.isArray(tides)||tides.length&&(tides.length!==1411||tides.some(([ms,z],i)=>
+  !Number.isSafeInteger(ms)||new Date(ms).getUTCFullYear()!==2026||!Number.isFinite(z)||z<0||z>6||
+  (i>0&&(ms<=tides[i-1][0]||(z>3)===(tides[i-1][1]>3))))))throw Error('Invalid Brightlingsea table');
 const venues=['brightlingsea','solent'].map((id,i)=>{
   const sample=local('hydro-'+id+'-sample');
   if(sample.id!==id||!Number.isFinite(Date.parse(sample.t))||!sample.pts.length||
      ![sample.u,sample.v,sample.q].every(a=>a.length===sample.pts.length&&a.every(Number.isFinite)))
     throw Error('Invalid public sample for '+id);
-  return {checks:checks[id].grids,doc:JSON.parse(clientFile('venues/'+id+'.json')),
+  return {tides:i?[]:tides,checks:checks[id].grids,doc:JSON.parse(clientFile('venues/'+id+'.json')),
     detail:JSON.parse(clientFile('venues/detail/'+id+'.json')),sample,grid:grids[i],knots:knots[id]};
 });
 const app=clientFile('app/index.html');

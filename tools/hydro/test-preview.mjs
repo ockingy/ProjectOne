@@ -15,18 +15,26 @@ assert(!flow(0,0).includes('°'));
 assert(script.includes('ZMAX = 128'));
 assert(html.includes('id="guideBadge"'));
 const guideCode=script.slice(script.indexOf('const guides='),script.indexOf('function drawHydroCurrents('));
-const demo=new Function(guideCode+';return demoField')();
+const {demoField,compareDemo}=new Function(guideCode+';return {demoField,compareDemo}')();
+const pin=(speed,bearing)=>({point:{speed},bearing});
+assert.equal(compareDemo(pin(.5,350),pin(1.5,10)),'Demo · B faster by 1.0kn · 20° apart');
 for(const spacing of [50,100]){
-  assert.equal(demo(spacing,1,()=>false).length,0);
-  const up=demo(spacing,1,()=>true),down=demo(spacing,-1,()=>true);
-  assert.deepEqual(new Set(up.map(p=>p.speed)),new Set([.5,1,1.5]));
-  assert(up.some(p=>p.offset>=300)&&up.some(p=>p.lon<.95));
-  assert.equal(up.length,down.length);
-  up.forEach((p,i)=>{
-    assert.equal(p.offset%spacing,0);
-    assert.equal(p.lon,down[i].lon);assert.equal(p.lat,down[i].lat);
-    assert.equal(p.dx,-down[i].dx);assert.equal(p.dy,-down[i].dy);
-  });
+  for(const [id,box] of [['brightlingsea',[.98,51.765,1.05,51.814]],['solent',[-1.34,50.73,-1.27,50.81]]]){
+    const cl=Math.cos(box[1]*Math.PI/180);
+    const demo=(sign,wet)=>demoField(id,spacing,sign,wet,box,cl);
+    assert.equal(demo(1,()=>false).length,0);
+    const up=demo(1,()=>true),down=demo(-1,()=>true);
+    assert.deepEqual(new Set(up.map(p=>p.speed)),new Set([.5,1,1.5]));
+    assert.equal(up.length,down.length);
+    const [l,b,r,t]=box;
+    for(const x of [l,r])for(const y of [b,t])
+      assert(up.some(p=>Math.abs(p.lon-x)*111195*cl<=spacing&&Math.abs(p.lat-y)*111195<=spacing));
+    assert(demo(1,x=>x<(l+r)/2).every(p=>p.lon<(l+r)/2));
+    up.forEach((p,i)=>{
+      assert.equal(p.lon,down[i].lon);assert.equal(p.lat,down[i].lat);
+      assert.equal(p.dx,-down[i].dx);assert.equal(p.dy,-down[i].dy);
+    });
+  }
 }
 assert(html.includes('DEMO · fictional speeds · no tide prediction'));
 const checkGuide=new Function('$','bedAt','landAt',`
@@ -78,6 +86,29 @@ for(const step of [50,100]){
 }
 const records=JSON.parse(html.match(/id="payload">([\s\S]+?)<\/script>/)[1]);
 assert.deepEqual(records.map(r=>r.doc.id),['brightlingsea','solent']);
+const clockSource=script.slice(script.indexOf('const ukDay='),script.indexOf('function updateClock('));
+const {dayBounds,tableAt,ukTime}=new Function(clockSource+';return {dayBounds,tableAt,ukTime}')();
+for(const [day,hours] of [['2026-03-29',23],['2026-07-10',24],['2026-10-25',25]]){
+  const [start,end]=dayBounds(day);
+  assert.equal((end-start)/3600000,hours);
+  assert(ukTime.format(start).startsWith('00:00'));
+  assert(ukTime.format(end-60000).startsWith('23:59'));
+}
+assert.notEqual(ukTime.format(Date.parse('2026-10-25T00:30Z')),ukTime.format(Date.parse('2026-10-25T01:30Z')));
+assert.equal(records[1].tides.length,0);
+const events=records[0].tides;
+if(events.length){
+  assert.equal(events.length,1411);
+  for(const [ms,h] of events){
+    assert.equal(tableAt(events,ms).height,h);
+    assert(h-2.44>=-2.6&&h-2.44<=3.2);
+  }
+  assert.equal(tableAt(events,Date.parse('2026-12-13T14:24Z')).height,4.6);
+  assert.equal(tableAt(events,Date.parse('2026-12-13T08:20Z')).height,.6);
+  assert.equal(tableAt(events,events[0][0]-1),null);
+  assert.equal(tableAt(events,events.at(-1)[0]+1),null);
+  console.log('Verified 1,411 printed event round trips and UK clock changes.');
+}
 for(const r of records){
   assert.equal(r.doc.id,r.sample.id);
   assert.equal(r.knots.length,33);

@@ -5,7 +5,12 @@
 <title>SailHack • Hydro venue preview</title>
 <style>
 APP_STYLE
+@media(min-width:801px){article>section{position:sticky;top:6px;align-self:start}}
+#clockDay{width:auto;color-scheme:dark;background:#061728;color:white;border:1px solid #486579;border-radius:6px;padding:6px}
+#turns{display:grid;grid-template-columns:1fr 1fr;gap:5px}#turns button{font-size:12px;padding:5px}
+#tideNow{font-weight:bold;color:#78dbff;margin:7px 0}#tideMode{width:auto}
 #guideBadge{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);color:#ffe071;background:#061728ee;padding:5px 8px;border-radius:6px;font:bold 12px system-ui;pointer-events:none;text-align:center;width:max-content;max-width:60%}
+#guideBadge.demo{position:static;transform:none;margin:0 auto;max-width:100%;color:#ffb8ad}
 #orientation{margin-bottom:10px}#orientation select{max-width:100%}
 body{font-size:15px}main{max-width:1200px;margin:auto;padding:12px}
 header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -50,18 +55,28 @@ footer{margin-top:10px;font-size:12px;color:#acc3d4;font-weight:500}#status{colo
 <svg width="36" height="12" aria-hidden="true"><path d="M8 6h22m-6-4 6 4-6 4" stroke="#ff564c" stroke-width="2.3" fill="none"/></svg>1.5 kn</div>
 <div id="legend"></div><small id="advice"></small></section>
 <aside>
-<div class="row"><label for="grid">Channel check</label>
-<select id="grid"><option value="">Off</option><option value="100">100 m</option><option value="50">50 m</option></select></div>
-<p id="gridInfo"></p>
 <h2>Compare two spots</h2>
 <p>Tap A and B on the water. A third tap starts again. Drag to pan or pinch to zoom.</p>
 <div id="read" aria-live="polite"></div>
 <hr>
-<div class="row"><label for="stage">Test water level</label><output id="level"></output></div>
+<section id="clockPanel" hidden>
+<h2>Brightlingsea · UK time</h2>
+<div class="row"><input type="date" aria-label="Sailing date" id="clockDay" min="2026-01-01" max="2026-12-31"><button id="now">Now</button></div>
+<div id="tideNow"></div>
+<input type="range" aria-label="UK time of day" id="clockMinute" min="0" max="1439" step="1">
+<div id="turns"></div>
+<p id="tideNote"></p>
+<label><input id="tideMode" type="checkbox"> Apply estimated level to map</label>
+<p>Assumes table heights above Brightlingsea chart datum (ODN −2.44 m). A uniform level only. Arrows remain independent of time.</p>
+</section>
+<div class="row"><label for="stage">Map water level</label><output id="level"></output></div>
 <input id="stage" type="range" min="-2" max="2" step="0.2" value="0">
 <div class="row"><button id="low">−2 m</button><button id="zero">0 m</button><button id="high">+2 m</button></div>
-<p>Manual level above Ordnance Datum Newlyn. Colours compare the level with the bed. This does not model flooding or drive the arrows.</p>
+<p>Manual changes override any linked table. Shading compares bed height with water level, without modelling flooding or flow.</p>
 <hr>
+<div class="row"><label for="grid">Channel check</label>
+<select id="grid"><option value="">Off</option><option value="100">100 m</option><option value="50">50 m</option></select></div>
+<p id="gridInfo"></p>
 <h2>Arrow source</h2>
 <div id="status"></div>
 <p id="sample"></p>
