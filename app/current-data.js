@@ -22,15 +22,97 @@ function replayFrame(p,i){
   const a=decode(p.frames[hour]),b=f?decode(p.frames[hour+1]):a;
   const sample=j=>(a.getInt16(j,true)*(1-f)+b.getInt16(j,true)*f)/100;
   const points=[];
-  for(const r of p.local){
-    const frame=decode(r.data[i]),quality=decode(r.delta[i]);
-    r.points.forEach(([lon,lat],j)=>{
-      const east=frame.getInt16(8*j,true);
-      if(east!==-32768)points.push({lon,lat,u:east/1000,v:frame.getInt16(8*j+2,true)/1000,step:r.step,flag:quality.getUint8(j)>40});
-    });
-  }
+  for(const r of p.local)for(const point of localFrame(r,i))points.push(point);
   p.points.forEach(([lon,lat],j)=>points.push({lon,lat,u:sample(4*j),v:sample(4*j+2),step:0}));
   return points;
 }
-return {replayPack,replayFrame};
+// A private pilot_export.py run can also be opened without a regional archive.
+function venueRun(file,id){
+  const r=file.schema==='sailhack-replay-1'?replayPack(file).local.find(v=>v.venue===id):file;
+  const step=id==='brightlingsea'?50:id==='solent'?100:0;
+  const n=r.points.length;
+  if(!step||r.venue!==id||r.step!==step||r.seconds!==900||!Number.isFinite(Date.parse(r.start))||
+    !/(Z|[+-]\d\d:\d\d)$/.test(r.start)||!n||n>100000||
+    !r.points.every(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x)<=180&&Math.abs(y)<=90)||
+    r.data.length<2||r.data.length>673||!r.data.every(s=>typeof s==='string'&&atob(s).length===8*n)||
+    (r.delta!=null&&(r.delta.length!==r.data.length||!r.delta.every(s=>typeof s==='string'&&atob(s).length===n))))
+    throw Error('Invalid venue run');
+  return r;
+}
+function localFrame(r,i){
+  const frame=decode(r.data[i]),quality=r.delta?decode(r.delta[i]):null,points=[];
+  r.points.forEach(([lon,lat],j)=>{
+    const at=k=>frame.getInt16(8*j+k,true);
+    const east=at(0),north=at(2),level=at(4),depth=at(6);
+    if(east===-32768||north===-32768||level===-32768||depth<=0)return;
+    points.push({lon,lat,u:east/1000,v:north/1000,level:level/1000,depth:depth/100,
+      cell:j,step:r.step,flag:!quality||quality.getUint8(j)>40});
+  });
+  return points;
+}
+// Decode only the aligned base64 groups covering one cell, even in a large run.
+function levelSeries(run,cell){
+  const offset=8*cell,start=Math.floor(offset/3)*4,j=offset%3;
+  return run.data.map(s=>{
+    const f=decode(s.slice(start,start+4*Math.ceil((j+8)/3)));
+    const z=f.getInt16(j+4,true);
+    return f.getInt16(j,true)===-32768||f.getInt16(j+2,true)===-32768||
+      z===-32768||f.getInt16(j+6,true)<=0?null:z/1000;
+  });
+}
+// Preview only. Approximate route traced on venues/brightlingsea.json, mouth first.
+// Spacing controls the drawing density, not the accuracy of the tide estimate.
+function creekRoute(){
+  const bends=[[1.017,51.8046],[1.023,51.8046],[1.028,51.80445],[1.034,51.8050],
+    [1.040,51.80495],[1.044,51.80625],[1.0483,51.80783],[1.053,51.8088],
+    [1.058,51.8101],[1.0614,51.8116],[1.063,51.8138],[1.065,51.8160],[1.0653,51.8175]];
+  const pts=[];
+  for(let i=1;i<bends.length;i++){
+    const [x,y]=bends[i-1],dx=bends[i][0]-x,dy=bends[i][1]-y;
+    const east=dx*Math.cos(y*Math.PI/180),len=Math.hypot(east,dy);
+    const n=Math.ceil(len*111195/100);
+    for(let j=0;j<n;j++)pts.push({cell:pts.length,lon:x+dx*j/n,lat:y+dy*j/n,east:east/len,north:dy/len});
+  }
+  return pts;
+}
+function creekEstimate(run,events,now){
+  const tick=900000;
+  if(run){
+    // The Brightlingsea pilot exports one Clacton boundary height at each model time.
+    if(!Array.isArray(run.levels)||run.levels.length!==run.data.length||
+      !run.levels.every(row=>Array.isArray(row)&&row.length===1&&Number.isFinite(row[0])&&Math.abs(row[0])<10))return null;
+    const levels=run.levels.map(row=>row[0]);
+    const slopes=levels.map((v,i)=>(levels[Math.min(i+1,levels.length-1)]-levels[Math.max(i-1,0)])/(i&&i<levels.length-1?2:1));
+    const peak=Math.max(...slopes.map(Math.abs));
+    return {levels,phase:slopes.map(v=>peak?v/peak:0),start:Date.parse(run.start),title:'Historical · Clacton proxy',unit:'m ODN'};
+  }
+  const tides=(events||[]).map(e=>({...e,t:Date.parse(e.t)})).sort((a,b)=>a.t-b.t);
+  const levels=[],phase=[],start=Math.round(now/tick)*tick-48*tick;
+  // Keep a single baseline across successive tides, even when neighbouring lows differ.
+  const lows=tides.filter(e=>e.k==='LW'&&Number.isFinite(e.h)&&Math.abs(e.h)<20&&
+    e.t>=start-9*3600000&&e.t<=start+33*3600000).map(e=>e.h);
+  const baseline=Math.min(...lows);
+  for(let i=0;i<=96;i++){
+    const t=start+i*tick,j=tides.findIndex(e=>e.t>=t),a=tides[j-1],b=tides[j];
+    const span=b&&a?b.t-a.t:0;
+    if(span<3*3600000||span>9*3600000||!['HW','LW'].includes(a.k)||!['HW','LW'].includes(b.k)||a.k===b.k){
+      phase.push(null);levels.push(null);continue;
+    }
+    const angle=Math.PI*(t-a.t)/span,sign=a.k==='LW'?1:-1;
+    phase.push(sign*Math.sin(angle));
+    // Forecast reference heights are not chart depths.
+    const range=sign*(b.h-a.h);
+    levels.push(Number.isFinite(a.h)&&Number.isFinite(b.h)&&range>0&&range<12&&Number.isFinite(baseline)?a.h-baseline+sign*range*(1-Math.cos(angle))/2:null);
+  }
+  if(phase[48]!=null)return {levels,phase,start,title:'Forecast estimate',unit:'m above reference low'};
+  // No forecast. An explicitly untimed example cannot be mistaken for today's tide.
+  return {levels:Array.from({length:51},(_,i)=>50*(1+Math.cos(i*Math.PI/25))),
+    phase:Array.from({length:51},(_,i)=>-Math.sin(i*Math.PI/25)),title:'Example only',unit:'% of range'};
+}
+function creekFrame(route,phase,peak){
+  if(phase==null)return [];
+  const speed=phase*peak*1852/3600;
+  return route.map(p=>({...p,u:p.east*speed,v:p.north*speed,estimate:true}));
+}
+return {replayPack,replayFrame,venueRun,localFrame,levelSeries,creekRoute,creekEstimate,creekFrame};
 })();
