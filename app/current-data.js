@@ -114,13 +114,13 @@ function creekFrame(route,phase,peak){
   const speed=phase*peak*1852/3600;
   return route.map(p=>({...p,u:p.east*speed,v:p.north*speed,estimate:true}));
 }
-// Geometry-only tidal filling estimate, independent of the SCHISM replay.
-// Uniform storage per wet cell, equal conductance, no flux through banks or
-// cut edges except the southern outlet. No depth, friction or wetting model.
+// Display-only tidal filling estimate. Uniform storage, a southern outlet
+// and closed banks. Depth changes the routes as well as the local speed.
 const colneCache=new WeakMap();
-function colneGrid(map, mask){
+function colneGrid(map, mask, bed=null){
   if(!map?.land?.length)return [];
-  if(colneCache.has(map))return colneCache.get(map);
+  const cached=colneCache.get(map);
+  if(cached && cached.bed===bed)return cached.points;
   const land=map.land;
   const w=.976, s=51.772, nx=130, ny=150, size=nx*ny;
   const dy=50/111195, dx=dy/Math.cos(51.805*Math.PI/180);
@@ -143,36 +143,58 @@ function colneGrid(map, mask){
       if(!seen[k]){seen[k]=1;cells.push(k)}
     }
   }
-  // Solve the graph Poisson equation by conjugate gradients. The outlet
-  // has zero potential. The gradient points inland during flood.
+  // Static reference surface 2 m above chart datum, not today's water
+  // level. Limit contrast and use neutral 2 m thickness for unknown cells.
+  const array=()=>new Float64Array(size), depth=array(), conduct=array();
+  const measured=new Uint8Array(size), above=new Uint8Array(size);
+  for(const i of cells){
+    const z=bed?.(w+(i%nx+.5)*dx,s+(Math.floor(i/nx)+.5)*dy);
+    measured[i]=Number.isFinite(z)?1:0;
+    above[i]=measured[i] && z>=2;
+    depth[i]=measured[i]?Math.max(.5,Math.min(12,2-z)):2;
+    conduct[i]=depth[i]**(5/3);
+  }
+  // Symmetric harmonic face weights keep a shallow sill from taking on
+  // its deeper neighbour's full conveyance. Each face has a single flux.
+  const ex=array(),nyFace=array(),inv=array();
+  const face=(i,j)=>2*conduct[i]*conduct[j]/(conduct[i]+conduct[j]);
+  for(const i of cells){
+    if(links[i]&1)ex[i]=face(i,i+1);
+    if(links[i]&4)nyFace[i]=face(i,i+nx);
+  }
   const active=cells.filter(i=>i>=nx);
-  const array=()=>new Float64Array(size), p=array(), r=array(), v=array(), a=array();
-  for(const i of active)r[i]=v[i]=1;
-  let rr=active.length;
-  for(let it=0;it<900&&rr>1e-8*active.length;it++){
+  const p=array(),r=array(),v=array(),a=array();
+  let rr=0,err=active.length;
+  for(const i of active){
+    inv[i]=1/(ex[i]+ex[i-1]+nyFace[i]+nyFace[i-nx]);
+    r[i]=1;v[i]=inv[i];rr+=v[i];
+  }
+  // Diagonally preconditioned conjugate gradients. Southern row held at zero.
+  for(let it=0;it<1100&&err>1e-8*active.length;it++){
     let dot=0;
     for(const i of active){
-      const m=links[i], z=v[i];
-      a[i]=((m&1)?z-v[i+1]:0)+((m&2)?z-v[i-1]:0)+
-           ((m&4)?z-v[i+nx]:0)+((m&8)?z-v[i-nx]:0);
+      const z=v[i];
+      a[i]=ex[i-1]*(z-v[i-1])+nyFace[i-nx]*(z-v[i-nx])+
+        (ex[i]?ex[i]*(z-v[i+1]):0)+(nyFace[i]?nyFace[i]*(z-v[i+nx]):0);
       dot+=v[i]*a[i];
     }
     if(!(dot>0))return [];
     const alpha=rr/dot;
-    let next=0;
+    let next=0;err=0;
     for(const i of active){
-      p[i]+=alpha*v[i];r[i]-=alpha*a[i];next+=r[i]*r[i];
+      p[i]+=alpha*v[i];r[i]-=alpha*a[i];next+=r[i]*r[i]*inv[i];err+=r[i]*r[i];
     }
     const beta=next/rr;
-    for(const i of active)v[i]=r[i]+beta*v[i];
+    for(const i of active)v[i]=r[i]*inv[i]+beta*v[i];
     rr=next;
   }
-  if(!(rr<=1e-8*active.length))return [];
+  if(!(err<=1e-8*active.length))return [];
   const out=[];
   for(const i of active){
-    const m=links[i], z=p[i];
-    const u=(((m&1)?p[i+1]-z:0)+((m&2)?z-p[i-1]:0))/2;
-    const v=(((m&4)?p[i+nx]-z:0)+((m&8)?z-p[i-nx]:0))/2;
+    // Face transport divided by thickness gives a velocity proxy.
+    const z=p[i];
+    const u=((ex[i]?ex[i]*(p[i+1]-z):0)+ex[i-1]*(z-p[i-1]))/(2*depth[i]);
+    const v=((nyFace[i]?nyFace[i]*(p[i+nx]-z):0)+nyFace[i-nx]*(z-p[i-nx]))/(2*depth[i]);
     out.push({lon:w+(i%nx+.5)*dx,lat:s+(Math.floor(i/nx)+.5)*dy,u,v,cell:i});
   }
   // Use the fast part of Flag Creek as the 1 kn reference, not the
@@ -182,12 +204,14 @@ function colneGrid(map, mask){
   const scale=ref[Math.floor(.95*ref.length)];
   const points=[];
   if(scale>0)for(const p of out){
-    if(!colneArea(p.lat,p.lon))continue;
+    if(!colneArea(p.lat,p.lon) || above[p.cell])continue;
     const m=Math.hypot(p.u,p.v);
     const factor=1/Math.max(scale,m/1.5);
-    points.push({lon:p.lon,lat:p.lat,cell:p.cell,east:p.u*factor,north:p.v*factor});
+    points.push({lon:p.lon,lat:p.lat,cell:p.cell,weighted:!!measured[p.cell],east:p.u*factor,north:p.v*factor});
   }
-  colneCache.set(map,points);
+  // Preview keeps the first point per screen bin. Prefer the channel core.
+  points.sort((a,b)=>(b.east*b.east+b.north*b.north)-(a.east*a.east+a.north*a.north));
+  colneCache.set(map,{bed,points});
   return points;
 }
 // Omit the outer buffer, where the artificial closed sides affect flow most.
