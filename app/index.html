@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-ykIYt05BUMQdora4CTx2ZypO1DdPIY9EPz+T5fvOIMM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-ahS+p7UgoIm7uq9woQ8WPSjDdWpxgbJQBYLhMOyL2mo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -199,6 +199,20 @@ body.ocs #ocsFlash{animation:ocsblink .6s steps(1) infinite}
 #viewCanvas{display:block;position:absolute;inset:0;width:100%;height:100%;border-radius:14px;border:2px solid var(--line);background:var(--panel);touch-action:none}
 #scr-view.active{display:flex;flex-direction:column;height:var(--raceH,70vh)}
 #scr-view .col-a{flex:1;display:flex;flex-direction:column;min-height:0}
+
+#exToggle,#exploreTools{position:absolute;z-index:22;right:7px;top:7px;font:700 12px system-ui;border:1px solid #32617e;background:#092237f5;color:#f4fbff;border-radius:9px}
+#exToggle{padding:6px 10px;min-height:36px;color:#58dcff}
+#exToggle[aria-pressed=true]{color:#061421;background:#52d5ff}
+#exploreTools{right:86px;left:7px;max-width:535px;width:auto;padding:5px;pointer-events:auto}
+.exRow{display:flex;gap:5px;align-items:center}
+.exRow button,.exRow select{min-width:0;padding:4px 6px;min-height:32px;font:700 12px system-ui;border-radius:6px;color:#fff;background:#163d58;border:1px solid #366380;white-space:nowrap}
+.exRow select,.exRow input{flex:1;min-width:0;width:0}
+@media(max-width:475px){.exRow button,.exRow select{font-size:11px;padding:3px}#exploreTools{right:70px}#exToggle{font-size:11px;padding:6px}#exStatus{font-size:10px}}
+#exClock{color:#ffcf79}#exStatus{font-size:11px;line-height:1.35;margin-top:3px}
+.mapwrap.exploring #venueBanner,.mapwrap.exploring #pvBanner{display:none}
+.mapwrap.exploring #vZoom{top:auto;bottom:22px;transform:none;flex-direction:row;gap:4px}
+.mapwrap.exploring #vZoom button{min-height:34px;height:36px;width:41px;font-size:16px}
+.mapwrap.exploring #vZoom .uk{display:none}
 .mapwrap{flex:1;min-height:140px;position:relative}
 /* map zoom: +, − and FIT (back to the automatic framing), big enough for a wet thumb */
 .zm{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:19;display:flex;flex-direction:column;gap:8px}
@@ -444,6 +458,7 @@ html.signed #gate{display:none}
 </div></div>
 <script src="./survey-index.js"></script>
 <script src="./survey-overview.js"></script>
+<script src="./current-data.js"></script>
 <script src="./depth-datum.js"></script>
 <script>
 /* Before anything draws: a phone holding an unexpired account token opens straight into the app (offline too).
@@ -484,7 +499,13 @@ html.signed #gate{display:none}
     <button id="chTacks" data-pro="Tacks and laylines">TACKS<small>not set</small></button>
     <button id="chSetup" aria-label="Setup checklist">SETUP<small>0/4 set</small></button>
   </div>
-  <div class="mapwrap"><canvas id="viewCanvas"></canvas><div class="zm" id="vZoom" hidden><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" class="fit" aria-label="Back to the automatic zoom">FIT</button><button data-z="uk" class="uk" aria-label="Zoom out to the whole UK">UK</button></div><div id="tackBanner" hidden></div><div id="venueBanner" hidden><span id="vbTxt"></span><button id="vbSave" class="vn-go">RETRY</button><button id="vbNo" aria-label="Not now">✕</button></div><div id="pvBanner" class="vbanner" hidden><span>Not at the water yet? See your venue</span><button id="pvbGo" class="vn-go">PREVIEW</button><button id="pvbNo" aria-label="Not now">✕</button></div></div>
+  <div class="mapwrap"><canvas id="viewCanvas"></canvas><div id="exploreTools" hidden>
+  <div class="exRow"><select id="exPlace" aria-label="Go to venue"><option value="">All venues</option></select>
+  <button id="exUK">UK &amp; IE</button><button id="exLoad">Load replay</button><input type="file" id="exFile" accept=".json,application/json" hidden></div>
+  <div class="exRow" id="exTimeline" hidden><output id="exClock"></output><input type="range" id="exTime" min="0" aria-label="Historical time"></div>
+  <div id="exStatus"></div>
+</div>
+<button id="exToggle" aria-pressed="false">EXPLORE</button><div class="zm" id="vZoom" hidden><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" class="fit" aria-label="Back to the automatic zoom">FIT</button><button data-z="uk" class="uk" aria-label="Zoom out to the whole UK">UK</button></div><div id="tackBanner" hidden></div><div id="venueBanner" hidden><span id="vbTxt"></span><button id="vbSave" class="vn-go">RETRY</button><button id="vbNo" aria-label="Not now">✕</button></div><div id="pvBanner" class="vbanner" hidden><span>Not at the water yet? See your venue</span><button id="pvbGo" class="vn-go">PREVIEW</button><button id="pvbNo" aria-label="Not now">✕</button></div></div>
  </div>
  <div class="col-b">
   <div id="vStatus">ping both ends</div>
@@ -2188,6 +2209,167 @@ function render(c, rem){
 /* ---------------- RACE map ----------------
    Pre-start: line across the screen, course side up, framed on the line and the boat.
    Racing: turned so the mean wind blows from the top, framed on the whole beat (or the next mark downwind). */
+/* race browse:begin */
+const browse = {open:false, centre:null, span:8500, pack:null, points:[], drawn:[], pick:null, dirty:true};
+function visibleVenues(box, entries){
+  const x=(box[0]+box[2])/2,y=(box[1]+box[3])/2;
+  const score=({bbox:[a,b,c,d]})=>Math.hypot((a+c-2*x)*.6,b+d-2*y);
+  return entries.filter(e=>intersectsMap(e.bbox,box)).sort((a,b)=>score(a)-score(b));
+}
+// Nearby venue pages are display-only. Never switch the saved venue or the AUTO stream on a pan.
+function mapVenues(box){
+  const docs=[], details=[];
+  for(const e of visibleVenues(box,venueIdx?.venues||[])){
+    const id=e.id;
+    const doc=venue?.id===id?venue:pageFor('map:'+id+':'+e.v,async()=>vGet(id+'.json',false,false));
+    if(doc && doc!==venue) docs.push(doc);
+    if(!lay('places')||!e.dv)continue;
+    const d=detOf(id)||pageFor('places:'+id+':'+e.dv,async()=>detDecode(await vGet('detail/'+id+'.json',false,false)));
+    if(d)details.push(d);
+  }
+  return {docs,details};
+}
+function mergeDetails(list){
+  if(!list.length)return null;
+  if(list.length===1)return list[0];
+  if(browse.sources?.length===list.length&&list.every((d,i)=>browse.sources[i]===d))return browse.combined;
+  browse.sources=list;
+  return browse.combined={places:list.flatMap(d=>d.places).sort((a,b)=>a.r-b.r),pois:list.flatMap(d=>d.pois),
+    built:list.flatMap(d=>d.built),roads:list.flatMap(d=>d.roads)};
+}
+function browseBox(p,span,w,h){
+  const metres=span/Math.min(w,h),dy=h*metres/222390,dx=w*metres/(222390*Math.cos(p.lat*D2R));
+  return [p.lon-dx,p.lat-dy,p.lon+dx,p.lat+dy];
+}
+function moveBrowse(f,x,y,dx=0,dy=0){
+  const cv=$('viewCanvas'),w=cv.clientWidth,h=cv.clientHeight;
+  const before=browse.span,next=Math.min(1600000,Math.max(350,before/f));
+  const q=browse.centre,scale=111195*Math.min(w,h);
+  const lat=Math.max(47,Math.min(63,q.lat-(((y??h/2)-h/2)*(before-next)-dy*before)/scale));
+  const lon=Math.max(-14,Math.min(5,q.lon+(((x??w/2)-w/2)*(before-next)-dx*before)/(scale*Math.cos(q.lat*D2R))));
+  browse.centre={lat,lon};browse.span=next;browse.pick=null;browse.dirty=true;renderNow();
+}
+function locateBrowse(id){
+  const e=venueIdx?.venues.find(v=>v.id===id);
+  const [a,b,c,d]=e?.bbox||[-11,49,2.4,61.6];
+  browse.centre=id==='brightlingsea'?{lon:1.01,lat:51.8}:id==='solent'?{lon:-1.207,lat:50.77}:{lon:(a+c)/2,lat:(b+d)/2};
+  browse.span=e?Math.max(1500,Math.min(14500,Math.max((c-a)*70000,(d-b)*111195))):1450000;
+  if(id==='brightlingsea')browse.span=7800;
+  browse.lastId=id;$('exPlace').value=id||'';browse.pick=null;browse.dirty=true;renderNow();
+}
+function showBrowse(on,redraw=true){
+  browse.open=on;browse.dirty=true;
+  $('viewCanvas').parentElement.classList.toggle('exploring',on);
+  $('exploreTools').hidden=!on;$('exToggle').setAttribute('aria-pressed',String(on));
+  setText($('exToggle'),on?'BACK':'EXPLORE');
+  if(on){
+    if(!venueIdx) vGet('index.json',false).then(d=>{venueIdx=d;browse.dirty=true;renderNow()}).catch(()=>setText($('exStatus'),'Connect once to load venue maps'));
+    if(!browse.centre){
+      if(fixFresh())browse.centre={lat:fix.lat,lon:fix.lon};
+      else return locateBrowse(venue?.id||'brightlingsea');
+    }
+  }
+  if(redraw)renderNow();
+}
+function setBrowseTime(i){
+  browse.points=SHReplay.replayFrame(browse.pack,i);
+  $('exTime').value=i;
+  setText($('exClock'),new Date(Date.parse(browse.pack.local[0].start)+i*900000).toISOString().slice(0,16).replace('T',' ')+' UTC');
+  browse.pick=null;browse.dirty=true;renderNow();
+}
+function importBrowse(data){
+  browse.pack=SHReplay.replayPack(data);
+  $('exTimeline').hidden=false;$('exTime').max=browse.pack.local[0].data.length-1;
+  setText($('exLoad'),'Exit replay');setBrowseTime(Math.min(80,+$('exTime').max));
+}
+function mapSamples(entries){
+  const points=[],seen=new Set();let stamp='';
+  for(const e of entries.filter(v=>!v.inland)){
+    const d=pageFor('sample:'+e.id+':'+Math.floor(Date.now()/3600000),async()=>{
+      const r=await fetch(SAPI+e.id+'/preview.json');
+      if(!r.ok)throw Error('No sample');
+      const v=await r.json();
+      if(v.id!==e.id||!Number.isFinite(Date.parse(v.t))||!Array.isArray(v.pts)||!v.q||!v.u||!v.v)throw Error('Invalid sample');
+      return v;
+    });
+    if(!d)continue;
+    if(!stamp)stamp=d.t;
+    if(stamp!==d.t)continue;
+    d.pts.forEach(([lat,lon],i)=>{
+      const key=lat+','+lon;
+      if(d.q[i]!==1||seen.has(key)||![lat,lon,d.u[i],d.v[i]].every(Number.isFinite))return;
+      seen.add(key);points.push({lat,lon,u:d.u[i]/100,v:d.v[i]/100,step:0});
+    });
+  }
+  return {points,stamp};
+}
+function drawBrowseField(ctx,points,project,w,h,span){
+  const busy=new Set(),text=new Set(),size=span>50000?13:16;
+  browse.drawn=[];ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 10px system-ui';ctx.lineCap='round';
+  for(const p of points){
+    const {x,y}=project(p);
+    if(x<9||x>w-9||y<8||y>h-18||x<150&&y>h-67)continue;
+    const key=Math.floor(x/size)+','+Math.floor(y/size);
+    if(busy.has(key))continue;
+    busy.add(key);
+    const speed=Math.hypot(p.u,p.v),kn=speed*3600/1852;
+    const dx=p.u/(speed||1),dy=-p.v/(speed||1),r=Math.min(8,3+3*kn);
+    const color=p.step?(p.flag?'#ffca60':'#ff6558'):'#d6adff';
+    browse.drawn.push({p,x,y,kn});
+    ctx.beginPath();
+    if(kn<.05){ctx.arc(x,y,1.8,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();continue}
+    const tx=x+r*dx,ty=y+r*dy;
+    ctx.moveTo(x-r*dx,y-r*dy);ctx.lineTo(tx,ty);
+    for(const s of [-1,1]){ctx.moveTo(tx,ty);ctx.lineTo(tx-4*dx+s*3*dy,ty-4*dy-s*3*dx)}
+    ctx.strokeStyle='#041524';ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
+    if(span<46000&&x>18&&x<w-18&&y<h-40){
+      const a=Math.floor(x/38),b=Math.floor(y/35);
+      if(text.has(a+','+b))continue;
+      for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)text.add((a+i)+','+(b+j));
+      ctx.fillStyle='#07182bed';ctx.fillRect(x-17,y+9,34,13);ctx.fillStyle='white';ctx.fillText(kn.toFixed(1)+'kn',x,y+16);
+    }
+  }
+  ctx.restore();
+}
+function renderBrowse({ctx,cv,dpr,w,h,hc,col}){
+  const entries=venueIdx?.venues||[];
+  if(browse.index!==entries&&entries.length){
+    browse.index=entries;
+    const prior=$('exPlace').value||browse.lastId||'';
+    $('exPlace').replaceChildren(new Option('All venues',''));
+    for(const e of [...entries].sort((a,b)=>a.name.localeCompare(b.name)))$('exPlace').append(new Option(e.name,e.id));
+    $('exPlace').value=prior;
+  }
+  $('vZoom').hidden=false;zoomUI($('vZoom'),1,'');
+  const span=browse.span,centre=browse.centre,k=Math.min(w,h)/span;
+  const ref={lat:Math.round(centre.lat*10)/10,lon:Math.round(centre.lon*10)/10};
+  const {x:cx,y:cy}=toXY(centre,ref),ux={x:1,y:0},uy={x:0,y:1},O={x:0,y:0};
+  const S2=p=>({x:w/2+(p.x-cx)*k,y:h/2-(p.y-cy)*k});
+  const project=p=>S2(toXY(p,ref)),onScreen=(p,m)=>p.x>m&&p.x<w-m&&p.y>m&&p.y<h-m;
+  const args={ctx,dpr,w,h,k,cx,cy,O,ux,uy,S2,ref,hc,col,onScreen,span};
+  const box=browseBox(centre,span,w,h);
+  const near=visibleVenues(box,entries);
+  if(span<=40000)drawVenue({...args,exploring:true});
+  else drawUK({...args,far:1});
+  const sample=browse.pack?null:mapSamples(near);
+  drawBrowseField(ctx,sample?sample.points:browse.points,project,w,h,span);
+  if(span>30000)drawVenueDots({...args,racing:false,exploring:true});
+  const picked=browse.drawn.find(q=>q.p===browse.pick);
+  let label='';
+  if(picked){
+    const {p,x,y,kn}=picked;
+    ctx.beginPath();ctx.arc(x,y,12,0,2*Math.PI);ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke();
+    label=(p.step?'SCHISM '+p.step+' m'+(p.flag?' · caution':''):'Copernicus surface')+' · '+kn.toFixed(2)+' kn'+(kn>=.05?' → '+Math.round(brgOf(p.u,p.v))%360+'°T':'');
+  }
+  const source=browse.pack?'Replay · red 50/100 m · amber uncertain · violet ~1.5 km':
+    sample.stamp?'Sample '+sample.stamp+' · violet ~1.5 km':'Sample · zoom to a coastal venue or load a pack';
+  setText($('exStatus'),(label?(browse.pack?'Replay · ':'Sample · ')+label:source)+' · '+browse.drawn.length+' arrows · experimental');
+  ctx.textAlign='right';ctx.font='bold 10px system-ui';ctx.fillStyle=col.muted;
+  const bar=[1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000,50000,100000].filter(x=>x*k<78).pop()||10;
+  ctx.fillRect(w-10-bar*k,h-29,bar*k,2);ctx.fillText((bar>=1000?bar/1000+' km':bar+' m')+' · N ↑',w-10,h-38);
+  ctx.fillText('© OpenStreetMap · Natural Earth · EA · Copernicus Marine',w-8,h-9,w-14);
+}
+/* race browse:end */
 const view = {k:null, cx:null, cy:null, uz:1, mode:'COURSE', modeT:0, peekUntil:0, hits:[], anchor:null, markKey:null, markPos:null, anim:null,
   ctrW:null, north:false, ukGo:false, touchT:0, kAuto:null, fr:null};   // ctrW: a dragged-to centre (world metres) instead of following the boat
 const lay = k => !S.layers || S.layers[k] !== false;
@@ -2211,6 +2393,19 @@ function renderView(c, rem, up, motion){
   const col = {fg:cssVar('--fg'), muted:cssVar('--muted'), good:cssVar('--good'), bad:cssVar('--bad'), warn:cssVar('--warn'), accent:cssVar('--accent'), panel:cssVar('--panel')};
   if (ocs) col.panel = S.contrast ? '#ffffff' : '#1a0505';   // keep the plot readable while the screen flashes red
   const hc = !!S.contrast;
+  const locked=T.running||RC.leg!=='PRE';
+  $('exToggle').hidden=locked;
+  if(locked&&browse.open)showBrowse(false,false);
+  if(browse.open){
+    const key=[w,h,dpr,hc,landVer,detVer,venueIdx?.venues.length,!!ukOut,Math.floor(now/1500)].join('|');
+    if(browse.dirty||browse.key!==key){
+      browse.key=key;browse.dirty=false;
+      ctx.fillStyle=hc?'#daedfa':'#103653';ctx.fillRect(0,0,w,h);
+      view.hits=[];view.bhits=[];ctx.textAlign='center';ctx.textBaseline='middle';
+      renderBrowse({ctx,cv,dpr,w,h,hc,col});
+    }
+    return preReadouts(c,rem,up);
+  }
   ctx.fillStyle = col.panel; ctx.fillRect(0, 0, w, h);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   view.hits = []; view.bhits = [];
@@ -2727,6 +2922,12 @@ $('viewCanvas').addEventListener('pointerup', e => {
   const r = e.target.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   const hit = view.hits.find(t => Math.hypot(t.x - x, t.y - y) <= t.r) ||
     (view.bhits || []).map(t => ({t, d:Math.hypot(t.x - x, t.y - y)})).filter(o => o.d <= o.t.r).sort((a, b) => a.d - b.d).map(o => o.t)[0];
+  if(browse.open){
+    if(hit){hit.fn();return}
+    const dist=q=>Math.hypot(q.x-x,q.y-y);
+    browse.pick=browse.drawn.filter(q=>dist(q)<16).sort((a,b)=>dist(a)-dist(b))[0]?.p;
+    browse.dirty=true;renderNow();return;
+  }
   if (hit) { buzz(30); hit.fn(); }
 });
 
@@ -3113,15 +3314,40 @@ function pinchPan(cv, {zoom, pan}){
   // a drag or pinch is not a tap
   cv.addEventListener('click', e => { if (cv._pinched) { e.stopImmediatePropagation(); cv._pinched = false; } }, true);
 }
-zoomButtons($('vZoom'), () => view.uz, z => {
+$('exToggle').onclick=()=>showBrowse(!browse.open);
+$('exPlace').onchange=e=>locateBrowse(e.target.value);
+$('exUK').onclick=()=>locateBrowse('');
+$('exTime').oninput=e=>setBrowseTime(+e.target.value);
+$('exLoad').onclick=()=>{
+  if(!browse.pack)return $('exFile').click();
+  browse.pack=null;browse.points=[];browse.pick=null;$('exTimeline').hidden=true;
+  setText($('exLoad'),'Load replay');browse.dirty=true;renderNow();
+};
+$('exFile').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  e.target.value='';
+  try{if(file.size>64000000)throw Error();importBrowse(JSON.parse(await file.text()))}
+  catch{setText($('exStatus'),'Choose a valid SailHack replay pack under 64 MB.')}
+};
+$('viewCanvas').addEventListener('wheel',e=>{
+  if(!browse.open)return;
+  e.preventDefault();moveBrowse(e.deltaY<0?1.3:1/1.3,e.offsetX,e.offsetY);
+},{passive:false});
+zoomButtons($('vZoom'), () => browse.open ? .5 : view.uz, z => {
+  if(browse.open){
+    if(z==='uk')return locateBrowse('');
+    if(z===1)return locateBrowse($('exPlace').value);
+    return moveBrowse(z/.5);
+  }
   view.touchT = Date.now();
   if (z === 'uk') view.ukGo = true; else { view.uz = z; if (z === 1) view.ctrW = null; }
   renderNow();
 }, zClampR);
 // pinch to zoom; once zoomed out past the automatic framing, one finger drags the map (FIT brings the boat back)
 pinchPan($('viewCanvas'), {
-  zoom:f => { view.touchT = Date.now(); view.uz = zClampR(view.uz*f); renderNow(); },
+  zoom:(f,x,y) => { if(browse.open)return moveBrowse(f,x,y); view.touchT = Date.now(); view.uz = zClampR(view.uz*f); renderNow(); },
   pan:(dx, dy) => {
+    if(browse.open)return moveBrowse(1,null,null,dx,dy);
     view.touchT = Date.now();
     const fr = view.fr; if (!fr || view.uz >= 1 || view.cx == null) return;
     const c = view.ctrW || {x:fr.O.x + view.cx*fr.ux.x + view.cy*fr.uy.x, y:fr.O.y + view.cx*fr.ux.y + view.cy*fr.uy.y};
@@ -3940,11 +4166,11 @@ const VN = load('sl.venue', {id:null, v:null, saved:0, dismissed:[]});
 const saveVN = () => save('sl.venue', VN);
 let venueIdx = null, venue = null, venueHere = null, venueLastCheck = 0, venueBusy = false;
 const vUrl = f => new URL('../venues/' + f, location.href).href;
-async function vGet(f, fresh){
+async function vGet(f, fresh, keep=true){
   const url = vUrl(f), c = 'caches' in window ? await caches.open(VDATA) : null;
   if (!fresh && c) { const r = await c.match(url); if (r) return r.json(); }
   const r = await fetch(url, {cache:'no-store'}); if (!r.ok) throw new Error('HTTP ' + r.status);
-  if (c) await c.put(url, r.clone());
+  if (c && keep) await c.put(url, r.clone());
   return r.json();
 }
 const inBox = (b, p) => p.lon >= b[0] && p.lon <= b[2] && p.lat >= b[1] && p.lat <= b[3];
@@ -4172,23 +4398,23 @@ const ovXY = (p, ref) => ({x:(p.lon - ref.lon)*D2R*R*Math.cos(p.lat*D2R), y:(p.l
 async function ukLoad(){
   try { const r = await fetch(new URL('uk-outline.json', location.href).href); if (r.ok) { ukOut = await r.json(); ukCache = null; } } catch (e) {}
 }
-function ukPath(ref){
+function ukPath(ref,linear=false){
   if (!ukOut) return null;
-  const key = ref.lat.toFixed(5) + ',' + ref.lon.toFixed(5);
+  const key = linear+'|'+ref.lat.toFixed(5) + ',' + ref.lon.toFixed(5);
   if (ukCache && ukCache.key === key) return ukCache.path;
   const q = ukOut.q, path = new Path2D();
   for (const r of ukOut.rings) {
     let lo = r[0], la = r[1];
     for (let i = 0; i < r.length; i += 2) {
       if (i) { lo += r[i]; la += r[i + 1]; }
-      const P = ovXY({lat:la/q, lon:lo/q}, ref); i ? path.lineTo(P.x, P.y) : path.moveTo(P.x, P.y);
+      const P = (linear?toXY:ovXY)({lat:la/q, lon:lo/q}, ref); i ? path.lineTo(P.x, P.y) : path.moveTo(P.x, P.y);
     }
     path.closePath();
   }
   ukCache = {key, path}; return path;
 }
 function drawUK({ctx, dpr, w, h, k, cx, cy, O, ux, uy, ref, hc, far}){
-  const path = ukPath(ref); if (!path) return;
+  const path = ukPath(ref,browse.open); if (!path) return;
   const a = k*ux.x, c = k*ux.y, e = w/2 - k*(ux.x*O.x + ux.y*O.y + cx), b = -k*uy.x, d = -k*uy.y, f = h/2 + k*(uy.x*O.x + uy.y*O.y + cy);
   ctx.save(); ctx.setTransform(dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f); ctx.globalAlpha = far;
   ctx.fillStyle = hc ? 'rgba(60,90,60,.2)' : 'rgba(95,138,108,.28)'; ctx.fill(path, 'nonzero');
@@ -4196,18 +4422,18 @@ function drawUK({ctx, dpr, w, h, k, cx, cy, O, ux, uy, ref, hc, far}){
   ctx.restore();
 }
 // venues as dots on the far map, named where there's room; before the start a tap opens that venue's preview
-function drawVenueDots({ctx, w, h, S2, ref, hc, col, onScreen, span, racing}){
+function drawVenueDots({ctx, w, h, S2, ref, hc, col, onScreen, span, racing, exploring=false}){
   if (!venueIdx) return;
   const key = ref.lat.toFixed(5) + ',' + ref.lon.toFixed(5) + '|' + venueIdx.venues.length;
   if (!dotCache || dotCache.key !== key) dotCache = {key, list:venueIdx.venues.map(v => ({v, W:ovXY({lat:(v.bbox[1] + v.bbox[3])/2, lon:(v.bbox[0] + v.bbox[2])/2}, ref)}))};
   const put = [], tap = !racing && !T.running;
   ctx.font = '700 11px system-ui,sans-serif'; ctx.textBaseline = 'middle';
   for (const {v, W} of dotCache.list) {
-    const P = S2(W); if (!onScreen(P, 4)) continue;
+    const P = S2(exploring?toXY({lat:(v.bbox[1]+v.bbox[3])/2,lon:(v.bbox[0]+v.bbox[2])/2},ref):W); if (!onScreen(P, 4)) continue;
     const here = venue && venue.id === v.id;
     ctx.fillStyle = here ? col.accent : v.inland ? (hc ? '#2a6f3b' : '#7fd49b') : (hc ? '#0b4f8a' : '#8cc4ff');
     ctx.beginPath(); ctx.arc(P.x, P.y, here ? 5 : 3.5, 0, Math.PI*2); ctx.fill();
-    if (tap) view.bhits.push({x:P.x, y:P.y, r:18, fn:() => openVenuePreview(v.id)});
+    if (tap) view.bhits.push({x:P.x, y:P.y, r:18, fn:() => exploring?locateBrowse(v.id):openVenuePreview(v.id)});
     // names only where they don't collide, and only once zoomed in to a region
     if (span < 450e3) {
       const tw = ctx.measureText(v.name).width;
@@ -4218,7 +4444,7 @@ function drawVenueDots({ctx, w, h, S2, ref, hc, col, onScreen, span, racing}){
   }
   ctx.textBaseline = 'alphabetic';
 }
-function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen, far = 0, span = 0}){
+function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen, far = 0, span = 0, exploring=false}){
   // world metres -> screen, the same mapping as S2(), so the shore rotates and zooms with the race map
   const a = k*ux.x, c = k*ux.y, e = w/2 - k*(ux.x*O.x + ux.y*O.y + cx);
   const b = -k*uy.x, d = -k*uy.y, f = h/2 + k*(uy.x*O.x + uy.y*O.y + cy);
@@ -4226,14 +4452,15 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   const dy = (Math.abs(ux.y)*w+Math.abs(uy.y)*h)/(2*k*R*D2R);
   const dx = (Math.abs(ux.x)*w+Math.abs(uy.x)*h)/(2*k*R*D2R*Math.cos(ref.lat*D2R));
   const box = [centre.lon-dx,centre.lat-dy,centre.lon+dx,centre.lat+dy];
-  const extra = lay('land') ? visibleShore(box,venue).filter(doc=>!coastCells[doc.id]) : [];
+  const nearby = lay('land') || lay('buoys') ? mapVenues(box) : {docs:[],details:[]};
+  const extra = (lay('land') ? visibleShore(box,venue).filter(doc=>!coastCells[doc.id]) : []).concat(nearby.docs);
   sbDefer = []; sbCov = [];
-  const detail = far > 0 ? 'far' : !(venue && venueInland(venue.id)) && detailSurvey(ctx,box,p=>S2(toXY(p,ref)),w,h,hc);   // far: the overview is drawn by the caller
+  const detail = far > 0 ? 'far' : !(venue && !exploring && venueInland(venue.id)) && detailSurvey(ctx,box,p=>S2(toXY(p,ref)),w,h,hc);   // far: the overview is drawn by the caller
   const sb = venue && !emFailed(venue.id) && sbSelected(venue.id), T = [dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f];
   const sbOn = !!sb && far < 1 && detail !== 'far' && (detail === true ? sbUnderSurvey(ctx, sbCov.length, oc => drawSeabed(oc, sb, T, S2, onScreen, k, hc, ref, 1 - far)) : drawSeabed(ctx, sb, T, S2, onScreen, k, hc, ref, 1 - far));
   const labels = sbDefer; sbDefer = null;
   const hatched = sbNoData(ctx, hc, 1 - far);
-  const det = lay('places') && venue && detOf(venue.id);
+  const det = lay('places') && (mergeDetails(nearby.details) || (venue && detOf(venue.id)));
   if (lay('land')) {
     // solid land, so seabed survey cells above the waterline (EA tiles cover a strip of land) don't show as blocks
     ctx.save();
@@ -4249,16 +4476,20 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   if (det) { ctx.save(); ctx.globalAlpha = (1 - far)*(RC.leg !== 'PRE' ? 0.75 : 1); detLabels(ctx, det, p => S2(toXY(p, ref)), w, h, hc, span, RC.leg !== 'PRE', 66); ctx.restore(); }
   if (lay('buoys') && span < 12000) {   // further out there are hundreds and they hide the coast
     const vis = [];
-    for (const bu of allBuoys()) { const P = S2(toXY(bu, ref)); if (onScreen(P, -10)) vis.push([bu, P]); }
+    const used=new Set();
+    for (const bu of allBuoys().concat(extra.flatMap(x=>x.buoys||[]))) {
+      const P=S2(toXY(bu,ref)),id=bu.lat+','+bu.lon;
+      if(onScreen(P,-10)&&!used.has(id)){used.add(id);vis.push([bu,P])}
+    }
     const names = vis.length <= 14;
     for (const [bu, P] of vis) {
       drawBuoy(ctx, bu, P.x, P.y, hc, vis.length > 20);
-      view.bhits.push({x:P.x, y:P.y, r:24, fn:() => openBuoy(bu)});
+      if(!exploring)view.bhits.push({x:P.x, y:P.y, r:24, fn:() => openBuoy(bu)});
       if (names && bu.n) { ctx.fillStyle = col.muted; ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(bu.n, P.x + 10, P.y); }
     }
   }
   ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText('© OpenStreetMap', 8, h - 10);
+  if(!exploring)ctx.fillText('© OpenStreetMap', 8, h - 10);
   if (hatched) { ctx.fillStyle = col.muted; ctx.fillText('hatched water = no depth data', 8, h - 58); }
   { const t = detail === true ? 'EA survey 50 m' + (sbOn ? ' + EMODnet' : '') + ' · chart datum, derived · not for navigation'
       : sbOn ? 'Seabed PREVIEW (EMODnet) · chart datum · not for navigation'
@@ -5161,7 +5392,7 @@ function pageFor(key, read){
   }).catch(() => failedPages.set(key, Date.now() + 60000)).finally(() => {
     pendingPages.delete(key);
     if (!redrawMaps) redrawMaps = requestAnimationFrame(() => {
-      redrawMaps = 0; renderNow(); drawVenuePreview();
+      redrawMaps = 0; browse.dirty=true; renderNow(); drawVenuePreview();
     });
   });
   return null;
@@ -5582,11 +5813,11 @@ const detOf = id => { const d = DET[id]; return d && typeof d === 'object' ? d :
 // world-metre paths for the race map (like landPaths): built-up fill, and one path per road class
 function detPaths(D, ref){
   const key = detVer + '|' + ref.lat.toFixed(6) + ',' + ref.lon.toFixed(6) + '|' + (venue ? venue.id : '');
-  if (detCache && detCache.key === key) return detCache;
+  if (detCache && detCache.source === D && detCache.key === key) return detCache;
   const built = new Path2D(), roads = [null, new Path2D(), new Path2D(), new Path2D(), new Path2D()];
   for (const poly of D.built) for (const ring of poly) ring.forEach(([lon, lat], i) => { const q = toXY({lat, lon}, ref); i ? built.lineTo(q.x, q.y) : built.moveTo(q.x, q.y); });
   for (const r of D.roads) { const p = roads[r.c] || roads[4]; r.pts.forEach(([lon, lat], i) => { const q = toXY({lat, lon}, ref); i ? p.lineTo(q.x, q.y) : p.moveTo(q.x, q.y); }); }
-  return detCache = {key, built, roads};
+  return detCache = {key, source:D, built, roads};
 }
 const DET_ROAD = {dark:[null, ['rgba(240,180,90,.75)', 2.4], ['rgba(230,205,150,.65)', 1.9], ['rgba(200,210,220,.5)', 1.4], ['rgba(180,195,205,.32)', 1]],
                   hc:[null, ['rgba(150,70,0,.85)', 2.4], ['rgba(60,60,60,.75)', 1.8], ['rgba(80,80,80,.6)', 1.3], ['rgba(100,100,100,.45)', 0.9]]};
