@@ -60,5 +60,59 @@ function levelSeries(run,cell){
       z===-32768||f.getInt16(j+6,true)<=0?null:z/1000;
   });
 }
-return {replayPack,replayFrame,venueRun,localFrame,levelSeries};
+// Preview only. Approximate route traced on venues/brightlingsea.json, mouth first.
+// Spacing controls the drawing density, not the accuracy of the tide estimate.
+function creekRoute(){
+  const bends=[[1.017,51.8046],[1.023,51.8046],[1.028,51.80445],[1.034,51.8050],
+    [1.040,51.80495],[1.044,51.80625],[1.0483,51.80783],[1.053,51.8088],
+    [1.058,51.8101],[1.0614,51.8116],[1.063,51.8138],[1.065,51.8160],[1.0653,51.8175]];
+  const pts=[];
+  for(let i=1;i<bends.length;i++){
+    const [x,y]=bends[i-1],dx=bends[i][0]-x,dy=bends[i][1]-y;
+    const east=dx*Math.cos(y*Math.PI/180),len=Math.hypot(east,dy);
+    const n=Math.ceil(len*111195/100);
+    for(let j=0;j<n;j++)pts.push({cell:pts.length,lon:x+dx*j/n,lat:y+dy*j/n,east:east/len,north:dy/len});
+  }
+  return pts;
+}
+function creekEstimate(run,events,now){
+  const tick=900000;
+  if(run){
+    // The Brightlingsea pilot exports one Clacton boundary height at each model time.
+    if(!Array.isArray(run.levels)||run.levels.length!==run.data.length||
+      !run.levels.every(row=>Array.isArray(row)&&row.length===1&&Number.isFinite(row[0])&&Math.abs(row[0])<10))return null;
+    const levels=run.levels.map(row=>row[0]);
+    const slopes=levels.map((v,i)=>(levels[Math.min(i+1,levels.length-1)]-levels[Math.max(i-1,0)])/(i&&i<levels.length-1?2:1));
+    const peak=Math.max(...slopes.map(Math.abs));
+    return {levels,phase:slopes.map(v=>peak?v/peak:0),start:Date.parse(run.start),title:'Historical · Clacton proxy',unit:'m ODN'};
+  }
+  const tides=(events||[]).map(e=>({...e,t:Date.parse(e.t)})).sort((a,b)=>a.t-b.t);
+  const levels=[],phase=[],start=Math.round(now/tick)*tick-48*tick;
+  // Keep a single baseline across successive tides, even when neighbouring lows differ.
+  const lows=tides.filter(e=>e.k==='LW'&&Number.isFinite(e.h)&&Math.abs(e.h)<20&&
+    e.t>=start-9*3600000&&e.t<=start+33*3600000).map(e=>e.h);
+  const baseline=Math.min(...lows);
+  for(let i=0;i<=96;i++){
+    const t=start+i*tick,j=tides.findIndex(e=>e.t>=t),a=tides[j-1],b=tides[j];
+    const span=b&&a?b.t-a.t:0;
+    if(span<3*3600000||span>9*3600000||!['HW','LW'].includes(a.k)||!['HW','LW'].includes(b.k)||a.k===b.k){
+      phase.push(null);levels.push(null);continue;
+    }
+    const angle=Math.PI*(t-a.t)/span,sign=a.k==='LW'?1:-1;
+    phase.push(sign*Math.sin(angle));
+    // Forecast reference heights are not chart depths.
+    const range=sign*(b.h-a.h);
+    levels.push(Number.isFinite(a.h)&&Number.isFinite(b.h)&&range>0&&range<12&&Number.isFinite(baseline)?a.h-baseline+sign*range*(1-Math.cos(angle))/2:null);
+  }
+  if(phase[48]!=null)return {levels,phase,start,title:'Forecast estimate',unit:'m above reference low'};
+  // No forecast. An explicitly untimed example cannot be mistaken for today's tide.
+  return {levels:Array.from({length:51},(_,i)=>50*(1+Math.cos(i*Math.PI/25))),
+    phase:Array.from({length:51},(_,i)=>-Math.sin(i*Math.PI/25)),title:'Example only',unit:'% of range'};
+}
+function creekFrame(route,phase,peak){
+  if(phase==null)return [];
+  const speed=phase*peak*1852/3600;
+  return route.map(p=>({...p,u:p.east*speed,v:p.north*speed,estimate:true}));
+}
+return {replayPack,replayFrame,venueRun,localFrame,levelSeries,creekRoute,creekEstimate,creekFrame};
 })();
