@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-jetNJqxM0FRFU6cHC5kJPW5dIjHlZHt1RFmI2avzsMQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-CSVncXnlztWJCsBCMcgLPWWghWCaqdTKCFo7eunKj0w='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -4827,14 +4827,13 @@ $('pbX').onclick = () => { $('proBanner').hidden = true; const st = acctState();
 const PRO_API_BASE = 'https://api.sailhack.com';
 
 /* Stream arrows on the race map (tide AUTO): one per model point, length by rate. */
-// Race display only. The regional grid cannot resolve the two arms around
-// Brightlingsea. Keep the Colne and offshore points outside this outline.
+// Suppress unresolved regional arrows in the creek even without the local grid.
 function inFlagCreek(lat, lon){
   return lon >= 1.015 && lon <= 1.069 && lat >= 51.798 && lat <= 51.82 &&
     inRing(lon, lat, [[1.015,51.802],[1.024,51.8],[1.031,51.798],[1.048,51.8],
       [1.069,51.809],[1.069,51.82],[1.06,51.82],[1.045,51.81],[1.015,51.808]]);
 }
-function flagRaceFrame(d, now){
+function flagRacePhase(d, now){
   // Only bracketed forecast events. Never use Preview's untimed example on Race.
   let a, b;
   for (const e of stPrep(d).hw) {
@@ -4842,41 +4841,50 @@ function flagRaceFrame(d, now){
     if (e.t > now && (!b || e.t < b.t)) b = e;
   }
   if (!a || !b || !['HW','LW'].includes(a.k) || !['HW','LW'].includes(b.k) ||
-      a.k === b.k || b.t-a.t < 3*3600000 || b.t-a.t > 9*3600000) return [];
+      a.k === b.k || b.t-a.t < 3*3600000 || b.t-a.t > 9*3600000) return null;
   const phase = chRise(d, now);
-  if (phase == null || Math.abs(phase) < 0.05 || typeof SHReplay === 'undefined') return [];
-  return SHReplay.creekFrame(SHReplay.creekRoute(), phase, 1);
+  return Math.abs(phase)>=.05 ? phase : null;
 }
-function drawFlagRace(ctx, d, now, map, project, vec, onScreen, k, dias){
-  const seen = [], half = Math.min(10, 150*k);
-  if (half < 5) return;
-  // Reuse shoreline tests between redraws. Round the test length up to 10 m.
-  const reach = Math.ceil(half/k/10)*10;
-  if (map._flagWet?.reach !== reach) map._flagWet = {reach, cells:[]};
-  const wet = map._flagWet.cells;
+function drawColneRace(ctx, d, now, grid, project, vec, onScreen, k, dias){
+  const phase=flagRacePhase(d,now);
+  if(!phase || !grid.length)return;
+  // 50 m at close zoom. At overview scale thin only the
+  // symbols, retaining the 50 m solution and the real cell centres.
+  const detailed=k*50>=14;
+  const bins=new Set(), labels=new Set();
+  const half=Math.min(7,Math.max(4,21*k));
+  let count=0;
   ctx.save();
-  ctx.lineWidth = 2; ctx.fillStyle = ctx.strokeStyle = '#36e4d0';
-  for (const p of flagRaceFrame(d, now)) {
-    const S = project(p);
-    const close = q => Math.hypot(q.x-S.x, q.y-S.y) < 27;
-    if (!onScreen(S, 12) || seen.some(close) || dias.some(([q]) => close(q))) continue;
-    // Limit length at wide zooms and check the shaft against the actual banks.
-    if (wet[p.cell] == null) wet[p.cell] = ![-1,-.5,0,.5,1].some(f => landAt(map,
-        p.lon + f*p.east*reach/68800, p.lat + f*p.north*reach/111195));
-    if (!wet[p.cell]) continue;
-    const dir = vec({x:p.u, y:p.v}), l = Math.hypot(dir.x, dir.y);
-    const x = dir.x/l, y = dir.y/l;
-    ctx.beginPath(); ctx.moveTo(S.x-x*half,S.y-y*half);
-    ctx.lineTo(S.x+x*(half-4),S.y+y*(half-4)); ctx.stroke();
-    arrowHead(ctx,S.x+x*half,S.y+y*half,x,y,6);
-    seen.push(S);
+  ctx.lineWidth=1.5;ctx.font='bold 10px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const p of grid){
+    const S=project(p);
+    if(!onScreen(S,10))continue;
+    const speed=Math.hypot(p.east,p.north), kn=speed*Math.abs(phase);
+    if(kn<.05 || dias.some(([q])=>Math.hypot(q.x-S.x,q.y-S.y)<16))continue;
+    if(!detailed){
+      const key=Math.floor(S.x/14)+','+Math.floor(S.y/14);
+      if(bins.has(key))continue;
+      bins.add(key);
+    }
+    const dir=vec({x:p.east*phase,y:p.north*phase}), l=Math.hypot(dir.x,dir.y);
+    const x=dir.x/l,y=dir.y/l;
+    ctx.fillStyle=ctx.strokeStyle='#36e4d0';
+    ctx.beginPath();ctx.moveTo(S.x-x*half,S.y-y*half);
+    ctx.lineTo(S.x+x*(half-2),S.y+y*(half-2));ctx.stroke();
+    arrowHead(ctx,S.x+x*half,S.y+y*half,x,y,Math.min(5,half));
+    count++;
+    const label=Math.floor(S.x/76)+','+Math.floor(S.y/56);
+    if(k>=.14 && !labels.has(label) && S.y>28 && S.x>21){
+      labels.add(label);
+      ctx.fillStyle='#081c30';ctx.fillRect(S.x-19,S.y+8,38,13);
+      ctx.fillStyle='white';ctx.fillText('~'+kn.toFixed(1)+'kn',S.x,S.y+14);
+    }
   }
-  if (seen.length) {
-    const phase = chRise(d, now); // same assumed 1 kn peak as Preview
-    ctx.font = '700 11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const label = 'Flag Creek est. ' + (phase < 0 ? 'ebb' : 'flood') + ' ~' + Math.abs(phase).toFixed(1) + ' kn';
-    ctx.fillStyle = '#081c30'; ctx.fillRect(6,6,ctx.measureText(label).width+12,21);
-    ctx.fillStyle = '#36e4d0'; ctx.fillText(label,12,17);
+  if(count){
+    ctx.font='700 11px system-ui,sans-serif';ctx.textAlign='left';
+    const label='50 m grid · est. '+(phase<0?'ebb':'flood')+(detailed?' · unvalidated':' · zoom for cells');
+    ctx.fillStyle='#081c30';ctx.fillRect(6,6,ctx.measureText(label).width+12,21);
+    ctx.fillStyle='#36e4d0';ctx.fillText(label,12,17);
   }
   ctx.restore();
 }
@@ -4884,7 +4892,10 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen, k}){
   const d = streamDoc();
   const bright = streamVenueId() === 'brightlingsea';
   const map = bright && venue?.id === 'brightlingsea' ? venue : null;
-  const skip = (lat, lon) => bright && (inFlagCreek(lat, lon) ||
+  const grid = d && map && k>=.025 && typeof SHReplay !== 'undefined' && SHReplay.colneGrid ?
+    SHReplay.colneGrid(map,landMask) : [];
+  const covered = (lat,lon) => grid.length && SHReplay.colneArea(lat,lon);
+  const skip = (lat, lon) => bright && (covered(lat,lon) || inFlagCreek(lat, lon) ||
     (map && lat > 51.76 && lat < 51.84 && lon > .97 && lon < 1.07 && landAt(map, lon, lat)));
   if (!d) {   // the sample hour, only while the live forecast can't be had
     const sp = sPrev && sPrev.id === streamVenueId() ? sPrev.doc : null; if (!sp || !Array.isArray(sp.pts)) return;
@@ -4918,7 +4929,7 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen, k}){
     const S = S2(toXY({lat, lon}, ref)); if (!onScreen(S, 6) || skip(lat, lon) || pts.some(p => Math.hypot(p[0].x - S.x, p[0].y - S.y) < 18)) continue;
     const m = stAdjust(streamAt(d, lat, lon, now), lat, lon, now, {...X, chAll:true}); if (m) pts.push([S, m.x, m.y, false]);
   }
-  for (const dm of X.dia) { const S = S2(toXY(dm, ref)); if (onScreen(S, 6) && !(map && dm.est && landAt(map,dm.lon,dm.lat))) dias.push([S, stAdjust(null, dm.lat, dm.lon, now, {...X, learn:null}), dm.n, !!dm.g]); }
+  for (const dm of X.dia) { const S = S2(toXY(dm, ref)); if (onScreen(S, 6) && !(map && dm.est && (covered(dm.lat,dm.lon) || landAt(map,dm.lon,dm.lat)))) dias.push([S, stAdjust(null, dm.lat, dm.lon, now, {...X, learn:null}), dm.n, !!dm.g]); }
   const label = pts.length <= 25;
   ctx.save(); ctx.lineWidth = 2; ctx.font = '700 10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (const [S, u, v, weak] of pts) {
@@ -4933,7 +4944,7 @@ function drawStream({ctx, w, h, S2, ref, vec, onScreen, k}){
   ctx.globalAlpha = 1;
   ctx._chSeen = null;
   for (const [S, dv, name, sm] of dias) drawDiamond(ctx, S, dv, name, vec, sm);
-  if (map) drawFlagRace(ctx,d,now,map,p => S2(toXY(p,ref)),vec,onScreen,k,dias);
+  if (grid.length) drawColneRace(ctx,d,now,grid,p => S2(toXY(p,ref)),vec,onScreen,k,dias);
   ctx.fillStyle = '#b48cff'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   ctx.fillText('Stream: E.U. Copernicus Marine Service', w - 8, h - 26);
   if (admNow(d.id)) {   // the credit: two lines, Arial 12px, white (black in high contrast)
@@ -6029,12 +6040,13 @@ function previewCreek(){
   if(!c)return setText($('pvError'),'Missing historical boundary heights. Exit replay for a separate estimate.');
   c.view={c:pv.c,z:pv.z,area:pv.area};
   c.returnIndex=+$('pvTime').value;
-  c.route=SHReplay.creekRoute().filter(p=>!landAt(pv.doc,p.lon,p.lat));
+  c.grid=pv.doc.land && SHReplay.colneGrid && SHReplay.colneGrid(pv.doc,landMask);
+  c.route=c.grid?.length?c.grid:SHReplay.creekRoute().filter(p=>!landAt(pv.doc,p.lon,p.lat));
   c.peak=+$('pvPeak').value;
   if(!(c.peak>=0.1&&c.peak<=5))c.peak=1;
   $('pvPeak').value=c.peak;
   pv.creek=c;pv.cell=null;pv.series=null;
-  pv.c={lon:1.041,lat:51.810};pv.z=1;
+  pv.c=c.grid?.length?{lon:1.028,lat:51.804}: {lon:1.041,lat:51.810};pv.z=c.grid?.length?5:1;
   $('pvLoad').hidden=$('pvCh').hidden=$('pvEditHint').hidden=true;
   $('pvPeakRow').hidden=$('pvTimeline').hidden=false;
   setText($('pvCreek'),'Exit Flag Creek estimate');
@@ -6122,10 +6134,10 @@ function drawPreviewRun(ctx,X,Y,w,h,span){
     ctx.fillText(c.start==null?'EXAMPLE · NO FORECAST':pv.run?'HISTORICAL ESTIMATE':'FLAG CREEK ESTIMATE',12,80);
     ctx.restore();
     const speed=Math.abs(q)*c.peak;
-    const direction=speed<.05?'Near slack':q<0?'Ebb towards Colne':'Flood inland';
+    const direction=speed<.05?'Near slack':q<0?(c.grid?.length?'Ebb':'Ebb towards Colne'):'Flood inland';
     const height=h==null?'Height unavailable':h.toFixed(c.start==null?0:2)+' '+c.unit;
-    setText($('pvRead'),q==null?'No bracketing tide times':direction+' · ~'+speed.toFixed(1)+' kn · '+height);
-    setText($('pvNote'),'Flag Creek estimate · teal arrows follow the channel. One assumed peak, no local lag or drying check. '+
+    setText($('pvRead'),q==null?'No bracketing tide times':direction+' · reference ~'+speed.toFixed(1)+' kn · '+height);
+    setText($('pvNote'),(c.grid?.length?'50 m grid · estimated from mapped banks. ':'Flag Creek route estimate. ')+'Assumed reference rate, no local lag or drying check. '+
       (c.start==null?'Illustration only, no forecast available. ':pv.run?'Clacton boundary slope, not SCHISM output. ':'Height relative to the lowest reference low around this window. ')+
       'Not for navigation.');
     drawLevelTrace();

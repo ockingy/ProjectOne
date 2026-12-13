@@ -114,5 +114,85 @@ function creekFrame(route,phase,peak){
   const speed=phase*peak*1852/3600;
   return route.map(p=>({...p,u:p.east*speed,v:p.north*speed,estimate:true}));
 }
-return {replayPack,replayFrame,venueRun,localFrame,levelSeries,creekRoute,creekEstimate,creekFrame};
+// Geometry-only tidal filling estimate, independent of the SCHISM replay.
+// Uniform storage per wet cell, equal conductance, no flux through banks or
+// cut edges except the southern outlet. No depth, friction or wetting model.
+const colneCache=new WeakMap();
+function colneGrid(map, mask){
+  if(!map?.land?.length)return [];
+  if(colneCache.has(map))return colneCache.get(map);
+  const land=map.land;
+  const w=.976, s=51.772, nx=130, ny=150, size=nx*ny;
+  const dy=50/111195, dx=dy/Math.cos(51.805*Math.PI/180);
+  // Check the centre and the intervening 10 m samples before joining cells.
+  const stride=nx*5, dry=mask([land],w,s,dx/5,dy/5,stride,ny*5);
+  const links=new Uint8Array(size), seen=new Uint8Array(size), cells=[];
+  const steps=[1,-1,nx,-nx], offsets=[1,-1,stride,-stride];
+  for(let i=0;i<nx;i++){
+    if(!dry[2*stride+i*5+2]){seen[i]=1;cells.push(i)}
+  }
+  for(let j=0;j<cells.length;j++){
+    const i=cells[j], x=i%nx, y=Math.floor(i/nx), centre=(5*y+2)*stride+5*x+2;
+    for(let d=0;d<4;d++){
+      if((!d&&x===nx-1)||(d===1&&!x)||(d===2&&y===ny-1)||(d===3&&!y))continue;
+      let t=1;
+      while(t<=5&&!dry[centre+t*offsets[d]])t++;
+      if(t<=5)continue;
+      links[i]|=1<<d;
+      const k=i+steps[d];
+      if(!seen[k]){seen[k]=1;cells.push(k)}
+    }
+  }
+  // Solve the graph Poisson equation by conjugate gradients. The outlet
+  // has zero potential. The gradient points inland during flood.
+  const active=cells.filter(i=>i>=nx);
+  const array=()=>new Float64Array(size), p=array(), r=array(), v=array(), a=array();
+  for(const i of active)r[i]=v[i]=1;
+  let rr=active.length;
+  for(let it=0;it<900&&rr>1e-8*active.length;it++){
+    let dot=0;
+    for(const i of active){
+      const m=links[i], z=v[i];
+      a[i]=((m&1)?z-v[i+1]:0)+((m&2)?z-v[i-1]:0)+
+           ((m&4)?z-v[i+nx]:0)+((m&8)?z-v[i-nx]:0);
+      dot+=v[i]*a[i];
+    }
+    if(!(dot>0))return [];
+    const alpha=rr/dot;
+    let next=0;
+    for(const i of active){
+      p[i]+=alpha*v[i];r[i]-=alpha*a[i];next+=r[i]*r[i];
+    }
+    const beta=next/rr;
+    for(const i of active)v[i]=r[i]+beta*v[i];
+    rr=next;
+  }
+  if(!(rr<=1e-8*active.length))return [];
+  const out=[];
+  for(const i of active){
+    const m=links[i], z=p[i];
+    const u=(((m&1)?p[i+1]-z:0)+((m&2)?z-p[i-1]:0))/2;
+    const v=(((m&4)?p[i+nx]-z:0)+((m&8)?z-p[i-nx]:0))/2;
+    out.push({lon:w+(i%nx+.5)*dx,lat:s+(Math.floor(i/nx)+.5)*dy,u,v,cell:i});
+  }
+  // Use the fast part of Flag Creek as the 1 kn reference, not the
+  // maximum in a single constriction. Cap the Colne at its assumed 1.5 kn.
+  const ref=out.filter(p=>p.lon>1.02&&p.lon<1.045&&p.lat>51.8&&p.lat<51.807)
+    .map(p=>Math.hypot(p.u,p.v)).sort((a,b)=>a-b);
+  const scale=ref[Math.floor(.95*ref.length)];
+  const points=[];
+  if(scale>0)for(const p of out){
+    if(!colneArea(p.lat,p.lon))continue;
+    const m=Math.hypot(p.u,p.v);
+    const factor=1/Math.max(scale,m/1.5);
+    points.push({lon:p.lon,lat:p.lat,cell:p.cell,east:p.u*factor,north:p.v*factor});
+  }
+  colneCache.set(map,points);
+  return points;
+}
+// Omit the outer buffer, where the artificial closed sides affect flow most.
+function colneArea(lat,lon){
+  return lat>=51.778&&lat<=51.828&&lon>=.982&&lon<=1.068;
+}
+return {colneGrid,colneArea,replayPack,replayFrame,venueRun,localFrame,levelSeries,creekRoute,creekEstimate,creekFrame};
 })();
