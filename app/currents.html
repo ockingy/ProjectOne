@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>SailHack · Current replay</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#061420;color:#f3faff;font:15px system-ui;max-width:1600px;padding:12px}
+header,nav,footer,.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font-size:21px;margin:0}span,output{color:#62deff}strong{color:#ffcb70;font-size:13px}
+nav,.bar{margin:10px 0}button,select,a,label{font:700 14px system-ui;color:#f6fcff;text-decoration:none;background:#12334c;border:1px solid #305877;padding:10px 12px;border-radius:9px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#44caff;color:#061420}select{max-width:100%}
+section{position:relative}canvas{display:block;width:100%;height:clamp(340px,calc(100dvh - 245px),960px);background:#103653;border:1px solid #326077;border-radius:12px;touch-action:none;cursor:grab}
+aside{position:absolute;bottom:16px;left:12px;display:grid;gap:5px}aside button{font-size:20px;width:44px}
+output{font-weight:bold}input[type=range]{flex:1;min-width:120px;accent-color:#3cd0ff}
+p,footer{color:#b7cfe1;margin:7px 0;font-size:13px}b{color:#ff7b70}em{color:#d6baff;font-style:normal}
+#read{background:#061420ed;padding:6px 10px;border-radius:7px;position:absolute;top:10px;left:10px;font-size:13px;pointer-events:none;max-width:90%}
+#file{max-width:100%}#load{background:#122c42;padding:16px;border-radius:10px;margin:14px 0}
+@media(max-width:640px){body{padding:8px}nav{gap:5px}button,select{padding:9px 8px;font-size:13px}canvas{height:51dvh}#clock{width:100%}}
+</style></head>
+<body>
+<header><h1>SailHack <span>Current replay</span></h1><strong>Historical · Unvalidated · Not for navigation</strong></header>
+<div id="load">Open a private SailHack replay pack. This stays on your device.
+<p><input id="file" type="file" accept=".json,application/json" aria-label="Current replay pack"></p></div>
+<p id="error" role="alert"></p>
+<main hidden id="viewer">
+<nav><button id="uk">UK &amp; Ireland</button><button id="bsea">Brightlingsea</button><button id="sol">Solent</button>
+<select id="venue" aria-label="Go to venue"></select><button id="local" aria-pressed="true">Local</button><button id="regional" aria-pressed="true">Regional</button><button id="labels" aria-pressed="true">Knots</button></nav>
+<section><canvas id="map" aria-label="Historical tidal current vectors. Drag to pan and use plus or minus to zoom."></canvas>
+<aside><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button></aside><div id="read"></div></section>
+<div class="bar"><output id="clock"></output><button id="back">−1 h</button><input id="time" type="range" min="0" aria-label="Replay time"><button id="forward">+1 h</button><button id="play">Play</button></div>
+<p><b>Red · SCHISM depth mean 50 / 100 m</b> &nbsp; <strong>Amber · sensitive or unpaired</strong> &nbsp; <em>Violet · Copernicus surface ~1.5 km</em></p>
+<p id="status"></p><p>Tap a vector for speed and direction of flow in degrees true. Dots show less than 0.05 kn. Blank water has no displayed estimate. Amber marks a time-step difference over 0.4 kn or missing comparison. Red remains experimental.</p>
+</main>
+<footer>© OpenStreetMap contributors · Natural Earth · EA flood monitoring (OGL v3.0) · © Environment Agency 2019 · Channel Coastal Observatory / New Forest District Council · Generated using E.U. Copernicus Marine Service Information</footer>
+<script src="currents.js"></script></body></html>
