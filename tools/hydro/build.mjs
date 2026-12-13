@@ -114,3 +114,33 @@ if(existsSync(bowl)){
 writeFileSync(resolve(root,'SailHack-Target.html'),html
   .replace('Hydro venue preview','Target design • fictional currents')
   .replace('id="benchLink"',existsSync(bowl)?'id="benchLink"':'id="benchLink" hidden'));
+
+// Standalone historical SCHISM replay. This page has no sketch, synthetic or forecast vectors.
+if(existsSync(resolve(root,'preview-check/b40.json'))){
+  function experiment(id,name){
+    const r=local('preview-check/'+name);
+    if(r.venue!==id||r.step!==50||r.seconds!==900||!Number.isFinite(Date.parse(r.start))||
+       !r.points.length||!r.points.every(p=>p.length===4&&p.every(Number.isFinite))||
+       !r.data.length||r.data.length!==r.levels.length||
+       r.data.some(frame=>Buffer.from(frame,'base64').length!==8*r.points.length)||
+       r.levels.some(a=>a.length!==(id==='solent'?2:1)||!a.every(Number.isFinite)))throw Error('Invalid experiment '+name);
+    return r;
+  }
+  const active=venues.slice(0,2).flatMap(({doc,detail,grid,knots},i)=>{
+    const prefix=i?'s':'b';
+    if(!existsSync(resolve(root,'preview-check/'+prefix+'40.json')))return [];
+    const large=experiment(doc.id,prefix+'40');
+    const small=existsSync(resolve(root,'preview-check/'+prefix+'small.json'))?experiment(doc.id,prefix+'small'):null;
+    return [{doc,detail,grid,knots,large,small}];
+  });
+  const preview=here('preview.js');
+  const shared=preview.slice(preview.indexOf('const colors='),preview.indexOf('function flow('));
+  const script=code.slice(0,code.indexOf('const records=JSON.parse('))+shared+here('local.js');
+  new Function(script);
+  const page=here('local.html').replace('APP_STYLE',()=>css)
+    .replace('APP_CANVAS',()=>line('<div class="pvwrap"><canvas id="pvCanvas"').replace('</canvas>','</canvas><div id="stamp"></div>'))
+    .replace('APP_DATA',()=>JSON.stringify(active).replaceAll('<','\\u003c'))
+    .replace('APP_SCRIPT',()=>script);
+  writeFileSync(resolve(root,'SailHack-Local.html'),page.replace('<!-- POLICY -->',
+    tagFor(page).replace("connect-src 'self' https://api.sailhack.com","connect-src 'none'")));
+}

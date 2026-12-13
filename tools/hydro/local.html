@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<!-- POLICY -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SailHack • Local SCHISM replay</title>
+<style>
+APP_STYLE
+body{background:#061421;color:#f5fbff;margin:0;font:14px system-ui}
+main{max-width:1550px;margin:auto;padding:14px}
+header,nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.row{justify-content:space-between}[hidden]{display:none!important}
+h1{font-size:22px;margin:0}h1 span,output,#counts{color:#55d8ff}
+strong{font-size:13px;color:#ffc576}
+nav{margin:12px 0}
+button,select{background:#13324b;border:1px solid #315573;color:white;border-radius:9px;font:700 14px system-ui;padding:8px 11px;min-height:41px;cursor:pointer}
+button.on{background:#33cbff;color:#071827}button:disabled{opacity:.4}
+article{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:12px}
+aside,.pvwrap{border-radius:14px;background:#10283b;border:1px solid #254d6c;padding:14px;overflow:hidden}
+.pvwrap{padding:0;position:relative}
+#pvCanvas{height:clamp(420px,71vh,860px)!important;cursor:crosshair}
+#stamp{position:absolute;top:8px;left:50%;transform:translateX(-50%);font-weight:700;color:#ffcf86;background:#051425ed;border-radius:6px;padding:5px 10px;white-space:nowrap;pointer-events:none;font-size:12px}
+#pvZoom,#sea{display:none}
+input{width:100%;accent-color:#35cefb;margin:12px 0}
+#when{font-size:18px;font-weight:bold;display:block;margin-top:5px}
+#read{padding:12px;background:#071929;border-radius:10px;line-height:1.7}
+#read b{color:#61eadb}#read b:last-of-type{color:#ffc576}
+p,footer,small{color:#bed0dd;font:13px/1.45 system-ui}p{margin:7px 0 10px}hr{border:0;border-top:1px solid #29516d;margin:13px 0}
+#risk{color:#ffd29a}footer{font-size:12px;margin-top:10px}
+#legend{margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+i{width:12px;height:11px;display:inline-block;border-radius:2px;margin-right:4px}
+@media(max-width:800px){article{display:flex;flex-direction:column}#pvCanvas{height:47vh!important;min-height:320px}main{padding:7px}button,select{font-size:13px;padding:7px}nav{gap:5px}#stamp{font-size:10px}aside{padding:10px}}
+</style>
+<main id="venuePv">
+<header><h1>SailHack <span>Local currents</span></h1><strong>Historical SCHISM experiment · Unvalidated · Not for navigation</strong></header>
+<nav><button id="brightlingsea">Brightlingsea</button><button id="solent">Solent</button>
+<select id="area" aria-label="Area"></select><button id="fine">50 m</button><button id="coarse">100 m</button>
+<button id="bed">Survey</button><button id="marks">Buoys</button><button id="labels">Knots</button>
+<button id="pvZoom" hidden></button><input type="checkbox" id="sea" hidden></nav>
+<article><section>APP_CANVAS
+<div id="legend"></div><p id="counts"></p>
+</section>
+<aside>
+<small>UK time · 15-minute output</small><output id="when"></output>
+<input type="range" id="time" min="0" max="112" value="80" aria-label="Simulation time">
+<div class="row"><button id="back">−1 hr</button><button id="play">Play</button><button id="next">+1 hr</button></div>
+<p id="range"></p>
+<div class="row" id="cycles"><button id="smaller">Smaller tide</button><button id="larger">Larger tide</button></div>
+<p id="forcing"></p><hr>
+<b>Compare two cells</b><p>Tap two arrows for speed and true direction. A third tap starts again.</p>
+<div id="read"></div>
+<hr><b>Depth-averaged velocity</b>
+<p>Longer arrows mean faster flow. Dots indicate speeds below 0.05 kn. Blank areas have no displayed estimate.</p>
+<strong>Research use only</strong><p id="risk"></p>
+</aside></article>
+<footer>Local Ubuntu SCHISM v5.11 · 50 m triangular grid · Tide gauges from Environment Agency flood monitoring, Open Government Licence v3.0. © Environment Agency copyright and/or database right 2019. All rights reserved. EA SurfZone 2019, including older surveys and filled gaps. Data/image courtesy of the Channel Coastal Observatory. Data available under New Forest District Council. © OpenStreetMap contributors. Reference wind is illustrative.</footer>
+</main>
+<script type="application/json" id="payload">APP_DATA</script>
+<script>APP_SCRIPT</script></html>

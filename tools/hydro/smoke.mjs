@@ -14,6 +14,37 @@ function elem(id){
 }
 const doc={body:elem('body'),getElementById:elem,createElement:elem};
 const path=new Proxy({},{get:()=>noop});
+if(process.argv[2].endsWith('SailHack-Local.html')){
+  assert(!/demoField|forecastAt|drawGuides/.test(script));
+  const load=new Function('document','window','location','Image','Path2D',script+
+    ';return {records,choose,update,value,get:()=>shown,replay,areas}');
+  const app=load(doc,{addEventListener:noop},{hash:''},class {},function(){return path});
+  for(const record of app.records){
+    app.choose(record.doc.id);
+    for(const run of [record.large,record.small].filter(Boolean)){
+      app.replay(run);
+      let total=0;
+      for(const [i,encoded] of run.data.entries()){
+        app.update(i);
+        const frame=Buffer.from(encoded,'base64');
+        for(const p of app.get()){
+          const u=frame.readInt16LE(8*p.i),v=frame.readInt16LE(8*p.i+2);
+          assert(u!==-32768 && v!==-32768);
+          assert(Math.abs(p.speed-Math.hypot(u,v)*3.6/1852)<1e-8);
+          total++;
+        }
+      }
+      assert(total>0);
+      console.log(run.venue,run.start,run.data.length,'frames,',total,'displayed speeds verified');
+    }
+    for(const id of ['fine','coarse','back','next','labels','marks','bed'])elem(id).onclick();
+    for(const i of app.areas[record.doc.id].keys()){
+      elem('area').value=String(i);elem('area').onchange();
+      console.log(app.areas[record.doc.id][i][0],app.get().length);
+    }
+  }
+  process.exit(0);
+}
 if(process.argv[2].endsWith('SailHack-UK.html')){
   const load=new Function('document','window','location','Path2D','Option',script+
     ';return {list,show,uk,filter,get:()=>active}');
