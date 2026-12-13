@@ -27,6 +27,8 @@ These chevrons are orientation graphics only. The three polylines are approximat
 
 ### Specification check
 
+For a visual density test only, open the separate local SailHack-Arrow-Demo.html or select Red demo in the Brightlingsea arrow menu. Three fictional speeds test length, labels and tap bearings. Direction follows manual traces, including the western branch. Sampling uses 50 or 100 m intervals along and across traces, stopping lateral placement on a failed 10 m mask sample. Screen collisions and bank checks thin the symbols. This is a graphic fixture with no time, forcing, observation or solver input. It does not establish connectivity, rate, a channel axis for validation or actual flow direction. Never use it for navigation, training a model, comparing forecasts or filling gaps in an operational product.
+
 * Local graphics review only. Tests cover both spacings, reversal, masks and unknown depth. Neither the schematic nor the synthetic vectors feed the regional solver or scoring.
 * G3–G8 remain open. Require verified channel geometry, convergence, forcing, datum alignment and independent comparisons across tidal stages before reporting 100 m currents. A 50 m display interval supplies no evidence for 50 m predictive skill.
 * No G9 integration, release or production change. Review the research harness separately from Checkpoint A scientific approval.

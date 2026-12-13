@@ -40,10 +40,14 @@ footer{margin-top:10px;font-size:12px;color:#acc3d4;font-weight:500}#status{colo
 <nav><button id="brightlingsea">Brightlingsea</button><button id="solent">Solent</button>
 <select aria-label="Map area" id="area"></select><button id="bed">Survey</button><button id="arrows">Arrows</button><button id="buoys">Buoys</button><button id="pvZoom">Sample course</button></nav>
 <div id="orientation"><label for="guide">Arrow layer </label>
-<select id="guide"><option value="up">Upstream guide</option><option value="down">Downstream guide</option><option value="">Archived currents</option></select>
-<select aria-label="Guide spacing" id="spacing"><option value="50">50 m</option><option value="100">100 m</option></select>
+<select id="guide"><option value="up">Upstream guide</option><option value="down">Downstream guide</option><option value="demoUp">Red demo · upstream</option><option value="demoDown">Red demo · downstream</option><option value="">Archived currents</option></select>
+<select aria-label="Arrow spacing" id="spacing"><option value="50">50 m</option><option value="100">100 m</option></select>
 <small id="guideKey">White arrows · depth unknown</small></div>
 <article><section>APP_CANVAS
+<div id="demoScale" hidden style="margin-top:10px;font:bold 13px system-ui">Example speeds
+<svg width="24" height="12" aria-hidden="true"><path d="M8 6h10m-4-3 4 3-4 3" stroke="#ff564c" stroke-width="2.3" fill="none"/></svg>0.5 kn
+<svg width="30" height="12" aria-hidden="true"><path d="M8 6h16m-5-3 5 3-5 3" stroke="#ff564c" stroke-width="2.3" fill="none"/></svg>1.0 kn
+<svg width="36" height="12" aria-hidden="true"><path d="M8 6h22m-6-4 6 4-6 4" stroke="#ff564c" stroke-width="2.3" fill="none"/></svg>1.5 kn</div>
 <div id="legend"></div><small id="advice"></small></section>
 <aside>
 <div class="row"><label for="grid">Channel check</label>

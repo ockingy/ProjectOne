@@ -52,3 +52,4 @@ let html=here('preview.html').replace(/<!-- SOURCE ONLY -->[\s\S]*?<!-- END SOUR
   .replace('APP_SCRIPT',()=>code);
 html=html.replace('<!-- POLICY -->',tagFor(html).replace("connect-src 'self' https://api.sailhack.com","connect-src 'none'"));
 writeFileSync(resolve(root,'SailHack-Hydro-App.html'),html);
+writeFileSync(resolve(root,'SailHack-Arrow-Demo.html'),html.replace('<title>SailHack • Hydro venue preview','<title>SailHack • Fictional arrow demo'));

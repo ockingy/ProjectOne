@@ -15,6 +15,20 @@ assert(!flow(0,0).includes('°'));
 assert(script.includes('ZMAX = 128'));
 assert(html.includes('id="guideBadge"'));
 const guideCode=script.slice(script.indexOf('const guides='),script.indexOf('function drawHydroCurrents('));
+const demo=new Function(guideCode+';return demoField')();
+for(const spacing of [50,100]){
+  assert.equal(demo(spacing,1,()=>false).length,0);
+  const up=demo(spacing,1,()=>true),down=demo(spacing,-1,()=>true);
+  assert.deepEqual(new Set(up.map(p=>p.speed)),new Set([.5,1,1.5]));
+  assert(up.some(p=>p.offset>=300)&&up.some(p=>p.lon<.95));
+  assert.equal(up.length,down.length);
+  up.forEach((p,i)=>{
+    assert.equal(p.offset%spacing,0);
+    assert.equal(p.lon,down[i].lon);assert.equal(p.lat,down[i].lat);
+    assert.equal(p.dx,-down[i].dx);assert.equal(p.dy,-down[i].dy);
+  });
+}
+assert(html.includes('DEMO · fictional speeds · no tide prediction'));
 const checkGuide=new Function('$','bedAt','landAt',`
   const pv={k0:111195,z:1},pvInv=(lon,lat)=>({lon,lat}),level=0,current={grid:{values:true}};
   ${guideCode}

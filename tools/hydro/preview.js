@@ -152,6 +152,83 @@ function drawGuides(ctx,X,Y,w,h){
   ctx.restore();
   $('status').textContent=size<1.6?'Zoom in to see individual arrows.':count+' channel markers · '+unknown+' with unknown depth';
 }
+// Isolated visual fixture. Speeds are test values, never derived from tides or depths.
+const westArm=[[1.002826,51.804332],[0.996594,51.805231],[0.990507,51.805681],[0.982971,51.805951],[0.977754,51.80676],[0.971232,51.808919],[0.966884,51.810088],[0.962826,51.810537],[0.95529,51.809908],[0.946594,51.808739],[0.938478,51.80685],[0.935725,51.805501]];
+function demoLayer(){
+  return pv.id==='brightlingsea'&&$('guide').value.startsWith('demo')&&!$('grid').value&&arrows;
+}
+function demoField(spacing,sign,wet){
+  const result=[];
+  for(const [branch,line] of [...guides,westArm].entries()){
+    const limit=[1300,220,110,300][branch];
+    for(const p of guidePoints(line,spacing)){
+      if(!wet(p.lon,p.lat))continue;
+      const scale=111195*Math.cos(p.lat*Math.PI/180);
+      for(const side of [-1,1]){
+        for(let offset=0;offset<=limit;offset+=10){
+          const lon=p.lon+side*offset*p.dy/scale,lat=p.lat-side*offset*p.dx/111195;
+          if(offset&&!wet(lon,lat))break;
+          if(offset%spacing||(!offset&&side===1))continue;
+          // Three fixed illustration bands to compare glyph lengths.
+          const speed=offset===0?[1.5,1,.5,1][branch]:offset<=limit*.28?1:.5;
+          result.push({lon,lat,speed,dx:p.dx*sign,dy:p.dy*sign,offset});
+        }
+      }
+    }
+  }
+  return result.sort((a,b)=>a.offset-b.offset);
+}
+let fieldKey='',field=[],shown=[];
+function drawDemo(ctx,X,Y,w,h){
+  const spacing=Number($('spacing').value),sign=$('guide').value==='demoUp'?1:-1;
+  const key=[spacing,sign,level].join('/');
+  shown=[];
+  if(!current.grid.values){$('status').textContent='Waiting for survey';return}
+  const wet=(lon,lat)=>{
+    const z=bedAt(lon,lat);
+    return z!==null&&z<level&&!landAt(current.doc,lon,lat);
+  };
+  if(fieldKey!==key){
+    field=demoField(spacing,sign,wet);fieldKey=key;
+  }
+  const labels=[];
+  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const p of field){
+    const x=X(p.lon),y=Y(p.lat),{dx,dy,speed}=p;
+    if(x<14||x>w-14||y<14||y>h-32||(x<70&&y>h-218))continue;
+    const r=2+speed*6,head=3+speed*1.5;
+    if(shown.some(q=>Math.hypot(x-q.x,y-q.y)<r+q.r+5))continue;
+    const tipX=x+r*dx,tipY=y+r*dy;
+    const inside=(a,b)=>{const v=pvInv(a,b);return wet(v.lon,v.lat)};
+    const wings=[-1,1].map(k=>[tipX-head*(dx+k*.61*dy),tipY-head*(dy-k*.61*dx)]);
+    if(![-1,-.75,-.5,-.25,.25,.5,.75,1].every(t=>inside(x+t*r*dx,y+t*r*dy))||
+      !wings.every(([a,b])=>inside(a,b)))continue;
+    ctx.beginPath();ctx.moveTo(x-r*dx,y-r*dy);ctx.lineTo(tipX,tipY);
+    ctx.moveTo(...wings[0]);ctx.lineTo(tipX,tipY);ctx.lineTo(...wings[1]);
+    ctx.lineWidth=4;ctx.strokeStyle='#071727';ctx.stroke();
+    ctx.lineWidth=2.3;ctx.strokeStyle='#ff564c';ctx.stroke();
+    shown.push({...p,x,y,r});
+  }
+  for(const {x,y,speed} of shown){
+    if(x<32||x>w-32||y>h-63||labels.some(q=>Math.abs(x-q.x)<125&&Math.abs(y-q.y)<85))continue;
+    const side=[1,-1].find(s=>y+21*s>10&&!shown.some(q=>Math.abs(q.x-x)<34&&Math.abs(q.y-y-21*s)<19));
+    if(!side)continue;
+    labels.push({x,y});
+    ctx.fillStyle='#061728eb';ctx.fillRect(x-23,y+side*21-8,46,16);
+    ctx.fillStyle='#ffe1d9';ctx.fillText(speed.toFixed(1)+' kn',x,y+side*21);
+  }
+  ctx.restore();
+  $('status').textContent='Demo · '+shown.length+' arrows · zoom in for finer spacing';
+}
+function demoReading({lon,lat}){
+  const k=pv.k0*pv.z;
+  const distance=p=>Math.hypot((p.lon-lon)*pv.cl,p.lat-lat)*k;
+  const p=shown.reduce((a,b)=>!a||distance(b)<distance(a)?b:a,null);
+  if(!p||distance(p)>16)return 'Tap a red arrow to inspect it';
+  const bearing=(Math.round(Math.atan2(p.dx,-p.dy)*180/Math.PI)+360)%360;
+  return 'DEMO · '+p.speed.toFixed(1)+' kn → '+String(bearing).padStart(3,'0')+'°T';
+}
 function drawHydroCurrents(ctx,X,Y,w,h){
   if($('grid').value){
     const {coords,n,frames}=current.checks[$('grid').value];
@@ -178,6 +255,7 @@ function drawHydroCurrents(ctx,X,Y,w,h){
   }
   $('gridInfo').textContent='Select 50 or 100 m to inspect '+(pv.id==='solent'?'Calshot Spit.':'Flag Creek.');
   if(!arrows)return;
+  if(demoLayer())return drawDemo(ctx,X,Y,w,h);
   if(pv.id==='brightlingsea'&&$('guide').value)return drawGuides(ctx,X,Y,w,h);
   const s=current.sample;
   ctx.save();ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
@@ -231,6 +309,9 @@ function refresh(){
   $('guideBadge').hidden=!guide;
   $('guideKey').hidden=!guide;
   $('guideBadge').textContent=($('guide').value==='up'?'Upstream':'Downstream')+' · '+$('spacing').value+' m · guide only, no tide data';
+  $('guideKey').textContent=demoLayer()?'Red arrows · fictional speeds · tap for knots and bearing':'White arrows · depth unknown';
+  $('demoScale').hidden=!demoLayer();
+  if(demoLayer())$('guideBadge').textContent='DEMO · fictional speeds · no tide prediction';
   $('arrows').disabled=!!$('grid').value;
   $('level').textContent=level.toFixed(1)+' m ODN';
   for(const [id,on] of Object.entries({bed,arrows:arrows&&!$('grid').value,buoys,pvZoom:course,brightlingsea:pv.id==='brightlingsea',solent:pv.id==='solent'})){
@@ -239,11 +320,12 @@ function refresh(){
   pv.doc={...current.doc,demo:course?current.doc.demo:null,buoys:buoys?current.doc.buoys:[]};
   $('buoys').disabled=!current.doc.buoys.length;
   const g=current.grid;
+  redraw();
   $('read').innerHTML=pins.map(({lon,lat},i)=>{
     const z=bedAt(lon,lat);
     const txt=landAt(current.doc,lon,lat)?'Mapped land':z===null?'No complete survey block':
       'Bed '+z.toFixed(1)+' m ODN · '+(level<=z?'at or above level':(level-z).toFixed(1)+' m below level');
-    return '<b>'+('AB'[i])+'</b> '+txt+'<br><small>'+sampleDistance(lat,lon)+'</small>';
+    return '<b>'+('AB'[i])+'</b> '+txt+'<br><small>'+(demoLayer()?demoReading({lon,lat}):sampleDistance(lat,lon))+'</small>';
   }).join('<br>')||'Tap the map to start.';
   $('legend').innerHTML=bed?['Unknown','At or above level','0–2 m below','2–5 m','5–10 m','Over 10 m'].map((l,i)=>'<span><i style="background:'+colors[i]+'"></i>'+l+'</span>').join(''):'Survey shading off';
   $('advice').textContent=g.failed?'Survey unavailable':!g.values?'Reading local survey…':
@@ -252,8 +334,8 @@ function refresh(){
     'Survey averages on '+g.step+' m squares. Grey means incomplete or missing data. Reference wind is illustrative.';
   $('sample').textContent='Snapshot · '+current.sample.t.replace('T',' ').replace('Z',' UTC')+'. Source spacing ≈ 2 km. Purple arrows show flow direction. Tap the map to check sample distance. A nearby point can be across a bank.';
   if(guide)$('sample').textContent='Hand-traced bends with manual direction. White arrows mark unknown depth. Gold uses the test level to hide exposed banks. Neither indicates a navigable route, speed or tide phase.';
-  if(!arrows)$('status').textContent='Arrows off';
-  redraw();
+  if(demoLayer())$('sample').textContent='Display test only. Longer arrows show larger fictional speeds (0.5, 1.0 and 1.5 kn). Hand-drawn orientations. Missing depth and exposed areas are skipped. Zoom in to reduce overlap.';
+  if(!arrows&&!$('grid').value)$('status').textContent='Arrows off';
   $('pvZoom').hidden=false;
 }
 function frame(){
@@ -281,4 +363,5 @@ for(const [k,v] of Object.entries({low:-2,zero:0,high:2}))$(k).onclick=()=>{$('s
 cv.addEventListener('click',e=>{if(pins.length===2)pins=[];pins.push(pvInv(e.offsetX,e.offsetY));refresh()});
 cv.addEventListener('wheel',e=>{e.preventDefault();pvZoomAt(pv.z*(e.deltaY>0?.8:1.25),e.offsetX,e.offsetY)},{passive:false});
 window.addEventListener('resize',refresh);
+if(location.hash==='#demo'||location.pathname.endsWith('/SailHack-Arrow-Demo.html'))$('guide').value='demoUp';
 records.forEach(prepare);choose(0);
