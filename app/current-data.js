@@ -117,24 +117,52 @@ function creekFrame(route,phase,peak){
 // Display-only tidal filling estimate. Uniform storage, a southern outlet
 // and closed banks. Depth changes the routes as well as the local speed.
 const colneCache=new WeakMap();
-function colneGrid(map, mask, bed=null){
+// The forecast supplies a change in height, not an absolute chart level.
+// A scenario needs a separate assumed low. Never use historical ODN values.
+function colneStage(c,i,low){
+  if(!Number.isFinite(low)||low< -2||low>6||!Number.isFinite(c.levels[i])||c.phase[i]==null)return null;
+  const rise=c.start==null?c.levels[i]*.04:c.unit==='m above reference low'?c.levels[i]:null;
+  return rise==null?null:Math.round((low+rise)*10)/10;
+}
+function colneGrid(map, mask, bed=null, stage=null){
   if(!map?.land?.length)return [];
-  const cached=colneCache.get(map);
-  if(cached && cached.bed===bed)return cached.points;
-  const land=map.land;
   const w=.976, s=51.772, nx=130, ny=150, size=nx*ny;
   const dy=50/111195, dx=dy/Math.cos(51.805*Math.PI/180);
-  // Check the centre and the intervening 10 m samples before joining cells.
-  const stride=nx*5, dry=mask([land],w,s,dx/5,dy/5,stride,ny*5);
+  const stride=nx*5;
+  let cached=colneCache.get(map);
+  if(!cached || cached.bed!==bed){
+    const dry=mask([map.land],w,s,dx/5,dy/5,stride,ny*5);
+    const z=new Float64Array(size).fill(NaN), water=[];
+    for(let i=0;i<size;i++){
+      const x=i%nx,y=Math.floor(i/nx);
+      if(dry[(5*y+2)*stride+5*x+2])continue;
+      const lon=w+(x+.5)*dx,lat=s+(y+.5)*dy;
+      const value=bed?.(lon,lat);
+      if(Number.isFinite(value))z[i]=value;
+      water.push({i,lon,lat});
+    }
+    cached={bed,dry,z,water,fields:new Map()};
+    colneCache.set(map,cached);
+  }
+  const {dry,z,water,fields}=cached;
+  const dynamic=Number.isFinite(stage)&&!!bed;
+  const key=dynamic?stage:null;
+  if(fields.has(key))return fields.get(key);
+  const surface=dynamic?stage:2;
+  // Close dry cells BEFORE tracing connectivity. A pool behind an exposed
+  // bank cannot take part in the tide. No assumed path across data gaps.
+  const closed=new Uint8Array(size);
+  if(dynamic)for(const {i} of water)closed[i]=!Number.isFinite(z[i])||z[i]>=surface;
   const links=new Uint8Array(size), seen=new Uint8Array(size), cells=[];
   const steps=[1,-1,nx,-nx], offsets=[1,-1,stride,-stride];
   for(let i=0;i<nx;i++){
-    if(!dry[2*stride+i*5+2]){seen[i]=1;cells.push(i)}
+    if(!closed[i]&&!dry[2*stride+i*5+2]){seen[i]=1;cells.push(i)}
   }
   for(let j=0;j<cells.length;j++){
     const i=cells[j], x=i%nx, y=Math.floor(i/nx), centre=(5*y+2)*stride+5*x+2;
     for(let d=0;d<4;d++){
       if((!d&&x===nx-1)||(d===1&&!x)||(d===2&&y===ny-1)||(d===3&&!y))continue;
+      if(closed[i+steps[d]])continue;
       let t=1;
       while(t<=5&&!dry[centre+t*offsets[d]])t++;
       if(t<=5)continue;
@@ -143,15 +171,11 @@ function colneGrid(map, mask, bed=null){
       if(!seen[k]){seen[k]=1;cells.push(k)}
     }
   }
-  // Static reference surface 2 m above chart datum, not today's water
-  // level. Limit contrast and use neutral 2 m thickness for unknown cells.
   const array=()=>new Float64Array(size), depth=array(), conduct=array();
-  const measured=new Uint8Array(size), above=new Uint8Array(size);
+  const measured=new Uint8Array(size);
   for(const i of cells){
-    const z=bed?.(w+(i%nx+.5)*dx,s+(Math.floor(i/nx)+.5)*dy);
-    measured[i]=Number.isFinite(z)?1:0;
-    above[i]=measured[i] && z>=2;
-    depth[i]=measured[i]?Math.max(.5,Math.min(12,2-z)):2;
+    measured[i]=Number.isFinite(z[i])?1:0;
+    depth[i]=measured[i]?Math.max(.5,Math.min(12,surface-z[i])):2;
     conduct[i]=depth[i]**(5/3);
   }
   // Symmetric harmonic face weights keep a shallow sill from taking on
@@ -201,22 +225,32 @@ function colneGrid(map, mask, bed=null){
   // maximum in a single constriction. Cap the Colne at its assumed 1.5 kn.
   const ref=out.filter(p=>p.lon>1.02&&p.lon<1.045&&p.lat>51.8&&p.lat<51.807)
     .map(p=>Math.hypot(p.u,p.v)).sort((a,b)=>a-b);
-  const scale=ref[Math.floor(.95*ref.length)];
+  // Keep the same rate calibration across the slider. Re-normalising
+  // each frame would force the creek to peak even as it disconnects.
+  if(!dynamic)cached.scale=ref[Math.floor(.95*ref.length)];
+  else if(cached.scale==null)colneGrid(map,mask,bed,null);
+  const scale=cached.scale;
   const points=[];
   if(scale>0)for(const p of out){
-    if(!colneArea(p.lat,p.lon) || above[p.cell])continue;
+    if(!colneArea(p.lat,p.lon)||z[p.cell]>=surface)continue;
     const m=Math.hypot(p.u,p.v);
     const factor=1/Math.max(scale,m/1.5);
     points.push({lon:p.lon,lat:p.lat,cell:p.cell,weighted:!!measured[p.cell],east:p.u*factor,north:p.v*factor});
   }
   // Preview keeps the first point per screen bin. Prefer the channel core.
   points.sort((a,b)=>(b.east*b.east+b.north*b.north)-(a.east*a.east+a.north*a.north));
-  colneCache.set(map,{bed,points});
+  if(dynamic){
+    points.exposed=water.filter(p=>closed[p.i]&&Number.isFinite(z[p.i])&&colneArea(p.lat,p.lon));
+    points.unknown=water.filter(p=>!Number.isFinite(z[p.i])&&colneArea(p.lat,p.lon));
+    points.stage=stage;
+  }
+  if(fields.size>=8)fields.delete(fields.keys().next().value);
+  fields.set(key,points);
   return points;
 }
 // Omit the outer buffer, where the artificial closed sides affect flow most.
 function colneArea(lat,lon){
   return lat>=51.778&&lat<=51.828&&lon>=.982&&lon<=1.068;
 }
-return {colneGrid,colneArea,replayPack,replayFrame,venueRun,localFrame,levelSeries,creekRoute,creekEstimate,creekFrame};
+return {colneStage,colneGrid,colneArea,replayPack,replayFrame,venueRun,localFrame,levelSeries,creekRoute,creekEstimate,creekFrame};
 })();

@@ -131,3 +131,56 @@ test('Brightlingsea opens straight into the 50 m timeline and accepts late forec
   nodes.pvCreek.onclick();
   assert.equal(nodes.pvTimeline.hidden,true);
 });
+
+test('drying uses an explicit chart reference, rejects gaps and never reinterprets ODN',()=>{
+  const {colneStage}=Function(read('app/current-data.js')+';return SHReplay')();
+  const c={start:1,levels:[0,1.26,null,3],phase:[0,1,1,null],unit:'m above reference low'};
+  assert.equal(colneStage(c,0,.5),.5);
+  assert.equal(colneStage(c,1,.5),1.8);
+  assert.equal(colneStage(c,2,.5),null);
+  assert.equal(colneStage(c,3,.5),null);
+  assert.equal(colneStage({...c,unit:'m ODN'},1,.5),null);
+  assert.equal(colneStage({levels:[50],phase:[1]},0,.5),2.5);
+});
+
+test('an exposed sill isolates a pool, reflooding reconnects it and missing cells stay closed',()=>{
+  const {colneGrid}=Function(read('app/current-data.js')+';return SHReplay')();
+  const mask=Function(section('function landMask','function gridDijkstra')+';return landMask')();
+  const bed=(lon,lat)=>lat>51.789&&lat<51.792?1:-2;
+  const fixed=colneGrid(map,mask,bed);
+  const low=colneGrid(map,mask,bed,1);
+  const high=colneGrid(map,mask,bed,1.2);
+  assert.ok(low.length && low.exposed.length && low.every(p=>p.lat<=51.789));
+  assert.ok(high.some(p=>p.lat>51.8));
+  assert.equal(high.exposed.length,0);
+  assert.equal(colneGrid(map,mask,bed,1),low);
+  assert.equal(colneGrid(map,mask,bed),fixed);
+  const gap=colneGrid(map,mask,(x,y)=>bed(x,y)>0?undefined:-2,2);
+  assert.ok(gap.unknown.length && gap.every(p=>p.lat<=51.789));
+  assert.equal(gap.exposed.length,0);
+});
+
+test('Preview clears unsupported frames and restores the field when drying is off',()=>{
+  const nodes={}, $=id=>nodes[id]??={}, pv={doc:map,creek:{index:0,phase:[1,-1],levels:[50,null],peak:1}};
+  const ctx=new Proxy({},{get:()=>()=>{}});
+  nodes.pvLevel={getContext:()=>ctx};
+  nodes.pvLow={value:'0.5'};nodes.pvDry={checked:true};
+  const draw=Function('pv','$','ctx',read('app/current-data.js')+'\n'+
+    section('function drawLevelTrace','async function openVenuePreview')+`
+      function drawBrowseField(){}
+      function setText(e,t){e.textContent=t}
+      function colneField(map,stage){
+        const grid=[{east:1,north:0,weighted:true}];
+        if(stage!=null)Object.assign(grid,{stage,exposed:[{lat:51.8,lon:1}],unknown:[]});
+        return grid;
+      }
+      return ()=>drawPreviewRun(ctx,x=>x,y=>y,360,400,2500);`)(pv,$,ctx);
+  draw();
+  assert.match(nodes.pvRead.textContent,/Scenario · 2.5 m/);
+  assert.ok(pv.frame[0].u>0);
+  pv.creek.index=1;draw();
+  assert.equal(pv.frame.length,0);
+  assert.match(nodes.pvRead.textContent,/No usable height/);
+  nodes.pvDry.checked=false;draw();
+  assert.ok(pv.frame[0].u<0);
+});

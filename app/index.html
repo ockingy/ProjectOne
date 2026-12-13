@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-o74BLCMO7YhJ5havhLzdShMwBmdB4qENQ0ebfp6JjwM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-BkGLXobhE75+hgEWeV259wp2AIQqsWY6arApVy5blH8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -870,6 +870,12 @@ html.signed #gate{display:none}
     <div id="pvModel" hidden style="margin-top:6px">
       <button id="pvCreek" hidden style="width:100%;color:#36e4d0">50 m estimate · Colne &amp; Flag Creek</button>
       <label id="pvPeakRow" class="hint" hidden>Assumed peak (kn) <input id="pvPeak" type="number" min="0.1" max="5" step="0.1" value="1" style="width:75px"></label>
+      <div id="pvDryRow" hidden style="margin:6px 0">
+        <label class="sw">Simulate drying banks <input type="checkbox" id="pvDry"></label>
+        <label id="pvLowRow" class="hint" hidden>Assumed lowest water (m above chart datum)
+          <input id="pvLow" type="number" min="-2" max="6" step="0.1" value="0" style="width:72px">
+        </label>
+      </div>
       <button id="pvLoad" style="width:100%">Load SCHISM replay</button>
       <input id="pvFile" type="file" accept=".json,application/json" hidden>
       <div id="pvTimeline" hidden>
@@ -4870,7 +4876,7 @@ function colneSampler(tiles,pack){
   };
 }
 let colneBedKey='', colneBed=null;
-function colneField(map){
+function colneField(map,stage=null){
   const box=[.976,51.772,1.071,51.84], tiles=[], keys=[], requests=[];
   if(typeof pageFor==='function' && window.DecompressionStream){
     for(const [name,bounds] of Object.entries(window.SURVEY_INDEX||{})){
@@ -4888,14 +4894,14 @@ function colneField(map){
   // Keep the previous field while a batch is decoding, avoiding a full
   // solve for each arriving tile on phones.
   if(typeof pendingPages!=='undefined' && requests.some(key=>pendingPages.has(key)))
-    return SHReplay.colneGrid(map,landMask,colneBed);
+    return SHReplay.colneGrid(map,landMask,colneBed,stage);
   const pack=typeof sbSelected==='function'?sbSelected('brightlingsea'):null;
   const key=keys.join('|')+'#'+(pack?.v||'');
   if(key!==colneBedKey){
     colneBedKey=key;
     colneBed=tiles.length||pack?colneSampler(tiles,pack):null;
   }
-  return SHReplay.colneGrid(map,landMask,colneBed);
+  return SHReplay.colneGrid(map,landMask,colneBed,stage);
 }
 function flagRacePhase(d, now){
   // Only bracketed forecast events. Never use Preview's untimed example on Race.
@@ -6117,12 +6123,24 @@ function previewCreek(){
   pv.c=c.grid?.length?{lon:1.021,lat:51.800}:{lon:1.041,lat:51.810};pv.z=1;
   $('pvLoad').hidden=$('pvCh').hidden=$('pvEditHint').hidden=true;
   $('pvPeakRow').hidden=$('pvTimeline').hidden=false;
+  $('pvDryRow').hidden=!!pv.run || !c.grid?.length;
+  $('pvDry').checked=false;$('pvLowRow').hidden=true;
   setText($('pvCreek'),'Exit 50 m estimate · regional view');
   setText($('pvError'),'');
   $('pvTime').max=c.phase.length-1;
   previewTime(pv.run?c.returnIndex:c.start==null?12:48);
 }
 $('pvCreek').onclick=previewCreek;
+$('pvDry').onchange=()=>{
+  if(!pv.creek||pv.run)return;
+  $('pvLowRow').hidden=!$('pvDry').checked;
+  previewTime(pv.creek.index);
+};
+$('pvLow').onchange=e=>{
+  const input=e.target;
+  if(!input.value || !Number.isFinite(+input.value) || +input.value< -2 || +input.value>6)input.value='0';
+  if(pv.creek)previewTime(pv.creek.index);
+};
 $('pvPeak').onchange=e=>{
   const v=+e.target.value;
   if(!pv.creek)return;
@@ -6134,7 +6152,7 @@ function previewMode(run){
   pv.creek=null;
   $('pvCreek').hidden=pv.id!=='brightlingsea';
   setText($('pvCreek'),'50 m estimate · Colne & Flag Creek');
-  $('pvPeakRow').hidden=true;$('pvLoad').hidden=false;
+  $('pvDryRow').hidden=$('pvPeakRow').hidden=true;$('pvLoad').hidden=false;
   pv.run=run;pv.series=null;pv.cell=null;pv.drawn=[];pv.frame=[];
   $('pvModel').hidden=!['brightlingsea','solent'].includes(pv.id);
   $('pvTimeline').hidden=!run;
@@ -6171,14 +6189,15 @@ function drawLevelTrace(){
   const cv=$('pvLevel'),c=cv.getContext('2d');
   c.clearRect(0,0,cv.width,cv.height);
   if(pv.cell==null&&!pv.creek)return;
-  if(pv.creek)pv.series={levels:pv.creek.levels};
+  const scenario=pv.creek?.drying;
+  if(pv.creek)pv.series={levels:scenario?pv.creek.levels.map((_,j)=>SHReplay.colneStage(pv.creek,j,+$('pvLow').value)):pv.creek.levels};
   else if(pv.series?.cell!==pv.cell)pv.series={cell:pv.cell,levels:SHReplay.levelSeries(pv.run,pv.cell)};
   const a=pv.series.levels,valid=a.filter(Number.isFinite);
   if(!valid.length)return;
   const lo=Math.min(...valid),hi=Math.max(...valid),i=+$('pvTime').value;
   const x=j=>96+j*534/(a.length-1),y=v=>hi===lo?46:80-(v-lo)*68/(hi-lo);
   c.font='bold 19px system-ui';c.fillStyle='#dcecf8';
-  const unit=pv.creek&&pv.creek.start==null?'%':'m';
+  const unit=!scenario&&pv.creek&&pv.creek.start==null?'%':'m';
   c.fillText(hi.toFixed(2)+unit,5,22);
   if(hi!==lo)c.fillText(lo.toFixed(2)+unit,5,86);
   c.beginPath();c.strokeStyle='#41c8ff';c.lineWidth=4;
@@ -6196,8 +6215,26 @@ function drawPreviewRun(ctx,X,Y,w,h,span){
   // A tile arriving after Preview opened must replace the shoreline-only
   // solution at the selected time, without moving the slider or the map.
   if(pv.creek && pv.doc?.land && SHReplay.colneGrid){
-    const grid=colneField(pv.doc), c=pv.creek;
-    if(grid.length && grid!==c.grid){
+    const c=pv.creek;
+    c.drying=!pv.run && $('pvDry').checked && !!SHReplay.colneStage;
+    const stage=c.drying?SHReplay.colneStage(c,c.index,+$('pvLow').value):null;
+    const grid=colneField(pv.doc,stage);
+    if(c.drying){
+      c.stage=stage;
+      c.ready=stage!=null && grid.stage===stage;
+      if(!c.ready)pv.frame=[];
+      else{
+        const dx=50/111195/Math.cos(51.805*Math.PI/180),dy=50/111195;
+        const width=Math.abs(X(dx)-X(0)),height=Math.abs(Y(dy)-Y(0));
+        ctx.save();
+        for(const [cells,colour] of [[grid.exposed,'rgba(230,164,77,.56)'],[grid.unknown,'rgba(153,158,173,.45)']]){
+          ctx.fillStyle=colour;
+          for(const p of cells)ctx.fillRect(X(p.lon-dx/2),Y(p.lat+dy/2),width,height);
+        }
+        ctx.restore();
+      }
+    }
+    if((!c.drying||c.ready) && grid!==c.grid){
       c.route=c.grid=grid;
       pv.frame=SHReplay.creekFrame(grid,c.phase[c.index],c.peak);
     }
@@ -6217,6 +6254,13 @@ function drawPreviewRun(ctx,X,Y,w,h,span){
     setText($('pvNote'),(c.grid?.length?(c.grid.some(p=>p.weighted)?'50 m grid · depth weighted where available, fixed 2 m reference above chart datum. ':'50 m grid · shoreline only. '):'Flag Creek route estimate. ')+'Assumed reference rate, no local lag or drying check. '+
       (c.start==null?'Illustration only, no forecast available. ':pv.run?'Clacton boundary slope, not SCHISM output. ':'Height relative to the lowest reference low around this window. ')+
       'Not for navigation.');
+    if(c.drying){
+      const status=c.stage==null?'No usable height for this time':!c.ready?'Waiting for usable depths':
+        'Scenario · '+c.stage.toFixed(1)+' m above chart datum · '+direction;
+      setText($('pvRead'),status);
+      setText($('pvNote'),(c.start==null?'Example with a 4 m range. ':'Forecast height changes applied to your assumed low. ')+
+        'Amber = exposed · grey = missing depth. Arrows require a water path to the southern outlet. No local lag. Not for navigation.');
+    }
     drawLevelTrace();
     return;
   }
