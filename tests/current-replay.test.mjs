@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=name=>readFileSync(new URL('../app/'+name,import.meta.url),'utf8');
 const script=read('currents.js');
-const {replayPack,replayFrame}=Function(script.split('// View only.')[0]+';return {replayPack,replayFrame}')();
+const {replayPack,replayFrame}=Function(read('current-data.js')+';return SHReplay')();
 function fixture(){
   const encode=a=>{const b=Buffer.alloc(a.length*2);a.forEach((n,i)=>b.writeInt16LE(n,2*i));return b.toString('base64')};
   return {schema:'sailhack-replay-1',frames:[encode([100,-50]),encode([-100,50])],points:[[1,51]],
