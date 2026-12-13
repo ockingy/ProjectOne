@@ -24,6 +24,7 @@ input{width:100%;accent-color:#35cefb;margin:12px 0}
 #when{font-size:18px;font-weight:bold;display:block;margin-top:5px}
 #read{padding:12px;background:#071929;border-radius:10px;line-height:1.7}
 #read b{color:#61eadb}#read b:last-of-type{color:#ffc576}
+#chart{display:block;width:100%;height:108px;cursor:crosshair;background:#071929;border-radius:10px;margin:8px 0}
 p,footer,small{color:#bed0dd;font:13px/1.45 system-ui}p{margin:7px 0 10px}hr{border:0;border-top:1px solid #29516d;margin:13px 0}
 #risk{color:#ffd29a}footer{font-size:12px;margin-top:10px}
 #legend{margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
@@ -44,15 +45,17 @@ i{width:12px;height:11px;display:inline-block;border-radius:2px;margin-right:4px
 <input type="range" id="time" min="0" max="112" value="80" aria-label="Simulation time">
 <div class="row"><button id="back">−1 hr</button><button id="play">Play</button><button id="next">+1 hr</button></div>
 <p id="range"></p>
-<div class="row" id="cycles"><button id="smaller">Smaller tide</button><button id="larger">Larger tide</button></div>
+<div id="cycles"><small id="cycleTitle"></small>
+<div class="row"><button id="smaller">Smaller tide</button><button id="larger">Larger tide</button></div></div>
 <p id="forcing"></p><hr>
 <b>Compare two cells</b><p>Tap two arrows for speed and true direction. A third tap starts again.</p>
 <div id="read"></div>
+<div id="history" hidden><canvas id="chart" aria-label="Selected speeds over the run"></canvas><small>Knots over the replay. Tap the graph to jump. Gaps have no supported value.</small></div>
 <hr><b>Depth-averaged velocity</b>
 <p>Longer arrows mean faster flow. Dots indicate speeds below 0.05 kn. Blank areas have no displayed estimate.</p>
 <strong>Research use only</strong><p id="risk"></p>
 </aside></article>
-<footer>Local Ubuntu SCHISM v5.11 · 50 m triangular grid · Tide gauges from Environment Agency flood monitoring, Open Government Licence v3.0. © Environment Agency copyright and/or database right 2019. All rights reserved. EA SurfZone 2019, including older surveys and filled gaps. Data/image courtesy of the Channel Coastal Observatory. Data available under New Forest District Council. © OpenStreetMap contributors. Reference wind is illustrative.</footer>
+<footer>Local Ubuntu SCHISM v5.11 · Tide gauges from Environment Agency flood monitoring, Open Government Licence v3.0. © Environment Agency copyright and/or database right 2019. All rights reserved. EA SurfZone 2019, including older surveys and filled gaps. Data/image courtesy of the Channel Coastal Observatory. Data available under New Forest District Council. © OpenStreetMap contributors. Reference wind is illustrative.</footer>
 </main>
 <script type="application/json" id="payload">APP_DATA</script>
 <script>APP_SCRIPT</script></html>

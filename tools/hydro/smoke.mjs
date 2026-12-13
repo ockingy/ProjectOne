@@ -17,7 +17,7 @@ const path=new Proxy({},{get:()=>noop});
 if(process.argv[2].endsWith('SailHack-Local.html')){
   assert(!/demoField|forecastAt|drawGuides/.test(script));
   const load=new Function('document','window','location','Image','Path2D',script+
-    ';return {records,choose,update,value,get:()=>shown,replay,areas}');
+    ';return {records,choose,update,value,get:()=>shown,replay,areas,refresh,select:(a,b)=>{pins=[a,b];refresh()}}');
   const app=load(doc,{addEventListener:noop},{hash:''},class {},function(){return path});
   for(const record of app.records){
     app.choose(record.doc.id);
@@ -35,6 +35,15 @@ if(process.argv[2].endsWith('SailHack-Local.html')){
         }
       }
       assert(total>0);
+      app.update(Math.min(56,run.data.length-1));
+      const points=app.get();
+      assert(points.length>2);
+      app.select(points[0].i,points[1].i);
+      assert.match(elem('read').innerHTML,/Speed difference/);
+      elem('chart').onclick({offsetX:32});
+      assert.equal(elem('time').value,0);
+      elem('chart').onclick({offsetX:740});
+      assert.equal(elem('time').value,run.data.length-1);
       console.log(run.venue,run.start,run.data.length,'frames,',total,'displayed speeds verified');
     }
     for(const id of ['fine','coarse','back','next','labels','marks','bed'])elem(id).onclick();

@@ -3,18 +3,52 @@ const S={contrast:false},W={dir:225},D2R=Math.PI/180,deg=n=>Math.round(n)+'°',b
 const cv=$('pvCanvas'),lay=k=>k==='places',detOf=()=>current.detail,riverMode=()=>false;
 const areas={
   brightlingsea:[['Colne & harbour',51.8,1.011,3120],['Estuary',51.802,1.008,5750],['Harbour entrance',51.802,1.015,1150],['Upper Colne',51.826,.981,3200],['Flag Creek',51.807,1.047,1900]],
-  solent:[['Central Solent',50.777,-1.239,4300],['Bramble Bank',50.793,-1.27,2200],['Eastern Solent',50.77,-1.163,3200]]
+  solent:[['Central channel',50.77,-1.207,4300],['Western section',50.784,-1.235,2200],['Eastern section',50.755,-1.165,3200]]
 };
 let current,pvInv,sbDefer,sbCov,bed=true,level=0,marks=false,labels=true,spacing=100;
 let timer,run,data,shown=[],pins=[],index=80;
 const date=t=>new Date(t).toISOString().slice(5,16).replace(/12-(\d+)T/,'$1 Dec · ');
 const at=i=>Date.parse(run.start)+i*900000;
-function value(i){
+function value(i,frame=data){
   const offset=i*8;
-  if(data.getInt16(offset,true)===-32768)return null;
-  const east=data.getInt16(offset,true)/1000,north=data.getInt16(offset+2,true)/1000;
+  if(frame.getInt16(offset,true)===-32768)return null;
+  const east=frame.getInt16(offset,true)/1000,north=frame.getInt16(offset+2,true)/1000;
   const speed=Math.hypot(east,north)*3600/1852;
-  return {speed,angle:Math.atan2(east,north),eta:data.getInt16(offset+4,true)/1000,depth:data.getInt16(offset+6,true)/100};
+  return {speed,angle:Math.atan2(east,north),eta:frame.getInt16(offset+4,true)/1000,depth:frame.getInt16(offset+6,true)/100};
+}
+let series=[],seriesKey='';
+function decode(encoded){return new DataView(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)).buffer)}
+function historyPlot(){
+  $('history').hidden=!pins.length;
+  if(!pins.length)return;
+  const key=run.venue+run.start+pins.join(',');
+  if(key!==seriesKey){
+    series=run.data.map(encoded=>{
+      const f=decode(encoded);
+      return pins.map(i=>value(i,f)?.speed??null);
+    });
+    seriesKey=key;
+  }
+  const chart=$('chart'),w=chart.clientWidth,h=chart.clientHeight,d=window.devicePixelRatio||1;
+  chart.width=w*d;chart.height=h*d;
+  const ctx=chart.getContext('2d'),max=Math.max(1,Math.ceil(Math.max(...series.flat())));
+  const x=i=>32+(w-42)*i/(series.length-1),y=v=>h-15-(h-29)*v/max;
+  ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#bfcedb';ctx.font='11px system-ui';
+  for(const v of [0,max/2,max]){
+    ctx.fillText(String(v),6,y(v)+3);ctx.fillStyle='#254660';
+    ctx.fillRect(32,y(v),w-42,1);ctx.fillStyle='#bfcedb';
+  }
+  pins.forEach((_,j)=>{
+    ctx.beginPath();ctx.strokeStyle=j?'#ffca60':'#61eadb';ctx.lineWidth=2;
+    series.forEach((r,i)=>{
+      if(r[j]===null)return;
+      if(i&&series[i-1][j]!==null)ctx.lineTo(x(i),y(r[j]));
+      else ctx.moveTo(x(i),y(r[j]));
+    });
+    ctx.stroke();
+  });
+  ctx.fillStyle='white';ctx.fillRect(x(index),5,1,h-10);
+  chart.onclick=e=>{stop();update(Math.round((e.offsetX-32)/(w-42)*(series.length-1)))};
 }
 function reading(i){
   const v=value(i);
@@ -25,9 +59,9 @@ function reading(i){
 }
 function drawHydroCurrents(ctx,X,Y,w,h){
   shown=[];
-  const factor=Math.max(spacing/50,Math.ceil(10*111195/(pv.k0*pv.z*50)));
-  const stride=spacing===100?Math.ceil(factor/2)*2:factor;
-  const pitch=50*stride*pv.k0*pv.z/111195;
+  const tick=Math.max(run.step,spacing);
+  const stride=Math.ceil(10*111195/(pv.k0*pv.z*tick))*tick/run.step;
+  const pitch=run.step*stride*pv.k0*pv.z/111195;
   ctx.save();ctx.lineJoin=ctx.lineCap='round';ctx.font='bold 10px system-ui';
   ctx.textAlign='center';ctx.textBaseline='middle';
   for(let i=0;i<run.points.length;i++){
@@ -73,7 +107,7 @@ function drawHydroCurrents(ctx,X,Y,w,h){
   const bar=[1,2,5,10,20,50,100,200,500,1000,2000,5000,10000].filter(m=>m/mpp<88).pop()||1;
   ctx.fillStyle='white';ctx.textAlign='left';ctx.fillRect(10,h-10,bar/mpp,2);
   ctx.fillText(bar>=1000?bar/1000+' km':bar+' m',10,h-19);ctx.restore();
-  $('counts').textContent=shown.length?shown.length+' displayed · '+stride*50+' m spacing · 50 m model cells'+(stride*50>spacing?' · zoom in for selected spacing':''):'No connected wet model cells displayed here. Try zooming out.';
+  $('counts').textContent=shown.length?shown.length+' displayed · '+stride*run.step+' m spacing · '+run.step+' m model cells'+(stride*run.step>spacing?' · zoom in for selected spacing':''):'No connected wet model cells displayed here. Try zooming out.';
 }
 function refresh(){
   pv.doc={...current.doc,buoys:marks?current.doc.buoys:[],demo:null};
@@ -85,13 +119,14 @@ function refresh(){
   $('legend').innerHTML=bed?'Static bed at 0 m ODN '+['Unknown','Above datum','0–2 m','2–5 m','5–10 m','Over 10 m'].map((t,i)=>'<span><i style="background:'+colors[i]+'"></i>'+t+'</span>').join(''):'Survey shading off';
   $('read').innerHTML=pins.map((i,n)=>'<b>'+'AB'[n]+'</b> '+reading(i)).join('<br>')||'Tap an arrow to inspect it.';
   if(pins.length===2){
-    const [a,b]=pins.map(value);
+    const [a,b]=pins.map(i=>value(i));
     if(a&&b)$('read').innerHTML+='<hr>Speed difference '+Math.abs(a.speed-b.speed).toFixed(2)+' kn';
   }
+  historyPlot();
 }
 function update(i){
   index=Math.min(run.data.length-1,Math.max(0,i));$('time').value=index;
-  data=new DataView(Uint8Array.from(atob(run.data[index]),c=>c.charCodeAt(0)).buffer);
+  data=decode(run.data[index]);
   $('when').textContent=date(at(index))+' GMT';
   $('stamp').textContent=date(at(index))+' · Experimental';
   $('back').disabled=index===0;$('next').disabled=index===run.data.length-1;
@@ -113,9 +148,21 @@ function frame(){
 }
 function choose(id){
   current=records.find(r=>r.doc.id===id);pv.id=id;
+  spacing=Math.max(spacing,current.large.step);
+  $('fine').disabled=current.large.step>50;
   $('area').innerHTML=areas[id].map(([name],i)=>'<option value="'+i+'">'+name+'</option>').join('');
   $('area').value='0';$('cycles').hidden=!current.small;
-  $('risk').textContent=id==='brightlingsea'?'The Colne Barrier water-level check failed. The creek survey has gaps. No reliable Flag Creek flow. Clacton levels drive an artificial southern boundary.':'Only a central and eastern Solent cut. Artificial boundaries at both ends. Through-flow and local timing have not been verified.';
+  if(current.small){
+    $('cycleTitle').textContent=(id==='solent'?'Portsmouth':'Clacton')+' range over each replay · dates change, clock time stays fixed';
+    const range=r=>{
+      const levels=r.levels.map(row=>row[0]);
+      return (Math.max(...levels)-Math.min(...levels)).toFixed(2)+' m';
+    };
+    $('smaller').textContent='3–4 Dec · '+range(current.small);
+    $('larger').textContent='11–12 Dec · '+range(current.large);
+  }
+  $('risk').textContent=id==='brightlingsea'?'The Colne Barrier water-level check failed. Local speed spikes remain unexplained. No reliable Flag Creek flow. Clacton levels drive an artificial southern boundary.':'Central and eastern Solent section only. Extra friction near artificial boundaries can change through-flow. Speed and timing have not been verified.';
+  index=id==='solent'?Math.min(46,current.large.data.length-1):80;
   replay(current.large);frame();
 }
 $('brightlingsea').onclick=()=>choose('brightlingsea');

@@ -119,7 +119,7 @@ writeFileSync(resolve(root,'SailHack-Target.html'),html
 if(existsSync(resolve(root,'preview-check/b40.json'))){
   function experiment(id,name){
     const r=local('preview-check/'+name);
-    if(r.venue!==id||r.step!==50||r.seconds!==900||!Number.isFinite(Date.parse(r.start))||
+    if(r.venue!==id||![50,100].includes(r.step)||r.seconds!==900||!Number.isFinite(Date.parse(r.start))||
        !r.points.length||!r.points.every(p=>p.length===4&&p.every(Number.isFinite))||
        !r.data.length||r.data.length!==r.levels.length||
        r.data.some(frame=>Buffer.from(frame,'base64').length!==8*r.points.length)||
@@ -127,10 +127,11 @@ if(existsSync(resolve(root,'preview-check/b40.json'))){
     return r;
   }
   const active=venues.slice(0,2).flatMap(({doc,detail,grid,knots},i)=>{
-    const prefix=i?'s':'b';
+    const prefix=i?'sx':'b';
     if(!existsSync(resolve(root,'preview-check/'+prefix+'40.json')))return [];
     const large=experiment(doc.id,prefix+'40');
     const small=existsSync(resolve(root,'preview-check/'+prefix+'small.json'))?experiment(doc.id,prefix+'small'):null;
+    if(small&&(small.step!==large.step||small.data.length!==large.data.length))throw Error('Mismatched replay grids');
     return [{doc,detail,grid,knots,large,small}];
   });
   const preview=here('preview.js');

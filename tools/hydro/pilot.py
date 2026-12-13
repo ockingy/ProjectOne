@@ -6,6 +6,7 @@ import re
 import shutil
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import cKDTree
 from hydro_schism_check import require
 
 ROOT = Path.home()/"sailhack-hydro"
@@ -35,9 +36,9 @@ def largest(mask):
     return labels == 1+np.argmax(np.bincount(labels.ravel())[1:])
 
 
-def mesh(venue, step):
+def mesh(venue, step, strait=False):
     g = np.load(PILOT/(venue+".npz"))
-    l, b, r, t = BOX[venue]
+    l, b, r, t = (453000, 91500, 461000, 103500) if strait else BOX[venue]
     xs, ys = np.arange(l, r+1, step), np.arange(b, t+1, step)
     x, y = np.meshgrid(xs, ys)
     i, j = (y-int(g["y"]))//10, (x-int(g["x"]))//10
@@ -97,7 +98,7 @@ def borders(nodes, tri, venue):
     if venue == "brightlingsea":
         masks = [("E24861", (y==213000)&(x>606000)&(x<609600))]
     else:
-        masks = [("E15040",x==450000), ("E71839",x==462000)]
+        masks = [("E15040",x==x.min()), ("E71839",x==x.max())]
     openings = {}
     for station, mask in masks:
         valid = mask & (d>2.25)
@@ -121,7 +122,8 @@ def borders(nodes, tri, venue):
 def build(args):
     folder = PILOT/args.name
     require(folder.parent==PILOT and not folder.exists(), "new run directory required")
-    nodes, faces = mesh(args.venue, args.step)
+    require(not args.strait or args.venue=="solent", "strait only for Solent")
+    nodes, faces = mesh(args.venue, args.step, args.strait)
     ocean, land = borders(nodes, faces, args.venue)
     start = START-np.timedelta64(8 if args.small else 0,"D")
     day = 3 if args.small else 11
@@ -140,12 +142,16 @@ def build(args):
     param = (template/"param.nml").read_text()
     for key,val in dict(start_year=2026,start_month=12,start_day=day,start_hour=4,utc_start=0,
                         rnday=args.hours/24,dt=dt,nspool=900//dt,ihfskip=steps,ic_elev=0,
-                        dramp=.08,h0=.05,dtb_max=dt,dtb_min=1,ishapiro=1,indvel=0,
-                        coricoef=.000114,rtol0=1e-9).items():
+                        dramp=.08,h0=.05,dtb_max=dt,dtb_min=1,ishapiro=int(not args.average),indvel=int(args.average),
+                        thetai=1.0 if args.damped else .55,ihorcon=1 if args.damped else 0,hvis_coef0=.08 if args.damped else .025,coricoef=.000114,rtol0=1e-9).items():
         param, count = re.subn(r"(?m)^  "+key+r" *=.*", f"  {key} = {val}", param)
         require(count==1,key)
     (folder/"param.nml").write_text(param)
-    for name, z in [("hgrid",nodes[:,2]),("drag",np.full(n,.0025))]:
+    drag = np.full(n,.0025)
+    if args.sponge:
+        distance = cKDTree(nodes[np.concatenate([p for _,p in ocean]),:2]).query(nodes[:,:2])[0]
+        drag += .06*np.maximum(0,1-distance/1000)**2
+    for name, z in [("hgrid",nodes[:,2]),("drag",drag)]:
         with (folder/(name+".gr3")).open("w") as f:
             print("Experimental BNG ODN",file=f)
             print(ne,n,file=f)
@@ -167,7 +173,8 @@ def build(args):
     series *= np.sin(np.minimum(sec/7200,1)*np.pi/2)[:,None]**2
     np.savetxt(folder/"elev.th",np.column_stack((sec,series)),fmt="%.6f")
     np.savez(folder/"grid.npz",nodes=nodes,faces=faces,venue=args.venue,step=args.step,
-             hours=args.hours,dt=dt,start=start,open_nodes=np.concatenate([p for _,p in ocean]))
+             hours=args.hours,dt=dt,start=start,sponge=args.sponge,
+             open_nodes=np.concatenate([p for _,p in ocean]))
 
 
 if __name__=="__main__":
@@ -179,4 +186,8 @@ if __name__=="__main__":
     p.add_argument("--step",type=int,choices=[50,100],default=50)
     p.add_argument("--dt",type=int,default=30)
     p.add_argument("--small",action="store_true")
+    p.add_argument("--damped",action="store_true")
+    p.add_argument("--average",action="store_true")
+    p.add_argument("--sponge",action="store_true")
+    p.add_argument("--strait",action="store_true")
     build(p.parse_args())

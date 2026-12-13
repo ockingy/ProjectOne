@@ -4,13 +4,13 @@
 
 ## Results and limitations
 
-Both four-rank SCHISM v5.11 OLDIO cases completed a 1 h start check and a 40 h historical run. Start 11 December 2026 04:00 UTC, 30 s step, output every 900 s. Brightlingsea has 18,816 nodes and 35,170 triangles. The central/eastern Solent cut has 19,611 nodes and 38,288 triangles. This experiment uses 50 m square spacing with triangular faces in British National Grid and no variable refinement. At this spacing narrow channels and sills can be lost. Survey input uses complete 10 m blocks of original EA SurfZone elevations followed by a 20 m mean around each node. No elevations were added in gaps. Existing source infill and lidar limitations apply.
+Both initial four-rank SCHISM v5.11 OLDIO cases completed a 1 h start check and a 40 h historical run. Start 11 December 2026 04:00 UTC, 30 s step, output every 900 s. Brightlingsea has 18,816 nodes and 35,170 triangles. The rejected original central/eastern Solent cut has 19,611 nodes and 38,288 triangles. The initial experiment uses 50 m square spacing with triangular faces in British National Grid and no variable refinement. At this spacing narrow channels and sills can be lost. Survey input uses complete 10 m blocks of original EA SurfZone elevations followed by a 20 m mean around each node. No elevations were added in gaps. Existing source infill and lidar limitations apply.
 
 The Brightlingsea opening uses EA Clacton Pier E24861 recorded heights as a proxy across a southern cut. The Solent cuts use Cowes E15040 in the west and Portsmouth E71839 in the east. All feeds report mAOD, assumed consistent with the local ODN surveys. No chart datum offsets. Station locations differ from boundary positions. Observations include residuals, 15 minute means at Portsmouth and instantaneous samples elsewhere. Openings use the longest continuous section deeper than 2.25 m on each selected cut. Other edges are closed, including artificial upstream limits and survey gaps. No river discharge, wind forcing, verified offshore transports or calibration. Drag coefficient 0.0025 and constant Coriolis 0.000114 per second are trial assumptions. Smooth startup over two hours in addition to the engine ramp. Excluding 12 h does not establish spin-up convergence.
 
 Brightlingsea export has 113 frames through 12 December 20:00 UTC. There were 4,384 distinct displayed cells, 1,627 to 4,379 per frame. Peak retained speed 5.01 m/s needs investigation. At the nearest mesh node deeper than 1 m to the Colne Barrier gauge E24323 (29 m away), the 113 paired levels had +1.64 m mean bias, 1.92 m RMS error and correlation −0.020. This failed check could involve disconnected wet areas, gauge representativeness and the artificial upstream closure. Investigate these separately. No current validation. No eligible cells within 300 m of the upper creek checks at 1.040/51.806, 1.055/51.810 and 1.064/51.815. Do not span these gaps with drawn currents.
 
-SailHack-Local.html reuses the client map. Arrows show volume-weighted depth means from native SCHISM output. For each 50 m footprint require both wet elements, wet vertices deeper than 5 cm and four-neighbour connection to the opening through fully supported squares. Exclude mapped land centres, a 200 m strip at outer coordinate limits and 500 m near open nodes. Convert grid directions using geodesic grid north. Retain signed components to 1 mm/s and separate missing sentinel. The 100 m button subsamples 50 m centres. Zoom may thin further. The background shows bed relative to static zero ODN. Model level and mean depth appear on cell selection. The mocked canvas test checked 44,656 displayed speeds across all Brightlingsea frames against the exported vectors. No claim of field accuracy or browser visual acceptance.
+SailHack-Local.html reuses the client map. Arrows show volume-weighted depth means from native SCHISM output. For each 50 m footprint require both wet elements, wet vertices deeper than 5 cm and four-neighbour connection to the opening through fully supported squares. Exclude mapped land centres, a 200 m strip at outer coordinate limits and 500 m near open nodes. Convert grid directions using geodesic grid north. Retain signed components to 1 mm/s and separate missing sentinel. The 100 m button subsamples 50 m centres. Zoom may thin further. The background shows bed relative to static zero ODN. Model level and mean depth appear on cell selection. The mocked canvas test checked 578,574 displayed speeds across four runs against the exported vectors. No claim of field accuracy or browser visual acceptance.
 
 ## Reproduction
 
@@ -20,7 +20,7 @@ From the parent workspace use the same pinned Ubuntu dependencies, private input
     export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
     python3 Hydro85/tools/hydro/pilot_survey.py ~/sailhack-hydro/pilot90
     python3 Hydro85/tools/hydro/pilot.py brightlingsea b40 --hours 40
-    python3 Hydro85/tools/hydro/pilot.py solent s40 --hours 40
+    python3 Hydro85/tools/hydro/pilot.py brightlingsea bsmall --hours 40
 
 Only for new cases, enter each generated folder under ~/sailhack-hydro/pilot90 and run the following. Existing output directories must be preserved.
 
@@ -29,9 +29,43 @@ Only for new cases, enter each generated folder under ~/sailhack-hydro/pilot90 a
 Return to the workspace. Existing completed runs can be exported without re-running the model.
 
     python3 Hydro85/tools/hydro/pilot_export.py b40 preview-check/b40.json
-    python3 Hydro85/tools/hydro/pilot_export.py s40 preview-check/s40.json
+    python3 Hydro85/tools/hydro/pilot_export.py bsmall preview-check/bsmall.json
     cd Hydro85
     node tools/hydro/build.mjs
     node tools/hydro/smoke.mjs ../SailHack-Local.html
 
-The builder enables Solent only if the separate export exists. The optional --small switch prepares 3–4 December sensitivity inputs. Those runs have not been verified. No current-time or astronomical playback is supported. Resolve survey gaps, boundary selection, numerical convergence, native volume and transport checks, independent level and current errors, and regional rights before release.
+The builder enables Solent only with the separate sx40 export described below. The --small switch selects 3–4 December inputs. Use bsmall as the Brightlingsea case and bsmall.json as the separate pack. No current-time or astronomical playback is supported. Resolve survey gaps, boundary selection, numerical convergence, native volume and transport checks, independent level and current errors, and regional rights before release.
+
+## Smaller range and sensitivity tests
+
+The 3–4 December Brightlingsea run used the identical mesh, 04:00 GMT start on 3 December, 40 h duration and 12 h discard. This requires the corresponding E24861 and E24323 inputs. The Clacton range in the retained interval is 3.385 m versus 3.806 m for 11–12 December. These are observed ranges including residuals. The date switch keeps clock time and does not synchronise tidal phase. There were 4,355 distinct eligible cells, 1,579 to 4,352 per frame, with a peak speed of 5.51 m/s. The comparison node at the Colne Barrier remained dry in the exported interval. The same three Flag Creek checks had zero support.
+
+Run node tools/hydro/pilot-check.mjs ../preview-check/b40.json ../hydro-tides-local.json from the research checkout, and repeat with bsmall.json. This uses the nearest continuously supported cell within 75 m of each fixed test point. It locates water-level extrema inside a ±4-frame window around each printed event with an hour of context on both sides, rejecting edge peaks. At the lower Colne test point near 1.01 E, 51.80 N, the model was early by 22, 13, 22 and 18 minutes on 11–12 December, and by 10, 11, 20 and 2 minutes on 3–4 December. This is a timing diagnostic against predictions at another position. No timing corrections are applied. Current speed, direction, reversal and cross-channel gradients lack independent validation.
+
+The initial Solent case s40 used the original cut and reached the velocity limit near its western endpoint. Exclude it from playback. A 4 h damped test sd4 (fully implicit elevation and viscosity coefficient 0.08) and a separate nodal averaging test sa4 also reached 10 m/s. A 3 h averaging case sa10 with a 10 s step peaked at 1.43 m/s. A revised cut across the strait (BNG easting 453000–461000, northing 91500–103500) moves the ends towards shallow banks. Case ss4 used averaging with 20 s steps for 4 h and reached 5.79 m/s at the western boundary. These comparisons change several variables and cannot establish convergence. Preserve all failed cases.
+
+| Run | Wall seconds | CPU | GNU time peak RSS KiB | Output directory |
+|---|---:|---:|---:|---:|
+| b40 | 164.89 | 399% | 124744 | 143 MiB |
+| bsmall | 186.50 | four ranks | 124432 | 137 MiB |
+| s40 rejected | 291.07 | 399% | 129292 | 188 MiB |
+
+## Solent result included in the replay
+
+The revised 50 m case ss30 with a 15 s timestep, nodal averaging, viscosity and fully implicit elevation still reached the velocity threshold at 56,700 s, so the exporter rejected it. It took 528.30 s, 399% CPU and 130,300 KiB peak RSS. Neither rejected Solent run is loaded into the app.
+
+The private Solent replay uses a **100 m** mesh on the revised cut. The sx4 four-hour startup test peaked at 0.81 m/s. The two 40 h experiments sx40 and sxsmall each have 6,235 nodes and 11,974 triangles, with a 20 s step, nodal averaging, fully implicit elevation and Laplacian viscosity coefficient 0.08. A trial drag increment of 0.06 times the squared fraction of the first kilometre remaining from the nearest open node damps boundary instabilities. Exclude centres within 1,100 m of these nodes. Damping can affect the entire solution. The Cowes and Portsmouth stage differences are proxies applied to artificial sections at other locations. No independent current observations, mass balance, reflection or convergence acceptance. Numerical survival is insufficient for racing predictions.
+
+Both cases produced 113 frames on 3,916 unique cells each. The larger range case retained 3,670–3,916 cells per frame and reached 1.11 m/s, the smaller 3,706–3,916 and 1.07 m/s. Runtime 139.02 and 138.98 s respectively at 399% CPU. GNU time peak RSS 72,440 and 72,140 KiB. Each output directory used 64 MiB.
+
+Use the same baseline environment as above with the two matching sets of EA gauge readings. Generate these two inputs and execute the solver as above from each new folder.
+
+    python3 Hydro85/tools/hydro/pilot.py solent sx40 --hours 40 --step 100 --dt 20 --strait --average --damped --sponge
+    python3 Hydro85/tools/hydro/pilot.py solent sxsmall --hours 40 --step 100 --dt 20 --strait --average --damped --sponge --small
+
+After completion run from the parent workspace before building the HTML.
+
+    python3 Hydro85/tools/hydro/pilot_export.py sx40 preview-check/sx40.json
+    python3 Hydro85/tools/hydro/pilot_export.py sxsmall preview-check/sxsmall.json
+
+The local review file is separate from SailHack-Target.html, which is still a design demonstration. The local replay contains no fictional vectors or coarse fallback. All 98 Ubuntu research tests passed. The app check used a mocked canvas and DOM. The in-app browser policy prevented direct visual verification of the file URL.

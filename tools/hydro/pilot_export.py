@@ -40,13 +40,13 @@ def export(folder, client, target, src):
     start = g["start"][()] if "start" in g else START
     nodes, faces = g["nodes"], g["faces"]
     step, venue, hours = int(g["step"]), str(g["venue"]), int(g["hours"])
-    require(step == 50 and hours >= 24, "requires 50 m spinup and playback")
+    require(step in (50,100) and hours >= 24, "requires spinup and playback")
     times = np.arange(900, hours*3600+1, 900)
     centres, idx, ci, wt, complete, fi, nf = groups(nodes[:, :2], faces, step)
     require(nf == len(faces) and np.all(np.bincount(ci,minlength=len(complete))[complete]==2), "square mesh")
     ij = np.rint((centres-centres.min(0))/step).astype(int)
     distance = cKDTree(nodes[g["open_nodes"],:2]).query(centres)[0]
-    seeds = distance < 40
+    seeds = distance < .8*step
     require(seeds.any(), "no opening")
     ll, c, s = projection(centres)
     doc = json.loads((client/"venues"/(venue+".json")).read_text())
@@ -56,7 +56,7 @@ def export(folder, client, target, src):
         sh.prepare(p)
         water &= ~sh.intersects_xy(p,*ll.T)
     interior = (centres > nodes[:,:2].min(0)+200).all(1) & (centres < nodes[:,:2].max(0)-200).all(1)
-    eligible = complete & water & interior & (distance>500)
+    eligible = complete & water & interior & (distance>(1100 if "sponge" in g and g["sponge"] else 500))
     def mean(a):
         return np.bincount(ci,(a[idx]*wt).sum(1),minlength=len(ij))/step**2
     frames_out, checks, peaks, extent = [], [], [], []
@@ -69,7 +69,8 @@ def export(folder, client, target, src):
         print("Colne comparison node",nodes[compare], "distance", np.linalg.norm(nodes[compare,:2]-obs_xy))
     boundary = np.loadtxt(folder/"elev.th")
     for t, eta, uv, wet, fw in frames(out,len(nodes),times,4,elements=nf):
-        require(np.max(abs(eta[wet]))<6 and np.max(abs(uv[wet]))<9.99, "unstable output")
+        require(np.max(abs(eta[wet]))<6 and np.max(np.linalg.norm(uv[wet],axis=1))<9.99,
+                f"unstable output at {t} s")
         if t < 12*3600:
             continue
         if venue=="brightlingsea" and wet[compare]:
@@ -96,7 +97,9 @@ def export(folder, client, target, src):
     if checks:
         a,b = np.array(checks).T
         print("stage n, bias, rmse, corr",len(a),np.mean(a-b),np.sqrt(np.mean((a-b)**2)),np.corrcoef(a,b)[0,1])
-    for lo,la in [(1.01,51.8),(1.04,51.806),(1.055,51.81),(1.064,51.815),(.984,51.82)] if checks else [(-1.27,50.78)]:
+    elif venue=="brightlingsea":
+        print("No wet comparison samples at Colne Barrier")
+    for lo,la in [(1.01,51.8),(1.04,51.806),(1.055,51.81),(1.064,51.815),(.984,51.82)] if venue=="brightlingsea" else [(-1.207,50.77),(-1.235,50.784),(-1.165,50.755)]:
         nearby = used & (np.hypot((ll[:,0]-lo)*.62,ll[:,1]-la)*111195<300)
         counts = [(b[nearby,0]!=-32768).sum() for b in frames_out]
         print(lo,la,"300m range",min(counts),max(counts))
