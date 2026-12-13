@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-G7T9ga7RWaBNYYUYXZkgkC/jfho7gPz7YFtBKJXofNw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-HqLkrHn0dQFXXSb8xR68buxh20zBXdIrvxCN1fljB5c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -620,6 +620,10 @@ html.signed #gate{display:none}
   <div class="card">
     <h2>Tide<button class="q" aria-label="Help">?</button></h2>
     <div class="big-read"><span id="tideArrow" style="display:inline-block;transition:transform .2s">↑</span> <span id="tideRead">OFF</span></div>
+    <a href="currents.html" target="_blank" rel="noopener" class="wide-btn" style="display:block;text-align:center;color:var(--accent);padding:10px">CURRENT REPLAY · Open local pack ↗</a>
+    <label class="sw">Water track preview<input id="waterTrack" autocomplete="off" type="checkbox" aria-describedby="waterHelp"></label>
+    <div id="waterHelp">Uses the AUTO tide estimate at the boat for both straight laylines. Boat icon shows estimated course through water, which can differ from bow heading due to leeway. COG marks GPS track. Start calculations stay unchanged.</div>
+    <div id="waterStatus" class="mid-read" style="font-size:15px"></div>
     <div class="mid-read" id="tideSub" style="font-size:16px"></div>
     <div class="adm-credit adm-live" hidden></div>
     <div class="grid3" style="margin-top:6px">
@@ -1298,6 +1302,27 @@ function tideVecLeg(a, b){
   return {x:rate*Math.sin(dir), y:rate*Math.cos(dir)};
 }
 function tideVec(){ const t = tideNow(); if (!t || !t.rate) return {x:0, y:0}; const r = t.rate*0.514444; return {x:r*Math.sin(t.set*D2R), y:r*Math.cos(t.set*D2R)}; }
+/* water-track:begin */
+function trackEstimate(f, velocity, stamp, tide, now){
+  if (!f || ![f.lat,f.lon,f.t,f.acc,velocity.x,velocity.y].every(Number.isFinite) ||
+      Math.abs(f.lat)>90 || Math.abs(f.lon)>180 || f.acc<0 || f.acc>25 ||
+      stamp!==f.t || now<f.t || now-f.t>=5000) return {reason:'Waiting for accurate GPS and speed'};
+  if (!tide || tide.fallback || !Number.isFinite(tide.set) || !Number.isFinite(tide.rate) || tide.rate<=0)
+    return {reason:'No local AUTO stream or slack water'};
+  const r=tide.rate*0.514444, current={x:r*Math.sin(tide.set*D2R),y:r*Math.cos(tide.set*D2R)};
+  const water={x:velocity.x-current.x,y:velocity.y-current.y};
+  const speed=Math.hypot(velocity.x,velocity.y);
+  if (speed<=0.5 || Math.hypot(water.x,water.y)<=0.5) return {reason:'Speed too low for course'};
+  return {current,water,ground:{x:velocity.x/speed,y:velocity.y/speed},
+          gps:brgOf(velocity.x,velocity.y),course:brgOf(water.x,water.y)};
+}
+function waterPreview(){
+  if (!$('waterTrack').checked) return null;
+  if (!TD.on || TD.mode!=='auto') return {reason:'Select AUTO tide'};
+  if (gpsErr || S.head==='COMPASS' || headingInfo().src!=='gps') return {reason:'Waiting for GPS track'};
+  return trackEstimate(fix,vel,velT,tideNow(),Date.now());
+}
+/* water-track:end */
 function waterVel(){ const v = (Date.now() - velT) < 6000 ? vel : {x:0, y:0}, t = tideVec(); return {x:v.x - t.x, y:v.y - t.y}; }
 function waterCourse(){ const w = waterVel(); return Math.hypot(w.x, w.y) > 0.3 ? brgOf(w.x, w.y) : null; }
 
@@ -2034,9 +2059,14 @@ function raceUpdate(){
    Racing, they follow the wind you have now (from your latest steady close-hauled heading), so they swing with each shift. */
 function layDirs(){
   const w = (RC.leg !== 'PRE' ? implNow() : null) ?? windRef(); if (w == null) return null;
-  const A = tackAng(), vb = RC.vb || 2.5, t = W.mark && fix ? tideVecLeg(fix, W.mark) : tideVec();
+  const A = tackAng(), vb = RC.vb || 2.5, local = waterPreview()?.current;
+  const t = local ?? (W.mark && fix ? tideVecLeg(fix, W.mark) : tideVec());
   const gt = hdg => { const g = {x:vb*Math.sin(hdg*D2R) + t.x, y:vb*Math.cos(hdg*D2R) + t.y}, l = Math.hypot(g.x, g.y) || 1; return {x:g.x/l, y:g.y/l}; };
   const gs = gt(w - A/2), gp = gt(w + A/2);                 // ground tracks on starboard / port
+  if (local) {
+    const progress = g => g.x*Math.sin(w*D2R) + g.y*Math.cos(w*D2R);
+    if (Math.min(progress(gs),progress(gp))<=0 || Math.abs(gs.x*gp.y-gs.y*gp.x)<0.01) return null;
+  }
   return {w, A, gs, gp, sd:brgOf(-gs.x, -gs.y), pd:brgOf(-gp.x, -gp.y), es:{x:-gs.x, y:-gs.y}, ep:{x:-gp.x, y:-gp.y}};
 }
 function layInfo(){
@@ -2121,7 +2151,11 @@ function render(c, rem){
   } else { setText($('gpsTxt'), gpsErr || 'GPS…'); setCls(dot, 'dot'); }
   setText($('roleBtn'), S.role + ' ' + (+roleOffset().toFixed(1)) + 'm');
   $('sunBtn').classList.toggle('on', !!S.contrast);
-  heading(); setText($('headBtn'), headLabel());
+  heading();
+  const motion = waterPreview();
+  setText($('headBtn'), motion?.water ? 'GPS·WTR' : headLabel());
+  setText($('waterStatus'), !motion ? '' : motion.reason ? motion.reason + ' · standard display' :
+    'GPS ' + Math.round(motion.gps)%360 + '°T · Water ≈ ' + Math.round(motion.course)%360 + '°T · AUTO at boat');
   setCls($('headBtn'), 'pill' + (S.head === 'COMPASS' && headSrc !== 'compass' ? ' warnpill' : ''));
 
   // timer
@@ -2145,7 +2179,7 @@ function render(c, rem){
   setText($('tideLine'), tideDriftText(c.g));
   setText($('lineInfo'), c.g ? (L.club ? L.club.name + ' · ' : '') + 'Line ' + Math.round(c.g.len) + 'm · ' + (c.g.len/S.boatLen).toFixed(1) + ' BL · ' + deg(c.g.brg) : 'Line: --');
   if (activeTab === 'wind') renderWind(c);
-  if (activeTab === 'view') renderView(c, rem, up);
+  if (activeTab === 'view') renderView(c, rem, up, motion);
   if (!$('tools').hidden) renderTools();
   if (activeTab === 'setup') { renderMarks(); renderClubList(); }
 }
@@ -2166,7 +2200,7 @@ function placeholderXY(g, ref, bowW){
   const u = wd != null ? {x:Math.sin(wd*D2R), y:Math.cos(wd*D2R)} : g ? g.n : {x:0, y:1};
   return {x:base.x + u.x*1000, y:base.y + u.y*1000};
 }
-function renderView(c, rem, up){
+function renderView(c, rem, up, motion){
   const cv = $('viewCanvas'), dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth, h = cv.clientHeight;
   if (!w || !h) return;
@@ -2600,15 +2634,25 @@ function renderView(c, rem, up){
     ctx.beginPath(); ctx.arc(hit.x, hit.y, 6, 0, Math.PI*2); ctx.fill();
     ctx.globalAlpha = 1;
   } else if (dirW) {
-    const d = vec(dirW);
+    const d = vec(motion?.ground || dirW);
     ctx.globalAlpha = racing ? 0.9 : 0.35; ctx.strokeStyle = racing ? col.accent : col.muted; ctx.lineWidth = 2; ctx.setLineDash([7, 6]);
     ctx.beginPath(); ctx.moveTo(bow.x, bow.y); ctx.lineTo(bow.x + d.x*70, bow.y + d.y*70); ctx.stroke(); ctx.setLineDash([]);
     ctx.globalAlpha = 1;
   }
 
   if (far > 0) { ctx.globalAlpha = far; ctx.strokeStyle = col.accent; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(bow.x, bow.y, 26, 0, Math.PI*2); ctx.stroke(); ctx.globalAlpha = 1; }
-  // boat shape: bow at the computed bow position, pointing along the heading
-  const f = vec(dirW || uy), fl = Math.hypot(f.x, f.y) || 1;
+  // Rotate only the symbol. Preserve line projection, GPS bow offset and timing.
+  if (motion?.water) {
+    const g=vec(motion.ground);
+    ctx.save();
+    if (!racing && c.proj) {
+      ctx.strokeStyle=col.accent; ctx.lineWidth=2; ctx.setLineDash([7,6]);
+      ctx.beginPath(); ctx.moveTo(bow.x,bow.y); ctx.lineTo(bow.x+g.x*70,bow.y+g.y*70); ctx.stroke();
+    }
+    ctx.fillStyle=col.accent; ctx.font='bold 12px system-ui'; ctx.textAlign='center';
+    ctx.fillText('COG',bow.x+g.x*82,bow.y+g.y*82+4); ctx.restore();
+  }
+  const f = vec(motion?.water || dirW || uy), fl = Math.hypot(f.x, f.y) || 1;
   const fwd = {x:f.x/fl, y:f.y/fl}, stb = {x:-fwd.y, y:fwd.x};
   const BL = Math.max(S.boatLen*k, racing ? 26 : 36), bm = BL*0.34;
   const pt = (a, b) => ({x:bow.x + fwd.x*a*BL + stb.x*b*bm, y:bow.y + fwd.y*a*BL + stb.y*b*bm});
