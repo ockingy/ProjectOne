@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<!-- POLICY -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SailHack • SCHISM test basin</title>
+<style>
+body{background:#071625;color:#eff8ff;font:15px system-ui;margin:auto;max-width:1200px;padding:16px}
+header,nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+h1{font-size:21px}a,output{color:#67d5ff}b{color:#ffc675}
+button,select{border:1px solid #346486;background:#113654;color:white;font:bold 15px system-ui;border-radius:9px;padding:10px}
+input{flex:1;min-width:110px}canvas{width:100%;height:65vh;display:block;border-radius:14px;background:#0c263b}
+p{font-size:14px;color:#bed1e2}
+</style>
+<header><h1>SailHack · SCHISM</h1><b>Synthetic basin · no geographic predictions</b><a href="SailHack-Target.html">Venue design ↗</a></header>
+<nav><select id="size" aria-label="Cell width"><option>50</option><option>100</option></select>m
+<button id="play">Play</button><input type="range" min="0" max="17" value="3" id="time" aria-label="Simulation frame">
+<output id="read"></output></nav>
+<p id="info"></p>
+<canvas id="map"></canvas>
+<p id="pick">Tap an arrow for speed and direction. Pale blue dots indicate speeds below 0.05 kn.</p>
+<p>Depth-averaged SCHISM output from a radial test mesh. Only complete wet squares are shown. The square outline of the plotted grid depends on the display. Bearings use the top of this test plot as north. No tides, geographic landmarks or surface-current estimates.</p>
+<script id="frames" type="application/json">BOWL_DATA</script>
+<script>
+const $=id=>document.getElementById(id),frames=JSON.parse($('frames').textContent),cv=$('map');
+let timer,selected;
+function draw(){
+  const s=+$('size').value,r=frames[+$('time').value],data=r[s];
+  const w=cv.clientWidth,h=cv.clientHeight,k=Math.min(w/3600,h/3500),dpr=devicePixelRatio;
+  cv.width=w*dpr;cv.height=h*dpr;
+  const c=cv.getContext('2d');c.scale(dpr,dpr);c.lineCap='round';c.lineJoin='round';
+  $('read').textContent=r.seconds+' s · '+data.points.length+' wet cells';
+  $('info').textContent='Depth mean · '+s+' m cells · Vector RMS difference from analytic centre values '+data.centre_rmse.toFixed(4)+' m/s';
+  c.font='bold 11px system-ui';c.textAlign='center';
+  let match;
+  for(const [a,b,u,v] of data.points){
+    const x=w/2+a*k,y=h/2-b*k,m=Math.hypot(u,v),kn=m*3600/1852;
+    const l=s*k*(.15+.7*Math.min(1,kn/2)),t=l/2;
+    c.save();c.translate(x,y);
+    if(kn<.05){c.fillStyle='#9edafe';c.fillRect(-1,-1,2,2)}
+    else{
+      c.rotate(Math.atan2(-v,u));c.strokeStyle='#ff6656';c.lineWidth=Math.max(1,Math.min(2,s*k*.115));
+      c.beginPath();c.moveTo(-t,0);c.lineTo(t,0);c.lineTo(.22*t,-.54*t);c.moveTo(t,0);c.lineTo(.22*t,.54*t);c.stroke();
+    }
+    c.restore();
+    if(selected&&Math.abs(a-selected.x)<s/2&&Math.abs(b-selected.y)<s/2){
+      match=kn.toFixed(2)+' kn'+(kn>=.05?' toward '+Math.round((Math.atan2(u,v)*180/Math.PI+360)%360)%360+'°':'')+' · x '+a+' m · y '+b+' m';
+      c.strokeStyle='white';c.strokeRect(x-s*k/2,y-s*k/2,s*k,s*k);
+    }
+  }
+  if(selected)$('pick').textContent=match||'No complete wet cell at this point.';
+  cv.onclick=e=>{selected={x:(e.offsetX-w/2)/k,y:(h/2-e.offsetY)/k};draw()};
+}
+$('play').onclick=()=>{
+  if(timer){clearInterval(timer);timer=null;$('play').textContent='Play';return}
+  $('play').textContent='Pause';timer=setInterval(()=>{$('time').value=(+$('time').value+1)%frames.length;draw()},500);
+};
+$('time').oninput=$('size').onchange=window.onresize=draw;draw();
+</script></html>

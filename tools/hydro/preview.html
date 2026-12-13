@@ -16,6 +16,15 @@ APP_STYLE
 #guideBadge{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);color:#ffe071;background:#061728ee;padding:5px 8px;border-radius:6px;font:bold 12px system-ui;pointer-events:none;text-align:center;width:max-content;max-width:60%}
 #guideBadge.demo{position:static;transform:none;margin:0 auto;max-width:100%;color:#ffb8ad}
 #orientation{margin-bottom:10px}#orientation select{max-width:100%}
+#targetBar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:9px 0}
+#targetBar[hidden],.river #targetBar{display:none}
+#targetBar a{color:#89dcff;font-size:13px;margin-left:auto}
+#density{color:#ffcb91;font-size:13px}
+body.design main{max-width:1550px}
+body.design #guideBadge.demo{position:absolute;top:8px;bottom:auto;left:50%;transform:translateX(-50%);max-width:72%;font-size:11px}
+body.design #demoScale{display:none}
+body.design #orientation{display:none}
+body.design #seaControl{font-size:13px}
 body{font-size:15px}main{max-width:1200px;margin:auto;padding:12px}
 header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 h1{font-size:23px;margin:0}h1 span{color:var(--accent)}header small{color:#ffca6c}
@@ -48,6 +57,11 @@ footer{margin-top:10px;font-size:12px;color:#acc3d4;font-weight:500}#status{colo
 <header><h1>SailHack <span>Hydro</span></h1><small>LOCAL VENUE PREVIEW · NOT FOR NAVIGATION</small></header>
 <nav><button id="brightlingsea">Brightlingsea</button><button id="solent">Solent</button><button id="river" hidden>Thames river</button>
 <select aria-label="Map area" id="area"></select><button id="bed">Survey</button><button id="arrows">Arrows</button><button id="buoys">Buoys</button><button id="pvZoom">Sample course</button></nav>
+<div id="targetBar" hidden>
+<button id="overview">Estuary</button><button id="channel">Flag Creek</button>
+<button id="fifty">50 m</button><button id="hundred">100 m</button>
+<button id="reverse">Reverse arrows</button><button id="native">Model currents</button>
+<span id="density"></span><a id="benchLink" href="SailHack-SCHISM.html">SCHISM test basin ↗</a></div>
 <div id="orientation"><label for="guide">Arrow layer </label>
 <select id="guide"><option value="">Model currents</option><option value="up">Upstream guide</option><option value="down">Downstream guide</option><option value="demoUp">Red demo · upstream</option><option value="demoDown">Red demo · downstream</option></select>
 <select aria-label="Arrow spacing" id="spacing"><option value="50">50 m</option><option value="100">100 m</option></select>

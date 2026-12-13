@@ -28,6 +28,15 @@ if(process.argv[2].endsWith('SailHack-UK.html')){
 const load=new Function('document','window','location','Image','Path2D','setInterval',script+
   ';return {records,choose,sites,frame,jump,landAt,get:()=>current}');
 const app=load(doc,{addEventListener:noop},{hash:'',pathname:process.argv[2]},class {},function(){return path},noop);
+if(process.argv[2].endsWith('SailHack-Target.html')){
+  assert.equal(elem('area').value,'6');
+  elem('channel').onclick();
+  assert.equal(elem('area').value,'7');
+  elem('fifty').onclick();assert.equal(elem('spacing').value,'50');
+  elem('hundred').onclick();assert.equal(elem('spacing').value,'100');
+  elem('reverse').onclick();assert.equal(elem('guide').value,'demoDown');
+  elem('native').onclick();assert.equal(elem('guide').value,'');
+}
 if(process.argv[2].endsWith('SailHack-Thames.html'))assert.equal(app.get().doc.id,'river');
 for(const [i,r] of app.records.entries()){
   app.choose(i);

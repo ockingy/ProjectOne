@@ -83,3 +83,17 @@ The two archived samples have roughly 2 km spacing. Map taps report approximate 
 Adopt 100 m reporting, 50 m only where mesh refinement and independent skill support it. Resolve bends and sills with finer computational elements. Reject cross-bank averaging, disconnected or dry support and unsupported source joins. Require verified channel sections, locally reviewed seaward axes, and measured times of both reversals. Do not derive flow direction from sea-level change.
 
 The new cycle_check diagnostic groups paired held-out true east/north depth-mean vectors by observed flood, slack after flood, ebb and slack after ebb across neap, building, spring and declining ranges. Missing strata and wrong/stalled established flow are explicit. Synthetic tests exercise labels, reversal and slack handling only. No observations were supplied. For release, require the full field, uncertainty, conservation and Copernicus comparison gates in hydro-schism-build-plan.md. Resolve Checkpoint A numerical findings, offshore boundaries, vertical reference and independent review before regional simulation. No local SCHISM vectors, harmonic playback, all-tide forecast or verified local surface-current claim.
+
+## Target view and separate SCHISM benchmark
+
+SailHack-Target.html opens the Brightlingsea estuary design. The 50 m and 100 m buttons zoom for individual example labels. At wider scales the toolbar states the actual display interval. Flag Creek opens a bend. The red arrows are the existing fictional illustration and independent of the clock. Switch to Model currents for the coarse archive. Do not infer local movement from example arrows.
+
+For the separate solver view run the following in the Checkpoint A Ubuntu environment before building the pages.
+
+    python3 data/hydro_bowl_grid.py "$HOME/sailhack-hydro/Test_ParaBowl_v511" "$WORK/preview-check/bowl-grid.json"
+    node tools/hydro/build.mjs "$WORK" "$CLIENT"
+    node tools/hydro/smoke.mjs "$WORK/SailHack-Target.html"
+
+Open SailHack-SCHISM.html. This uses existing depth-averaged model output from the synthetic radial basin only. Clip original triangles to each reporting square. Integrate piecewise-linear nodal transport and depth at intersection centroids and divide the totals. Reject partial footprints or any contributing triangle with a dry node or node depth at most 0.001 m. This assumes the known conforming benchmark mesh and uses node flags only. Arbitrary meshes need topology checks, face wetness checks and geographic vector rotation. Narrow channels can lack any full square.
+
+18 samples at 60 s intervals through 1080 s gave 2,180–3,324 accepted squares at 50 m and 524–804 at 100 m. Largest per-frame RMS vector differences against the analytical basin velocity at square centres were 0.02435 and 0.02298 m/s respectively. These include representation differences between a volume-weighted value and a point. They do not measure convergence, confirm real tidal skill or resolve Checkpoint A. Keep the geographic hold.

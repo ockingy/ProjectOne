@@ -104,3 +104,13 @@ if(existsSync(resolve(atlasRoot,'venues/index.json'))){
   writeFileSync(resolve(root,'SailHack-UK.html'),page.replace('<!-- POLICY -->',
     tagFor(page).replace("connect-src 'self' https://api.sailhack.com","connect-src 'none'")));
 }
+
+const bowl=resolve(root,'preview-check/bowl-grid.json');
+if(existsSync(bowl)){
+  const page=here('bowl.html').replace('BOWL_DATA',()=>JSON.stringify(JSON.parse(readFileSync(bowl,'utf8'))).replaceAll('<','\u003c'));
+  writeFileSync(resolve(root,'SailHack-SCHISM.html'),page.replace('<!-- POLICY -->',
+    tagFor(page).replace("connect-src 'self' https://api.sailhack.com","connect-src 'none'")));
+}
+writeFileSync(resolve(root,'SailHack-Target.html'),html
+  .replace('Hydro venue preview','Target design • fictional currents')
+  .replace('id="benchLink"',existsSync(bowl)?'id="benchLink"':'id="benchLink" hidden'));

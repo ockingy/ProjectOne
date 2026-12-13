@@ -3,11 +3,18 @@ const S={contrast:false}, W={dir:225}, D2R=Math.PI/180, deg=n=>Math.round(n)+'°
 const buzz=()=>{}, lay=k=>k==='places', detOf=()=>current.detail;
 let pvInv, sbDefer, sbCov, current, pins=[], arrows=true, bed=true, buoys=false, level=0, course=false;
 const cv=$('pvCanvas');
+const target=location.pathname.endsWith('/SailHack-Target.html');
+$('targetBar').hidden=!target;
+if(target){
+  $('guide').value='demoUp';
+  $('spacing').value='100';
+}
 const sites=[
   [['Colne & harbour',51.805,1.008,3070],['Flag Creek',51.809,1.048,2100],['Lower Colne',51.795,1.011,2850],['Upper Colne',51.839,0.978,3650],['Harbour entrance',51.804,1.023,1560]],
   [['Cowes & Calshot',50.785,-1.294,7200],['Calshot Spit',50.8115,-1.3251,2650],['Central Solent',50.78,-1.27,4200]]
 ];
 sites[0].push(['Colne offshore',51.766,1.027,7100]);
+sites[0].push(['Estuary & creeks',51.796,1.018,5600],['Flag Creek bend',51.807,1.047,1050]);
 sites[1].push(['Western Solent',50.742,-1.46,6400],['Eastern approaches',50.713,-1.059,8400]);
 sites.push([['Kingston & Hampton Court',51.406,-.324,4380],['Walton-on-Thames',51.393,-.417,4900],
   ['Teddington',51.432,-.326,2500],['Richmond & Kew',51.464,-.301,6300],['Putney',51.469,-.217,3750],
@@ -245,7 +252,8 @@ function drawDemo(ctx,X,Y,w,h){
     return (z===null?seaAt(lon,lat)!==null:z<level)&&!landAt(current.doc,lon,lat);
   };
   const mpp=111195/(pv.k0*pv.z);
-  const step=spacing*Math.max(1,Math.ceil(34*mpp/spacing));
+  const step=spacing*Math.max(1,Math.ceil((target?8:34)*mpp/spacing));
+  const pitch=step/mpp,scale=target?Math.min(1,pitch/25):1;
   const nw=pvInv(0,0),se=pvInv(w,h);
   const field=demoField(pv.id,step,sign,wet,[nw.lon,se.lat,se.lon,nw.lat],pv.cl);
   ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
@@ -253,8 +261,9 @@ function drawDemo(ctx,X,Y,w,h){
   for(const p of field){
     const x=X(p.lon),y=Y(p.lat),{dx,dy,speed}=p;
     if(x<16||x>w-16||y<14||y>h-27||(x<78&&(y>h-206||y<66)))continue;
-    const r=2+speed*5,head=3+speed*1.5;
-    if(shown.some(q=>Math.abs(x-q.x)<32&&Math.abs(y-q.y)<33))continue;
+    const r=(2+speed*5)*scale,head=(3+speed*1.5)*scale;
+    const gap=target?Math.min(32,pitch*.86):32;
+    if(shown.some(q=>Math.abs(x-q.x)<gap&&Math.abs(y-q.y)<gap))continue;
     const tipX=x+r*dx,tipY=y+r*dy;
     const inside=(a,b)=>{const v=pvInv(a,b);return wet(v.lon,v.lat)};
     const wings=[-1,1].map(k=>[tipX-head*(dx+k*.61*dy),tipY-head*(dy-k*.61*dx)]);
@@ -262,22 +271,28 @@ function drawDemo(ctx,X,Y,w,h){
       !wings.every(([a,b])=>inside(a,b)))continue;
     ctx.beginPath();ctx.moveTo(x-r*dx,y-r*dy);ctx.lineTo(tipX,tipY);
     ctx.moveTo(...wings[0]);ctx.lineTo(tipX,tipY);ctx.lineTo(...wings[1]);
-    ctx.lineWidth=4;ctx.strokeStyle='#071727';ctx.stroke();
-    ctx.lineWidth=2.3;ctx.strokeStyle='#ff564c';ctx.stroke();
+    ctx.lineWidth=Math.max(2.3,4*scale);ctx.strokeStyle='#071727';ctx.stroke();
+    ctx.lineWidth=Math.max(1.25,2.3*scale);ctx.strokeStyle='#ff564c';ctx.stroke();
     shown.push({...p,x,y,r});
   }
-  for(const {x,y,speed} of shown){
+  const labels=[];
+  for(const p of shown){
+    const {x,y,speed}=p;
+    if(target&&labels.some(q=>Math.abs(x-q.x)<43&&Math.abs(y-q.y)<44))continue;
+    p.label=true;
+    labels.push({x,y});
     ctx.fillStyle='#061728e6';ctx.fillRect(x-15,y+10,30,12);
     ctx.fillStyle='#fff';ctx.fillText(speed.toFixed(1)+'kn',x,y+16);
   }
   ctx.restore();
+  if(target)$('density').textContent=shown.length+' examples · '+step+' m display'+(step>spacing?' · zoom for '+spacing+' m':'');
   $('status').textContent='Demo · '+shown.length+' arrows · '+step+' m display grid'+(step>spacing?' · zoom for '+spacing+' m':'');
 }
 function nearbyDemo({lon,lat}){
   const k=pv.k0*pv.z;
   const distance=p=>{
     const x=(p.lon-lon)*pv.cl*k,y=(lat-p.lat)*k;
-    return Math.min(Math.hypot(x,y),Math.hypot(x,y+16));
+    return p.label&&Math.abs(x)<=15&&Math.abs(y+16)<=6?0:Math.hypot(x,y);
   };
   const p=shown.reduce((a,b)=>!a||distance(b)<distance(a)?b:a,null);
   if(!p||distance(p)>16)return null;
@@ -391,6 +406,16 @@ function refresh(){
   $('seaControl').hidden=!current.sea;
   $('seaInfo').hidden=!current.sea||!$('sea').checked||!bed;
   const guide=$('guide').value&&!$('grid').value&&arrows;
+  if(target){
+    document.body.classList.toggle('design',demoLayer());
+    $('density').hidden=!demoLayer();
+    $('overview').textContent=pv.id==='solent'?'Central Solent':'Estuary';
+    $('channel').textContent=pv.id==='solent'?'Calshot':'Flag Creek';
+    $('native').classList.toggle('on',!$('guide').value);
+    $('reverse').disabled=!demoLayer();
+    for(const [id,value] of [['fifty','50'],['hundred','100']])
+      $(id).classList.toggle('on',demoLayer()&&$('spacing').value===value);
+  }
   $('spacing').hidden=!$('guide').value;
   $('guideBadge').hidden=!guide&&(!current.runs.length||!arrows||!!$('grid').value);
   $('guideBadge').classList.toggle('demo',demoLayer());
@@ -399,6 +424,7 @@ function refresh(){
   $('guideKey').textContent=demoLayer()?'Red arrows · fictional speeds · tap for knots and bearing':'White arrows · depth unknown';
   $('demoScale').hidden=!demoLayer();
   if(demoLayer())$('guideBadge').textContent='DEMO · fictional speeds · no tide prediction';
+  if(target&&demoLayer())$('guideBadge').textContent='DESIGN ONLY · fictional arrows · independent of clock';
   $('arrows').disabled=!!$('grid').value;
   $('level').textContent=level.toFixed(2)+' m ODN';
   for(const [id,on] of Object.entries({bed,arrows:arrows&&!$('grid').value,buoys,pvZoom:course,brightlingsea:pv.id==='brightlingsea',solent:pv.id==='solent'})){
@@ -586,6 +612,7 @@ function choose(i){
   $('area').insertAdjacentHTML('beforeend','<option value="whole">Whole venue</option>');
   $('area').value='0';
   if(riverMode()){$('grid').value='';pins=[];frame();return}
+  if(target&&demoLayer())$('area').value=i?'2':'6';
   if(!$('guide').value&&current.runs.length)$('area').value=i?'2':'5';
   for(const option of $('guide').options)option.hidden=!!i&&['up','down'].includes(option.value);
   if(i&&['up','down'].includes($('guide').value))$('guide').value='';
@@ -598,6 +625,18 @@ function choose(i){
 $('brightlingsea').onclick=()=>choose(0);$('solent').onclick=()=>choose(1);
 $('river').hidden=records.length<3;$('river').onclick=()=>choose(2);
 $('area').onchange=()=>{course=false;$('grid').value='';frame()};
+if(target){
+  $('overview').onclick=()=>{$('area').value=pv.id==='solent'?'2':'6';$('area').onchange()};
+  $('channel').onclick=()=>{$('area').value=pv.id==='solent'?'1':'7';$('area').onchange()};
+  $('native').onclick=()=>{$('guide').value='';$('guide').onchange()};
+  $('reverse').onclick=()=>{$('guide').value=$('guide').value==='demoUp'?'demoDown':'demoUp';$('guide').onchange()};
+  for(const [id,value] of [['fifty','50'],['hundred','100']])$(id).onclick=()=>{
+    if(!demoLayer())$('guide').value='demoUp';
+    $('spacing').value=value;$('spacing').onchange();
+    const z=zClamp(45*111195/(pv.k0*Number(value)));
+    pvZoomAt(z,pv.w/2,pv.h/2);
+  };
+}
 $('grid').onchange=()=>{course=false;$('area').value=$('grid').value?'1':'0';frame()};
 $('pvZoom').onclick=()=>{course=!course;$('grid').value='';frame()};
 $('arrows').onclick=()=>{arrows=!arrows;refresh()};
