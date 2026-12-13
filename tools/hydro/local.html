@@ -24,6 +24,10 @@ input{width:100%;accent-color:#35cefb;margin:12px 0}
 #when{font-size:18px;font-weight:bold;display:block;margin-top:5px}
 #read{padding:12px;background:#071929;border-radius:10px;line-height:1.7}
 #read b{color:#61eadb}#read b:last-of-type{color:#ffc576}
+#trial{padding:13px;background:#10283b;border-radius:12px}
+#trial input{width:75px;color:white;background:#061421;border:1px solid #46657d;border-radius:6px;padding:7px}
+#trial label{white-space:nowrap}
+#trial output{font-weight:bold}
 #chart{display:block;width:100%;height:108px;cursor:crosshair;background:#071929;border-radius:10px;margin:8px 0}
 p,footer,small{color:#bed0dd;font:13px/1.45 system-ui}p{margin:7px 0 10px}hr{border:0;border-top:1px solid #29516d;margin:13px 0}
 #risk{color:#ffd29a}footer{font-size:12px;margin-top:10px}
@@ -39,6 +43,16 @@ i{width:12px;height:11px;display:inline-block;border-radius:2px;margin-right:4px
 <button id="pvZoom" hidden></button><input type="checkbox" id="sea" hidden></nav>
 <article><section>APP_CANVAS
 <div id="legend"></div><p id="counts"></p>
+<div id="trial">
+<b>Race rehearsal · historical current at A</b>
+<div class="row">
+<label>GPS track °T <input type="number" min="0" max="359" id="track" value="270"></label>
+<label>Speed over ground (kn) <input type="number" step="0.1" min="0" max="60" id="sog" value="5"></label>
+<label>Tack speed through water (kn) <input type="number" step="0.1" min="0" max="60" id="tack" value="5"></label>
+</div>
+<output id="result"></output>
+<p>Sample GPS inputs. Cyan dashes show ground track. White shows motion through water, which may differ from bow heading. Select B as a mark for green and red laylines. Fixed 225° wind, 90° tack angle and uniform current from A.</p>
+</div>
 </section>
 <aside>
 <small>UK time · 15-minute output</small><output id="when"></output>
@@ -48,6 +62,7 @@ i{width:12px;height:11px;display:inline-block;border-radius:2px;margin-right:4px
 <div id="cycles"><small id="cycleTitle"></small>
 <div class="row"><button id="smaller">Smaller tide</button><button id="larger">Larger tide</button></div></div>
 <p id="forcing"></p><hr>
+<strong>Time-step sensitivity</strong><p id="sensitivity"></p>
 <b>Compare two cells</b><p>Tap two arrows for speed and true direction. A third tap starts again.</p>
 <div id="read"></div>
 <div id="history" hidden><canvas id="chart" aria-label="Selected speeds over the run"></canvas><small>Knots over the replay. Tap the graph to jump. Gaps have no supported value.</small></div>

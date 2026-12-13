@@ -7,6 +7,7 @@ const areas={
 };
 let current,pvInv,sbDefer,sbCov,bed=true,level=0,marks=false,labels=true,spacing=100;
 let timer,run,data,shown=[],pins=[],index=80;
+let delta;
 const date=t=>new Date(t).toISOString().slice(5,16).replace(/12-(\d+)T/,'$1 Dec · ');
 const at=i=>Date.parse(run.start)+i*900000;
 function value(i,frame=data){
@@ -55,8 +56,43 @@ function reading(i){
   if(!v)return 'No wet cell at this time';
   const bearing=(Math.round(v.angle*180/Math.PI)+360)%360;
   return v.speed.toFixed(2)+' kn '+(v.speed<.05?'· weak':'→ '+String(bearing).padStart(3,'0')+'°T')+
-    '<br><small>Surface '+v.eta.toFixed(2)+' m ODN · '+v.depth.toFixed(1)+' m mean water depth</small>';
+    '<br><small>Surface '+v.eta.toFixed(2)+' m ODN · '+v.depth.toFixed(1)+' m mean water depth'+
+    (!delta?'':delta.getUint8(i)===255?' · No pair':' · Δ '+(delta.getUint8(i)===254?'≥2.54':(delta.getUint8(i)/100).toFixed(2))+' kn')+'</small>';
 }
+function rehearsal(ctx,X,Y){
+  const result=$('result'),[a,b]=pins;
+  if(a==null){result.textContent='Select an arrow for boat A.';return}
+  const v=value(a);
+  if(!v){result.textContent='No wet model cell at A.';return}
+  const [track,sog,tack]=['track','sog','tack'].map(id=>$(id).value===''?NaN:Number($(id).value));
+  if(!(track>=0&&track<360&&sog>=0&&sog<=60&&tack>0&&tack<=60)){
+    result.textContent='Use a track from 0 to 359° and speeds up to 60 kn.';return
+  }
+  const vector=(angle,speed)=>[Math.sin(angle)*speed,Math.cos(angle)*speed];
+  const current=vector(v.angle,v.speed),ground=vector(track*D2R,sog);
+  const water=ground.map((x,i)=>x-current[i]);
+  if(sog<=.5*3600/1852||Math.hypot(...water)<=.5*3600/1852){
+    result.textContent='Speed too low for a stable course.';return
+  }
+  const angle=Math.atan2(...water);
+  result.textContent='Water ≈ '+((Math.round(angle/D2R)+360)%360)+'°T · '+Math.hypot(...water).toFixed(1)+' kn'+
+    (!delta?' · unchecked':delta.getUint8(a)>40?' · unreliable cell':' · experimental');
+  function ray(i,d,length,color,dashes){
+    const [lon,lat]=run.points[i],x=X(lon),y=Y(lat),k=length/Math.hypot(...d);
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+k*d[0],y-k*d[1]);
+    ctx.setLineDash(dashes);ctx.lineWidth=5;ctx.strokeStyle='#04131a';ctx.stroke();
+    ctx.lineWidth=2.5;ctx.strokeStyle=color;ctx.stroke();
+  }
+  ctx.save();
+  if(b!=null&&value(b)){
+    const paths=[180,270].map(h=>vector(h*D2R,tack).map((x,i)=>x+current[i]));
+    if(paths.every(([e,n])=>e+n<0)){
+      paths.forEach((p,i)=>ray(b,p,-Math.max(pv.w,pv.h)*1.5,i?'#ff5266':'#49ff87',[11,7]));
+    }else result.textContent+=' · No upwind pair';
+  }
+  ray(a,water,61,'white',[]);ray(a,ground,85,'#43edff',[7,6]);ctx.restore();
+}
+for(const id of ['track','sog','tack'])$(id).oninput=()=>refresh();
 function drawHydroCurrents(ctx,X,Y,w,h){
   shown=[];
   const tick=Math.max(run.step,spacing);
@@ -85,7 +121,7 @@ function drawHydroCurrents(ctx,X,Y,w,h){
         ctx.moveTo(tx,ty);ctx.lineTo(tx-head*(dx+sign*.65*dy),ty-head*(dy-sign*.65*dx));
       }
       ctx.lineWidth=Math.max(2.5,4*scale);ctx.strokeStyle='#061321';ctx.stroke();
-      ctx.lineWidth=Math.max(1.35,2.3*scale);ctx.strokeStyle='#ff594b';ctx.stroke();
+      ctx.lineWidth=Math.max(1.35,2.3*scale);ctx.strokeStyle=delta&&delta.getUint8(i)>40?'#ffca60':'#ff594b';ctx.stroke();
     }
     shown.push({x,y,i,speed:v.speed});
   }
@@ -97,6 +133,7 @@ function drawHydroCurrents(ctx,X,Y,w,h){
     ctx.fillStyle='#061728ed';ctx.fillRect(x-16,y+11,32,13);
     ctx.fillStyle='#fff';ctx.fillText(speed.toFixed(1)+'kn',x,y+17);
   }
+  rehearsal(ctx,X,Y);
   pins.forEach((i,n)=>{
     const [lon,lat]=run.points[i],x=X(lon),y=Y(lat);
     ctx.fillStyle=n?'#ffca60':'#5eedd4';ctx.strokeStyle='#061421';ctx.lineWidth=2;
@@ -127,6 +164,10 @@ function refresh(){
 function update(i){
   index=Math.min(run.data.length-1,Math.max(0,i));$('time').value=index;
   data=decode(run.data[index]);
+  delta=run.check?decode(run.check.delta[index]):null;
+  $('sensitivity').textContent=delta?run.check.base+' s vs '+run.check.refined+' s · 90th percentile vector difference '+
+    run.check.stats.p90_kn.toFixed(2)+' kn across the run. Amber arrows differ by over 0.4 kn or lack a matching cell. Agreement does not establish accuracy.':
+    'No paired run for these dates. All speeds remain unverified.';
   $('when').textContent=date(at(index))+' GMT';
   $('stamp').textContent=date(at(index))+' · Experimental';
   $('back').disabled=index===0;$('next').disabled=index===run.data.length-1;

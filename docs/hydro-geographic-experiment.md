@@ -69,3 +69,27 @@ After completion run from the parent workspace before building the HTML.
     python3 Hydro85/tools/hydro/pilot_export.py sxsmall preview-check/sxsmall.json
 
 The local review file is separate from SailHack-Target.html, which is still a design demonstration. The local replay contains no fictional vectors or coarse fallback. All 98 Ubuntu research tests passed. The app check used a mocked canvas and DOM. The in-app browser policy prevented direct visual verification of the file URL.
+
+## Time-step sensitivity and race rehearsal
+
+Repeated the larger-range historical cases for 40 hours each. Checked matching grid, drag, tide configuration, vertical grid and boundary heights byte for byte. Retained the original 15-minute output cadence and compared corresponding wet cell centres after the same 12-hour exclusion. Values are magnitudes of paired horizontal vector differences. Counts refer to cell and time pairs, which are correlated.
+
+| Run | Seconds | Shared | Original only | Finer only | Median kn | P90 kn | Max kn | Above 0.4 kn | Stage RMS difference m |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Brightlingsea | 30 → 15 | 342006 | 481 | 18811 | 0.165 | 0.884 | 6.583 | 89319 | 0.141 |
+| Solent | 20 → 10 | 432698 | 8 | 46 | 0.041 | 0.081 | 1.617 | 7 | 0.0022 |
+
+The Colne comparison node touched an ocean-connected complete wet square in zero of 113 frames in each run. At 15 seconds the node was always dry. The original stage discrepancy remains a failed check. The display connectivity rule can exclude narrow partially wet elements. Examine the raw survey, channel cross sections and solver face connectivity before changing the grid or choosing any additional validation sites. Flag Creek has no support at the three upstream checks.
+
+For reproduction rebuild the two original exports to record dt. Generate the following inputs, run the same solver command in each directory and then export and compare from the parent workspace.
+
+    python3 Hydro85/tools/hydro/pilot.py brightlingsea b15check --hours 40 --step 50 --dt 15
+    python3 Hydro85/tools/hydro/pilot.py solent sx10check --hours 40 --step 100 --dt 10 --strait --average --damped --sponge
+    python3 Hydro85/tools/hydro/pilot_export.py b15check preview-check/b15check.json
+    python3 Hydro85/tools/hydro/pilot_export.py sx10check preview-check/sx10check.json
+    python3 Hydro85/tools/hydro/pilot_compare.py preview-check/b40.json preview-check/b15check.json preview-check/b40-delta.json
+    python3 Hydro85/tools/hydro/pilot_compare.py preview-check/sx40.json preview-check/sx10check.json preview-check/sx40-delta.json
+
+The builder checks the comparison against the SHA-256 digest of its base export. Delta readouts round up to hundredths of a knot and saturate at 2.54 kn. Amber arrows lack a pair or exceed 0.4 kn difference. Red arrows do not imply validation. Smaller-range cases remain unchecked. These comparisons cannot establish spatial convergence, mass balance, representative forcing or accuracy against independent measurements.
+
+In SailHack-Local.html select a model cell A and a mark B. Adjust the sample GPS track, ground speed and assumed through-water tack speed under the chart. The rehearsal subtracts A's historical current for the water track and adds it once to each tack for projected laylines. This freezes the current across the leg and uses an illustrative 225° wind. No live position or forecast. The separate opt-in app preview in #91 uses existing AUTO estimates. All 99 Ubuntu tests and the four mocked canvas replay checks passed, including selected-cell direction and low-speed suppression. Live use remains blocked.

@@ -60,12 +60,14 @@ def export(folder, client, target, src):
     def mean(a):
         return np.bincount(ci,(a[idx]*wt).sum(1),minlength=len(ij))/step**2
     frames_out, checks, peaks, extent = [], [], [], []
+    connected_checks = []
     used = np.zeros(len(centres), bool)
     obs_xy = np.array([604179,221250])
     if venue=="brightlingsea":
         obs = gauge(src,"E24323",hours,start)
         candidates = np.where(nodes[:,2]>1.0)[0]
         compare = candidates[np.argmin(np.linalg.norm(nodes[candidates,:2]-obs_xy,axis=1))]
+        adjacent = np.unique(ci[(idx == compare).any(1)])
         print("Colne comparison node",nodes[compare], "distance", np.linalg.norm(nodes[compare,:2]-obs_xy))
     boundary = np.loadtxt(folder/"elev.th")
     for t, eta, uv, wet, fw in frames(out,len(nodes),times,4,elements=nf):
@@ -78,7 +80,10 @@ def export(folder, client, target, src):
         h = nodes[:,2]+eta
         ok = complete.copy()
         ok[ci[~fw[fi] | ~(wet & (h>.05))[idx].all(1)]] = False
-        use = eligible & connected(ok,ij,seeds)
+        ocean = connected(ok,ij,seeds)
+        if venue=="brightlingsea" and wet[compare] and ocean[adjacent].any():
+            connected_checks.append([eta[compare],obs[int(t//900)]])
+        use = eligible & ocean
         require(use.any(),"no connected water")
         used |= use
         depth = mean(h)[use]
@@ -99,6 +104,9 @@ def export(folder, client, target, src):
         print("stage n, bias, rmse, corr",len(a),np.mean(a-b),np.sqrt(np.mean((a-b)**2)),np.corrcoef(a,b)[0,1])
     elif venue=="brightlingsea":
         print("No wet comparison samples at Colne Barrier")
+    if venue=="brightlingsea":
+        print("Comparison node touches an ocean-connected complete wet square in",
+              len(connected_checks), "of", len(frames_out), "frames")
     for lo,la in [(1.01,51.8),(1.04,51.806),(1.055,51.81),(1.064,51.815),(.984,51.82)] if venue=="brightlingsea" else [(-1.207,50.77),(-1.235,50.784),(-1.165,50.755)]:
         nearby = used & (np.hypot((ll[:,0]-lo)*.62,ll[:,1]-la)*111195<300)
         counts = [(b[nearby,0]!=-32768).sum() for b in frames_out]
@@ -106,7 +114,7 @@ def export(folder, client, target, src):
     k = np.where(used)[0]
     require(len(k)>0 and len(k)<100000,"point count")
     packed = [base64.b64encode(b[k].tobytes()).decode() for b in frames_out]
-    result = dict(venue=venue,step=step,start=str(start+np.timedelta64(12,"h"))+"Z",seconds=900,
+    result = dict(venue=venue,step=step,dt=int(g["dt"]),start=str(start+np.timedelta64(12,"h"))+"Z",seconds=900,
                   points=np.column_stack([ll[k].round(7),ij[k]]).tolist(),data=packed,
                   levels=boundary[48:-1,1:].tolist())
     target.write_text(json.dumps(result,allow_nan=False,separators=(",",":")))

@@ -38,8 +38,15 @@ if(process.argv[2].endsWith('SailHack-Local.html')){
       app.update(Math.min(56,run.data.length-1));
       const points=app.get();
       assert(points.length>2);
+      elem('track').value='270';elem('sog').value='12';elem('tack').value='5';
       app.select(points[0].i,points[1].i);
       assert.match(elem('read').innerHTML,/Speed difference/);
+      const velocity=app.value(points[0].i);
+      const x=-12-velocity.speed*Math.sin(velocity.angle),y=-velocity.speed*Math.cos(velocity.angle);
+      assert.equal(elem('result').textContent.split(' · ')[0],'Water ≈ '+((Math.round(Math.atan2(x,y)*180/Math.PI)+360)%360)+'°T');
+      assert.equal(elem('read').innerHTML.includes('Δ ')||elem('read').innerHTML.includes('No pair'),!!run.check);
+      elem('sog').value='0';elem('sog').oninput();
+      assert.match(elem('result').textContent,/too low/);
       elem('chart').onclick({offsetX:32});
       assert.equal(elem('time').value,0);
       elem('chart').onclick({offsetX:740});

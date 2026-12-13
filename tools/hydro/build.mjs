@@ -2,6 +2,7 @@
 import {readFileSync,writeFileSync,existsSync,readdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
 const here = name=>readFileSync(new URL(name,import.meta.url),'utf8').replaceAll('\r\n','\n');
 const root=resolve(process.argv[2]||'..');
 const client=resolve(process.argv[3]||'../HydroApp');
@@ -124,6 +125,15 @@ if(existsSync(resolve(root,'preview-check/b40.json'))){
        !r.data.length||r.data.length!==r.levels.length||
        r.data.some(frame=>Buffer.from(frame,'base64').length!==8*r.points.length)||
        r.levels.some(a=>a.length!==(id==='solent'?2:1)||!a.every(Number.isFinite)))throw Error('Invalid experiment '+name);
+    const path=resolve(root,'preview-check/'+name+'-delta.json');
+    if(existsSync(path)){
+      const d=JSON.parse(readFileSync(path,'utf8'));
+      const digest=createHash('sha256').update(readFileSync(resolve(root,'preview-check/'+name+'.json'))).digest('hex');
+      if(d.sha256!==digest||d.start!==r.start||d.venue!==id||d.base!==r.dt||d.refined*2!==d.base||
+         d.delta.length!==r.data.length||d.delta.some(s=>Buffer.from(s,'base64').length!==r.points.length))
+        throw Error('Mismatched time-step comparison '+name);
+      r.check=d;
+    }
     return r;
   }
   const active=venues.slice(0,2).flatMap(({doc,detail,grid,knots},i)=>{

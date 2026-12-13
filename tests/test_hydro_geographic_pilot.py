@@ -14,9 +14,26 @@ if not all(find_spec(dep) for dep in ("pyproj","scipy","shapely","netCDF4")):
     raise unittest.SkipTest("Offline hydro environment required")
 from pilot import gauge, borders
 from pilot_export import projection, connected
+from pilot_compare import compare
+import base64
 
 
 class Pilot(unittest.TestCase):
+    def test_common_cells(self):
+        def run(ids, speeds):
+            frame = np.array([[x, 0, 0, 100] if x is not None else [-32768]*4
+                              for x in speeds], dtype="<i2")
+            return dict(venue="test", seconds=900, start="t", step=50, levels=[[1]],
+                        points=[[0, 0, x, 0] for x in ids], data=[base64.b64encode(frame)])
+        a = run([1, 2, 3, 4], [0, 100, 300, None])
+        b = run([2, 1, 4, 5], [100, 1000, 0, 0])
+        stats, data = compare(a, b)
+        self.assertEqual((stats["common"], stats["base_only"], stats["refined_only"]), (2, 1, 2))
+        self.assertEqual(list(base64.b64decode(data[0])), [195, 0, 255, 255])
+        for bad in [dict(b, start="wrong"), run([1, 1], [0, 0]), run([4], [0])]:
+            with self.assertRaises(ValueError):
+                compare(a, bad)
+
     def test_gauge(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"E24861.json"
