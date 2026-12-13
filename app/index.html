@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-ahS+p7UgoIm7uq9woQ8WPSjDdWpxgbJQBYLhMOyL2mo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-wX/HAi0OjM9r5jhylAKmrQWiJFbsWZ8QrViYMZd4ix8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -3266,7 +3266,7 @@ function autoSub(b){
     return (qy && qy !== 'good' && !b.why ? 'Model is rough here, check your chart · ' : '') + (b.why ? b.why + ' · ' : '') + (b.hwT ? 'HW ' + d.ref + ' ' + hhmmLocal(b.hwT) + ' (HW' + (b.hrs >= 0 ? '+' : '−') + Math.abs(b.hrs).toFixed(1) + 'h)' : 'model stream') +
       adj + (age > 36*3600000 ? ' · forecast from ' + day + ', connect to update' : '');
   }
-  const why = !streamVenueId() ? 'needs a venue map' : venueInland(streamVenueId()) ? 'has no tide on inland water' : sInfo.state === 'pro' ? 'is Pro: tap AUTO' :
+  const why = !streamVenueId() ? 'needs a venue map' : venueInland(streamVenueId()) ? 'is unavailable for this map' : sInfo.state === 'pro' ? 'is Pro: tap AUTO' :
     !d ? (!navigator.onLine ? 'connect once to download the forecast' : sInfo.state === 'error' ? 'could not download the forecast' : 'loading the forecast…') :
     Date.now() > stEnd(d) ? 'forecast ran out, connect to update' : 'you are outside the tide model';
   return 'AUTO ' + why + ' · using MANUAL';
@@ -4287,7 +4287,7 @@ function localState(){
   let tide;
   if (!fix) tide = null;
   else if (!here) tide = {ok:null, txt:'no tide model here: set the tide by hand'};
-  else if (here.inland) tide = {ok:true, txt:'no tide (inland)'};
+  else if (here.inland) tide = {ok:true, txt:here.river ? 'map only · set tide manually' : 'no tide (inland)'};
   else if (!proTok()) tide = {ok:true, txt:'tide: sample hour (AUTO is Pro)'};
   else {
     const d = streamDoc();
@@ -4339,7 +4339,7 @@ async function openVenueSheet(){
   if (!venueIdx) { ul.innerHTML = '<li class="hint">Connect to the internet once to load the venue list.</li>'; return; }
   const from = fixFresh() ? fix : null, q = $('vnSearch').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
   // whole-word starts ("stone" finds Stone SC, not Parkstone); SC, YC and BC also match "sailing club", "yacht club", "boat club"
-  const hay = v => [v.name, v.area, v.region, v.covers, v.inland ? 'lake reservoir inland' : 'sea coast tidal'].join(' ')
+  const hay = v => [v.name, v.area, v.region, v.covers, v.river ? 'river' : v.inland ? 'lake reservoir inland' : 'sea coast tidal'].join(' ')
     .replace(/\bSC\b/g, 'SC sailing club').replace(/\bYC\b/g, 'YC yacht club').replace(/\bBC\b/g, 'BC boat club').toLowerCase();
   const res = words.map(w => new RegExp('(^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   const all = venueIdx.venues.map(v => ({v, d:from ? venueDist(v, from) : null})).sort((a, b) => (a.d ?? 1e12) - (b.d ?? 1e12)),
@@ -4353,7 +4353,7 @@ async function openVenueSheet(){
     s.querySelector('b').textContent = (cur ? '✓ ' : '') + v.name;
     const parts = q && v.covers ? v.covers.split(/ · |, /).map(x => [x, x.toLowerCase().replace(/\bsc\b/g, 'sc sailing club').replace(/\byc\b/g, 'yc yacht club').replace(/\bbc\b/g, 'bc boat club')]) : [];
     const every = parts.filter(([, l]) => res.every(r => r.test(l))), hit = (every.length ? every : parts.filter(([, l]) => res.some(r => r.test(l)))).slice(0, 3).map(x => x[0]).join(', ');
-    s.querySelector('.hint').textContent = v.area + (v.inland ? ' · inland, no tide' : '') + (d != null ? ' · ' + fmtDist(d) : '') + (hit && !v.name.toLowerCase().includes(q) ? ' · ' + hit : '');
+    s.querySelector('.hint').textContent = v.area + (v.inland && v.river ? ' · map only' : v.inland ? ' · inland, no tide' : '') + (d != null ? ' · ' + fmtDist(d) : '') + (hit && !v.name.toLowerCase().includes(q) ? ' · ' + hit : '');
     const u = document.createElement('button'); u.textContent = cur ? 'SAVED' : 'SAVE'; u.disabled = cur;
     u.onclick = () => { closeVenueSheet(); saveVenue(v.id); };
     const pb = document.createElement('button'); pb.textContent = 'PREVIEW';
@@ -5207,7 +5207,7 @@ function drawCourseTide(force){
   if (smp && smp.live && at) now = 'Stream ' + deg(at.set) + ' ' + at.rate.toFixed(1) + 'kn' + (at.hrs != null ? ' · HW' + (at.hrs >= 0 ? '+' : '−') + Math.abs(at.hrs).toFixed(1) + 'h' : '');
   else if (smp && smp.sample) now = 'Sample hour: ' + (smp.t ? new Date(Date.parse(smp.t)).toLocaleDateString([], {weekday:'short'}) + ' ' + hhmmLocal(Date.parse(smp.t)) : '') + ' (not now)';
   else if (tn && tn.rate) now = (TD.mode === 'table' ? 'Table' : 'Manual') + ' tide ' + deg(tn.set) + ' ' + tn.rate.toFixed(1) + 'kn, the same everywhere';
-  else now = venueInland(streamVenueId()) ? 'Inland water: no tide' : 'No tide applied';
+  else now = venueInland(streamVenueId()) ? 'Map only: no automatic tide' : 'No tide applied';
   setText($('ctNow'), now);
   let legTxt = '';
   if (leg && kn(leg) >= 0.05) {

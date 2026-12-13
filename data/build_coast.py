@@ -129,6 +129,13 @@ def lake_water(lakes):
         w, s, e, n = lk['bbox']
         q = (f'[out:json][timeout:120];(way["natural"="water"]({s},{w},{n},{e});relation["natural"="water"]({s},{w},{n},{e});'
              f'way["landuse"="reservoir"]({s},{w},{n},{e});relation["landuse"="reservoir"]({s},{w},{n},{e}););out geom;')
+        if lk.get('river'):
+            # Include smaller river sections and legacy riverbanks without loading every London pond.
+            bounds = f'({s},{w},{n},{e})'
+            q = ('[out:json][timeout:120];(' + ''.join(
+                kind + tags + bounds + ';' for kind in ('way', 'relation')
+                for tags in ('["water"="river"]', '["waterway"="riverbank"]',
+                             '["natural"="water"]["name"~"Thames"]')) + ');out geom;')
         js = None
         for attempt in range(4):
             try:
@@ -158,7 +165,7 @@ def lake_water(lakes):
                 if outer is not None and not outer.is_empty:
                     inner = unary_union(list(polygonize(unary_union(lines['inner'])))) if lines['inner'] else None
                     polys.append(outer.difference(inner) if inner is not None and not inner.is_empty else outer)
-        polys = [p for p in polys if not p.is_empty and p.area > 1e-6]     # about 0.07 km2 and up
+        polys = [p for p in polys if not p.is_empty and p.area > (MIN_AREA if lk.get("river") else 1e-6)]     # about 0.07 km2 and up
         g = unary_union(polys).intersection(shapely.box(w, s, e, n)) if polys else None
         log(f'  lake {k + 1}/{len(lakes)} {lk["name"]}: {len(polys)} water areas')
         if g is not None and not g.is_empty:
@@ -209,6 +216,8 @@ def main():
     old_buoys = r2_json(s3, bucket, 'coast/buoys.json', []) if s3 else []
     cells, geoms, tree = land_cells(zip_path)
     lakes = json.load(open(os.path.join(ROOT, 'data', 'lakes.json')))['lakes']
+    venues = json.load(open(os.path.join(ROOT, 'data', 'venues.json')))['venues']
+    lakes.extend(v for v in venues if v.get('river'))
     add_lakes(cells, lake_water(lakes), geoms, tree)
     cells = to_rings(cells)
     # Overpass in 2-degree chunks, only where there is coast
