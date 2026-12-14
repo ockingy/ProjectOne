@@ -20,3 +20,22 @@ for(const [name,lon,lat] of venues){
   assert.ok(g.land.length+g.water.length>0,name+' missing polygon geometry');
   console.log(name,t.z,t.x,t.y,'bytes',bytes.length,'land',g.land.length,'water',g.water.length,'lines',g.lines.length);
 }
+
+for(const [name,box,width] of [
+  ['UK wide',[-22,43,20,67],380],
+  ['UK and Ireland',[-12,48,5,61],380],
+  ['Brightlingsea racing',[.97,51.77,1.07,51.83],380],
+  ['Garda lake',[10.58,45.48,10.96,45.91],380],
+  ['Sydney harbour',[151.17,-33.89,151.32,-33.79],380]
+]){
+  const list=m.viewport(box,width,z);
+  assert.ok(list?.length,name+' no viewport tiles');
+  const loaded=new Map();
+  for(const t of list){
+    const {bytes}=await m.tileBytes(t.z,t.x,t.y);
+    loaded.set(t.k,m.decode(bytes));
+  }
+  const coverage=m.coverage(list,loaded);
+  console.log(name,'zoom',list[0].z,'coverage',coverage);
+  assert.ok(coverage.ready,name+' renderer would fall back');
+}
