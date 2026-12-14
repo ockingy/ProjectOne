@@ -2,7 +2,7 @@ name: Overture map smoke
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['app/overture-map.js', 'tools/overture-smoke.mjs', '.github/workflows/overture-smoke.yml']
+    paths: ['app/overture-map.js', 'app/overture-map-v14.js', 'app/world-outline.json', 'tools/overture-smoke.mjs', '.github/workflows/overture-smoke.yml']
 permissions:
   contents: read
 jobs:

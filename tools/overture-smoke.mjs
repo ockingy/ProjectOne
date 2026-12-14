@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 class CheckedPath {moveTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));}lineTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));}closePath(){}}
 const context={window:{},Path2D:CheckedPath,fetch,AbortController,setTimeout,clearTimeout,TextDecoder,TextEncoder,Blob,Response,URL,ReadableStream,DecompressionStream,Uint8Array,DataView};
-vm.runInNewContext(readFileSync(new URL('../app/overture-map.js',import.meta.url),'utf8'),context);
+vm.runInNewContext(readFileSync(new URL('../app/overture-map-v14.js',import.meta.url),'utf8'),context);
 const world=context.window.SailHackOverture;
 if(process.argv[2]){
   const u=new URL(process.argv[2]);
