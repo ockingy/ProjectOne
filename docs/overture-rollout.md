@@ -45,7 +45,7 @@ Run the same command with --publish only after coverage, licensing, size and cos
 ## Phase 4: production activation
 1. Deploy the reviewed Worker range endpoint using the existing manual Deploy licence worker workflow, with new_signing_key left FALSE. Check the route returns 206 and Content-Range, ETag and CORS for sailhack.com. It intentionally rejects unbounded range requests and exposes only SHA-addressed Overture archives.
 2. Run `node tools/overture-smoke.mjs https://api.sailhack.com/data/overture/<sha256>/base.pmtiles` on the published archive. Test additional world areas; monitor R2 request volume and latency. Public range serving may need edge caching/rate limiting before scale.
-3. In app/overture-map.js set CONFIG.url to the verified URL, CONFIG.release to the unique release+archive SHA identifier and CONFIG.production=true. Update the test expecting beta default and remove the external exploration endpoint from CSP in both the HTML and tools/csp.mjs if no longer required. Run node tools/csp.mjs, bump service-worker shell cache, update labels and repeat all tests.
+3. In app/overture-map-v14.js set CONFIG.url to the verified URL, CONFIG.release to the unique release+archive SHA identifier and CONFIG.production=true. Update the test expecting beta default and remove the external exploration endpoint from CSP in both the HTML and tools/csp.mjs if no longer required. Run node tools/csp.mjs, bump service-worker shell cache, update labels and repeat all tests.
 4. New and existing users without an explicit preference get Overture by default. Users who manually disabled the layer retain their choice. Keep the old map available as rollback and preserve saved UK maps, model data and account state.
 5. For each later release, build and validate in isolation, publish under a new immutable key, compare against the prior release, switch only after approval. Keep previous artifact for rollback; don't delete saved maps automatically. Review ODbL attribution and make the derived mapping database available under the applicable licence, independently of DEFRA and proprietary racing logic.
 
@@ -61,3 +61,6 @@ Switch off Worldwide Overture map in Settings. For a release-wide rollback resto
 
 ## Known limitations
 This PR contains a new small PMTiles/MVT reader, not the MapLibre renderer used in the standalone preview; actual rendered map alignment and device performance need independent review. Coverage is limited to the source geometry and native tile zoom. The beta cache is bounded; very large/high-zoom area downloads may be refused. The planetary build, R2 upload, Worker deployment, default flip and app-store packaging have not happened yet.
+
+## Fast continental overview
+The app uses the bundled Natural Earth outline directly for views at least 8 degrees wide or high, with no exploration archive requests at that scale. Zoom in for Overture detail. `app/overture-map-v14.js` is the active renderer; the original filename is retained temporarily for old cached HTML. When changing renderer filenames, update HTML, service-worker assets, smoke script, and tests together.
