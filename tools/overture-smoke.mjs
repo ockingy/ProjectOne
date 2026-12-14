@@ -23,11 +23,17 @@ for(const [name,lon,lat] of venues){
 }
 
 for(const [name,box,width] of [
+  ['World',[-180,-85,180,85],380],
   ['UK wide',[-22,43,20,67],380],
   ['UK and Ireland',[-12,48,5,61],380],
   ['Brightlingsea racing',[.97,51.77,1.07,51.83],380],
   ['Garda lake',[10.58,45.48,10.96,45.91],380],
-  ['Sydney harbour',[151.17,-33.89,151.32,-33.79],380]
+  ['Sydney harbour',[151.17,-33.89,151.32,-33.79],380],
+  ['Fiji dateline',[179.6,-17.1,180.5,-16.5],380],
+  ['Cape Town',[18.36,-34.05,18.53,-33.85],380],
+  ['North America',[-125,30,-65,55],380],
+  ['South America',[-82,-55,-34,12],380],
+  ['Asia',[95,15,145,45],380]
 ]){
   const list=m.viewport(box,width,z);
   assert.ok(list?.length,name+' no viewport tiles');
