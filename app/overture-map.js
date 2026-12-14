@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const CONFIG={release:'2026-11-18.0',url:'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/base.pmtiles',production:false};
-  const CACHE='sailhack-overture-v1', MAX_BYTES=4*1024*1024, MAX_TILES=160, MAX_CACHE_BYTES=64*1024*1024;
+  const CACHE='sailhack-overture-v1', MAX_BYTES=4*1024*1024, MAX_DECODE_BYTES=32*1024*1024, MAX_TILES=160, MAX_CACHE_BYTES=64*1024*1024;
   const deg=Math.PI/180, latLimit=85.05112878;
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
   function tileID(z,x,y){
@@ -60,7 +60,7 @@
     if(kind===1)return new Uint8Array(bytes);
     if(kind!==2||typeof DecompressionStream!=='function')throw Error('gzip unavailable');
     const rd=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),parts=[];let n=0;
-    try{for(;;){const {done,value}=await rd.read();if(done)break;n+=value.length;if(n>MAX_BYTES)throw Error('decompressed tile too large');parts.push(value);}}
+    try{for(;;){const {done,value}=await rd.read();if(done)break;n+=value.length;if(n>MAX_DECODE_BYTES)throw Error('decompressed tile too large');parts.push(value);}}
     finally{rd.cancel().catch(()=>{});}
     const out=new Uint8Array(n);let p=0;for(const a of parts){out.set(a,p);p+=a.length;}return out;
   }
@@ -69,7 +69,7 @@
     if(!Number.isSafeInteger(off)||!Number.isSafeInteger(len)||off<0||len<1||len>MAX_BYTES)throw Error('archive range');
     const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),12000);
     try{
-      const r=await fetch(CONFIG.url,{headers:{Range:'bytes='+off+'-'+(off+len-1)},signal:ac.signal,credentials:'omit'});
+      const r=await fetch(CONFIG.url,{headers:{Range:'bytes='+off+'-'+(off+len-1)},signal:ac.signal,credentials:'omit',cache:'no-store'});
       if(r.status!==206){if(r.body)r.body.cancel().catch(()=>{});throw Error('archive HTTP '+r.status);}
       const cr=r.headers.get('content-range'),e=r.headers.get('etag');
       if(cr&&!cr.startsWith('bytes '+off+'-'+(off+len-1)+'/'))throw Error('archive range mismatch');
@@ -83,7 +83,7 @@
   const key=(z,x,y)=>version+'/'+z+'/'+x+'/'+y;
   const cacheURL=k=>new URL('./__overture_cache__/'+k,location.href.split('#')[0]).href;
   async function cacheOpen(){return typeof caches==='undefined'?null:caches.open(CACHE).catch(()=>null);}
-  async function cached(k){const c=await cacheOpen();const r=c&&await c.match(cacheURL(k));return r?new Uint8Array(await r.arrayBuffer()):null;}
+  async function cached(k){try{const c=await cacheOpen();const r=c&&await c.match(cacheURL(k));return r?new Uint8Array(await r.arrayBuffer()):null;}catch{return null;}}
   let cacheQueue=Promise.resolve();
   async function store(k,bytes){
     const task=async()=>{
@@ -122,16 +122,17 @@
     try{const data=await cached(metaKey);if(data){const z=JSON.parse(new TextDecoder().decode(data));if(Number.isInteger(z.min)&&Number.isInteger(z.max)&&z.min>=0&&z.max<=22&&z.min<=z.max)return zoomInfo=z;}}catch{}
     return (await archive()).h&&zoomInfo;
   }
-  async function tileBytes(z,x,y){
+  async function tileBytes(z,x,y,requireSaved=true){
     const k=key(z,x,y),old=await cached(k);if(old)return {bytes:old,saved:true};
     const {h,root}=await archive(),id=tileID(z,x,y);
     let dir=root;
     for(let level=0;level<4;level++){
-      const e=entry(dir,id);if(!e)return {bytes:new Uint8Array(),saved:await store(k,new Uint8Array())};
+      const e=entry(dir,id);if(!e){const bytes=new Uint8Array(),saving=store(k,bytes);return {bytes,saved:requireSaved?await saving:false};}
       if(e.run){
         if(e.offset+e.length>h.dataLen)throw Error('tile outside archive');
         const bytes=await inflate(await range(h.data+e.offset,e.length),h.compression);
-        return {bytes,saved:await store(k,bytes)};
+        const saving=store(k,bytes);
+        return {bytes,saved:requireSaved?await saving:false};
       }
       if(e.offset+e.length>h.leafLen)throw Error('leaf outside archive');
       if(!roots.has(e.offset)){
@@ -191,28 +192,45 @@
     for(const f of features){const path=new Path2D();for(const ring of f.paths){ring.forEach(([x,y],i)=>{const lon=(t.x+x/f.extent)/scale*360-180,lat=latAt((t.y+y/f.extent)/scale);i?path.lineTo(lon-west,lat-north):path.moveTo(lon-west,lat-north);});}out.push(path);}
     return out;
   }
-  const mem=new Map(),pending=new Map(),failed=new Map();let booting=false,bootRetry=0,notify=()=>{},redraw=false;
+  const mem=new Map(),pending=new Map(),failed=new Map();let booting=false,bootRetry=0,notify=()=>{},redraw=false,lastError='',status='Connecting';
   function refresh(){if(redraw)return;redraw=true;requestAnimationFrame(()=>{redraw=false;try{notify();}catch(e){console.warn('Overture redraw',e);}});}
   function request(t){
     if(mem.has(t.k)||pending.has(t.k)||pending.size>=4||(failed.get(t.k)||0)>Date.now())return;
-    pending.set(t.k,tileBytes(t.z,t.x,t.y).then(({bytes})=>{
+    pending.set(t.k,tileBytes(t.z,t.x,t.y,false).then(({bytes})=>{
       const g=decode(bytes);
       const p={land:pathsFor(t,g.land),water:pathsFor(t,g.water),lines:pathsFor(t,g.lines)};
       mem.set(t.k,p);while(mem.size>72)mem.delete(mem.keys().next().value);failed.delete(t.k);
-    }).catch(()=>{failed.set(t.k,Date.now()+30000);while(failed.size>100)failed.delete(failed.keys().next().value);}).finally(()=>{pending.delete(t.k);refresh();}));
+    }).catch(e=>{lastError=String(e?.message||e).slice(0,100);console.warn('Overture tile',t.k,lastError);failed.set(t.k,Date.now()+30000);while(failed.size>100)failed.delete(failed.keys().next().value);}).finally(()=>{pending.delete(t.k);refresh();}));
+  }
+  function viewport(box,w,info){
+    const width=box[2]-box[0];if(!(width>0)||!(w>0))return null;
+    let z=clamp(Math.ceil(Math.log2(360*w/(256*width))),info.min,info.max),list;
+    while(z>=info.min&&!(list=tileList(box,z)))z--;
+    return list?.length?list:null;
+  }
+  function coverage(list,available){
+    let loaded=0,polygons=0;
+    for(const t of list){const v=available.get(t.k);if(!v)continue;loaded++;polygons+=v.land.length+v.water.length;}
+    // Successful empty tiles are valid. Failed or still-loading requests are not.
+    return {loaded,polygons,ready:loaded===list.length&&polygons>0};
   }
   function ready(box,w){
     if(!zoomInfo){
-      if(!booting&&Date.now()>bootRetry){booting=true;metadata().catch(()=>{bootRetry=Date.now()+30000;}).finally(()=>{booting=false;refresh();});}
-      return null;
+      if(!booting&&Date.now()>bootRetry){booting=true;lastError='';metadata().catch(e=>{lastError=String(e?.message||e).slice(0,100);bootRetry=Date.now()+30000;console.warn('Overture archive',lastError);}).finally(()=>{booting=false;refresh();});}
+      status=lastError?'Archive: '+lastError:'Connecting to Overture';return null;
     }
-    const width=box[2]-box[0];if(!(width>0))return null;
-    let z=clamp(Math.ceil(Math.log2(360*w/(256*width))),zoomInfo.min,zoomInfo.max),list;
-    while(z>=zoomInfo.min&&!(list=tileList(box,z)))z--;
-    if(!list||!list.length)return null;
-    let all=true;
-    for(const t of list){if(!mem.has(t.k)){request(t);all=false;}else{const v=mem.get(t.k);mem.delete(t.k);mem.set(t.k,v);if(!v.land.length&&!v.water.length)all=false;}}
-    return all?list:null;
+    const list=viewport(box,w,zoomInfo);
+    if(!list){status='View outside supported tile bounds';return null;}
+    for(const t of list){if(!mem.has(t.k))request(t);else{const v=mem.get(t.k);mem.delete(t.k);mem.set(t.k,v);}}
+    const c=coverage(list,mem);
+    if(c.ready){status='Overture z'+list[0].z+' · '+c.loaded+' tiles';return list;}
+    if(c.loaded===list.length){status='No polygon geometry at this zoom';return null;}
+    status='Tiles '+c.loaded+'/'+list.length+(list.some(t=>(failed.get(t.k)||0)>Date.now())?' · '+(lastError||'request failed'):' loading');
+    // A complete, previously loaded lower zoom is preferable to switching maps while zooming.
+    for(let z=list[0].z-1;z>=Math.max(zoomInfo.min,list[0].z-3);z--){
+      const lower=tileList(box,z);if(lower?.length&&coverage(lower,mem).ready){status='Overture z'+z+' · refining';return lower;}
+    }
+    return null;
   }
   function draw(ctx,box,project,w,h,hc){
     try{
@@ -227,7 +245,7 @@
       });
       ctx.save();
       try{
-        ctx.fillStyle=hc?'#daedfa':'#173c57';ctx.fillRect(0,0,w,h);
+        ctx.fillStyle=hc?'#d5e0e5':'#243746';ctx.fillRect(0,0,w,h);
         for(const q of prepared){
           const {t,west,east,north,south,o,a,b,c,d}=q,p=mem.get(t.k);
           ctx.save();
@@ -240,7 +258,7 @@
         }
       }finally{ctx.restore();}
       return true;
-    }catch(e){console.warn('Overture drawing fallback',e);return false;}
+    }catch(e){status='Draw: '+String(e?.message||e).slice(0,100);console.warn('Overture drawing fallback',e);return false;}
   }
   async function saveArea(p,progress=()=>{}){
     if(!p||!Number.isFinite(p.lat)||!Number.isFinite(p.lon))throw Error('location unavailable');
@@ -254,5 +272,5 @@
     return {tiles:done,box,minZoom:Math.max(z.min,z.max-3),maxZoom:z.max};
   }
   async function clearSaved(){await cacheQueue;return typeof caches!=='undefined'&&caches.delete(CACHE);}
-  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes}};
+  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage}};
 })();
