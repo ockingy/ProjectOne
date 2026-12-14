@@ -6,7 +6,7 @@ import {gzipSync} from 'node:zlib';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 function harness(extra={}){
   const context={window:{},TextDecoder,TextEncoder,Uint8Array,DataView,URL,Response,Blob,ReadableStream,DecompressionStream,...extra};
-  vm.runInNewContext(read('app/overture-map.js'),context);
+  vm.runInNewContext(read('app/overture-map-v14.js'),context);
   return context.window.SailHackOverture;
 }
 const m=harness().test;
@@ -59,7 +59,7 @@ test('fallback is opt-in before production, legacy hydro and survey inputs remai
   const lands=html.split('function landSources(){')[1].split('function landPaths')[0];
   assert.doesNotMatch(lands,/Overture|overture/);
   assert.match(html,/detailSurvey\(ctx,box/);assert.match(html,/drawStream\(\{ctx/);
-  assert.match(sw,/\.\/app\/overture-map\.js/);assert.match(sw,/k !== WORLD/);
+  assert.match(sw,/\.\/app\/overture-map-v14\.js/);assert.match(sw,/k !== WORLD/);
 });
 
 test('a successful empty tile does not force the entire UK view back to legacy',()=>{
