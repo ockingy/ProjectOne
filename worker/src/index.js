@@ -30,6 +30,7 @@
 */
 
 import {makeAuth, SESSION_DAYS} from './auth.js';
+import {isOverturePath, overtureResponse} from './overture.js';
 
 const DAY = 86400000;
 const json = (o, s = 200) => new Response(JSON.stringify(o), {status: s, headers: {'content-type': 'application/json', ...cors}});
@@ -62,9 +63,10 @@ async function limited(req, env, pathname) {
 
 export default {
   async fetch(req, env) {
-    if (req.method === 'OPTIONS') return new Response(null, {headers: {...cors, 'access-control-allow-methods': 'GET,POST'}});
     const {pathname} = new URL(req.url);
     try {
+      if(isOverturePath(pathname))return await overtureResponse(req,env,pathname);
+      if (req.method === 'OPTIONS') return new Response(null, {headers: {...cors, 'access-control-allow-methods': 'GET,POST'}});
       if (req.method === 'POST' && await limited(req, env, pathname)) return json({error: 'slow down'}, 429);
       if (req.method === 'POST' && pathname === '/signup') return auth().signup(req, env);
       if (req.method === 'POST' && pathname === '/confirm') return auth().confirm(req, env);
