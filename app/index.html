@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-bOyutRaqf4ex40NSCXByIyrpPc8KACY0aMw9vksgMN4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-AI4hFMCKKF+J74v18GFjmdEnsufAw6GDPaCUgDZ3I+c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2406,7 +2406,7 @@ function renderBrowse({ctx,cv,dpr,w,h,hc,col}){
     if(entries.length)select.append(group);
     select.value=prior;if(select.selectedIndex<0)select.value='';
   }
-  $('vZoom').hidden=false;zoomUI($('vZoom'),1,'');
+  $('vZoom').hidden=false;zoomUI($('vZoom'),1,browse.span>=1000?Math.round(browse.span/1000)+'km':Math.round(browse.span)+'m');
   const span=browse.span,centre=browse.centre,k=Math.min(w,h)/span;
   const ref={lat:Math.round(centre.lat*10)/10,lon:Math.round(centre.lon*10)/10};
   const {x:cx,y:cy}=toXY(centre,ref),ux={x:1,y:0},uy={x:0,y:1},O={x:0,y:0};
@@ -2417,7 +2417,7 @@ function renderBrowse({ctx,cv,dpr,w,h,hc,col}){
   const near=span<=1600000?visibleVenues(box,entries):[];
   const overture=overtureBase(ctx,box,project,w,h,hc);
   if(span<=40000)drawVenue({...args,exploring:true,overture});
-  else if(!overture&&(!global||(box[0]<5&&box[2]>-14&&box[1]<63&&box[3]>47)))drawUK({...args,far:1});
+  else if(!overture&&(!global||(span<=1600000&&box[0]<5&&box[2]>-14&&box[1]<63&&box[3]>47)))drawUK({...args,far:1});
   const sample=browse.pack?null:mapSamples(near);
   drawBrowseField(ctx,sample?sample.points:browse.points,project,w,h,span);
   if(span>30000&&span<=1600000)drawVenueDots({...args,racing:false,exploring:true});
@@ -2432,11 +2432,13 @@ function renderBrowse({ctx,cv,dpr,w,h,hc,col}){
   if(browse.pack&&browse.pin&&!browse.pick)label='Selected cell dry or unavailable';
   const source=browse.pack?'Replay · red 50/100 m · amber uncertain · violet ~1.5 km':
     sample.stamp?'Sample '+sample.stamp+' · violet ~1.5 km':global?'Worldwide map · tide only at supported venues':'Sample · zoom to a coastal venue or load a pack';
-  setText($('exStatus'),(label?(browse.pack?'Replay · ':'Sample · ')+label:source)+' · '+browse.drawn.length+' arrows · experimental');
+  const mapState=global?window.SailHackOverture?.display?.():null;
+  const mapStatus=global?(mapState==='overview'?'World overview · ':mapState==='loading'?'Loading world outline · ':mapState==='overture'?'Overture · ':'Legacy map · ')+(window.SailHackOverture?.status?.()||'Map unavailable'):'';
+  setText($('exStatus'),(mapStatus?mapStatus+' · ':'')+(label?(browse.pack?'Replay · ':'Sample · ')+label:source)+' · '+browse.drawn.length+' arrows');
   ctx.textAlign='right';ctx.font='bold 10px system-ui';ctx.fillStyle=col.muted;
   const bar=[1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000,50000,100000,200000,500000,1000000,2000000,5000000].filter(x=>x*k<78).pop()||10;
   ctx.fillRect(w-10-bar*k,h-29,bar*k,2);ctx.fillText((bar>=1000?bar/1000+' km':bar+' m')+' · N ↑',w-10,h-38);
-  if(!overture)ctx.fillText('© OpenStreetMap · Natural Earth · EA · Copernicus Marine',w-8,h-9,w-14);
+  if(!overture&&!global)ctx.fillText('© OpenStreetMap · Natural Earth · EA · Copernicus Marine',w-8,h-9,w-14);
   overtureCredit(ctx,w,h,hc,overture);
 }
 /* race browse:end */
@@ -2456,7 +2458,9 @@ function overtureCredit(ctx,w,h,hc,ready){
   if(!lay('land')||!lay('overture'))return;
   ctx.save();ctx.font='600 10px system-ui';ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.fillStyle=hc?'#173a57':'#d0e8f4';
   const state=window.SailHackOverture?.status?.() || 'Map module unavailable';
-  ctx.fillText(ready?'Overture Maps · © OpenStreetMap · not for navigation':'Legacy map · '+state,8,h-20,w-16);ctx.restore();
+  const mode=window.SailHackOverture?.display?.();
+  const credit=ready?(mode==='overview'?'Natural Earth overview · not for navigation':mode==='loading'?'Loading world outline · not for navigation':'Overture Maps · © OpenStreetMap · not for navigation'):'Legacy map · '+state;
+  ctx.fillText(credit,8,browse.open?h-8:h-20,w-16);ctx.restore();
 }
 function cssVar(n){ return getComputedStyle(document.body).getPropertyValue(n).trim(); }
 function implNow(){ return lastImpl && Date.now() - lastImpl.t < 90000 ? lastImpl.w : null; }
