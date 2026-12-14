@@ -161,18 +161,38 @@
     }finally{rd.cancel().catch(()=>{});}
   }
   let etag=null,archivePromise=null,roots=new Map();
+  // Retrying a complete byte range is safe: no bytes are released to the
+  // decompressor until the response length and archive identity are checked.
+  // Never retry a wrong range, changed ETag or permanent HTTP rejection.
   async function rangeChunk(off,len){
     if(!Number.isSafeInteger(off)||!Number.isSafeInteger(len)||off<0||len<1||len>MAX_BYTES)throw Error('archive range');
-    const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),12000);
-    try{
-      const r=await fetch(CONFIG.url,{headers:{Range:'bytes='+off+'-'+(off+len-1)},signal:ac.signal,credentials:'omit',cache:'no-store'});
-      if(r.status!==206){if(r.body)r.body.cancel().catch(()=>{});throw Error('archive HTTP '+r.status);}
-      const cr=r.headers.get('content-range'),e=r.headers.get('etag');
-      if(cr&&!cr.startsWith('bytes '+off+'-'+(off+len-1)+'/'))throw Error('archive range mismatch');
-      if(etag&&e&&etag!==e)throw Error('archive changed; reload app');
-      if(e)etag=e;
-      const a=await r.arrayBuffer();if(a.byteLength!==len)throw Error('archive range length');return a;
-    }finally{clearTimeout(timer);}
+    const wanted='bytes='+off+'-'+(off+len-1);
+    for(let attempt=0;attempt<4;attempt++){
+      const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),12000);
+      let response,retry=false;
+      try{
+        try{response=await fetch(CONFIG.url,{headers:{Range:wanted},signal:ac.signal,credentials:'omit',cache:'no-store'});}
+        catch(e){retry=true;throw e;}
+        if(response.status!==206){
+          retry=[408,429,500,502,503,504].includes(response.status);
+          throw Error('archive HTTP '+response.status);
+        }
+        const cr=response.headers.get('content-range'),e=response.headers.get('etag');
+        if(cr&&!cr.startsWith('bytes '+off+'-'+(off+len-1)+'/'))throw Error('archive range mismatch');
+        if(etag&&e&&etag!==e)throw Error('archive changed; reload app');
+        if(e)etag=e;
+        let a;
+        try{a=await response.arrayBuffer();}
+        catch(e){retry=true;throw e;}
+        if(a.byteLength!==len){retry=a.byteLength<len;throw Error('archive range length');}
+        return a;
+      }catch(e){
+        if(response?.body&&!response.bodyUsed)response.body.cancel().catch(()=>{});
+        if(!retry||attempt===3)throw e;
+        console.warn('Overture range retry',wanted,attempt+1,String(e?.message||e));
+      }finally{clearTimeout(timer);}
+      await new Promise(resolve=>setTimeout(resolve,250*2**attempt));
+    }
   }
   // Directory entries describe the archive, not the HTTP request budget.
   // Validate the selected object and split it into bounded ranges if necessary.
