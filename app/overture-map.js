@@ -154,34 +154,40 @@
   }
   const zig=v=>v%2?-(v+1)/2:v/2;
   function geometry(raw,type){
-    const r=new Reader(raw),paths=[];let x=0,y=0,path=null,points=0;
+    const r=new Reader(raw),paths=[];let x=0,y=0,path=null;
     while(r.p<r.b.length){
-      const c=r.var(),op=c%8,count=Math.floor(c/8);if(!count||count>200000)throw Error('geometry command');
+      const c=r.var(),op=c%8,count=Math.floor(c/8);if(!count)throw Error('geometry command');
       if(op===7){if(type!==3||count!==1||!path||path.length<3)throw Error('invalid close');path.push(path[0]);path=null;continue;}
       if(op!==1&&op!==2)throw Error('unsupported geometry');
+      if(count>Math.floor((r.b.length-r.p)/2))throw Error('truncated geometry coordinates');
       for(let i=0;i<count;i++){
         x+=zig(r.var());y+=zig(r.var());
-        if(++points>250000||Math.abs(x)>1e7||Math.abs(y)>1e7)throw Error('geometry limit');
+        if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||Math.abs(x)>0x7fffffff||Math.abs(y)>0x7fffffff)throw Error('geometry coordinate limit');
         if(op===1){path=[];paths.push(path);}if(!path)throw Error('missing move');path.push([x,y]);
       }
     }
     if(type===3&&path)throw Error('unclosed polygon');
     return paths;
   }
-  function decode(bytes){
+  // Two passes over each relevant layer: metadata first, then stream features.
+  // The decoded tile byte budget bounds work; valid dense layers are not errors.
+  function decode(bytes,visit){
+    if(bytes.byteLength>MAX_DECODE_BYTES)throw Error('decoded tile byte budget exceeded');
     const out={land:[],water:[],lines:[]};
     new Reader(bytes).fields((f,w,layer)=>{
       if(f!==3||w!==2)return;
-      let name='',extent=4096;const features=[];
-      new Reader(layer).fields((f,w,v)=>{if(f===1&&w===2)name=new TextDecoder().decode(v);else if(f===2&&w===2)features.push(v);else if(f===5&&w===0)extent=v;});
+      let name='',extent=4096;
+      new Reader(layer).fields((f,w,v)=>{if(f===1&&w===2)name=new TextDecoder().decode(v);else if(f===5&&w===0)extent=v;});
       if(name!=='land'&&name!=='water')return;
-      if(!Number.isInteger(extent)||extent<256||extent>65536||features.length>50000)throw Error('MVT layer limits');
-      for(const feature of features){
+      if(!Number.isInteger(extent)||extent<1||extent>0xffffffff)throw Error('MVT '+name+' invalid extent '+extent);
+      new Reader(layer).fields((f,w,feature)=>{
+        if(f!==2||w!==2)return;
         let type=0,raw=null;
         new Reader(feature).fields((f,w,v)=>{if(f===3&&w===0)type=v;else if(f===4&&w===2)raw=v;});
-        if(!raw||!(type===3||(type===2&&name==='water')))continue;
-        out[type===2?'lines':name].push({extent,paths:geometry(raw,type)});
-      }
+        if(!raw||!(type===3||(type===2&&name==='water')))return;
+        const kind=type===2?'lines':name, value={extent,paths:geometry(raw,type)};
+        if(visit)visit(kind,value);else out[kind].push(value);
+      });
     });
     return out;
   }
@@ -195,10 +201,19 @@
     if((x1-x0+1)*(y1-y0+1)>48)return null;
     const out=[];for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)out.push({z,x,y,k:key(z,x,y)});return out;
   }
-  function pathsFor(t,features){
+  function pathsFor(t,bytes){
     const scale=2**t.z,west=t.x/scale*360-180,north=latAt(t.y/scale);
-    const out=[];
-    for(const f of features){const path=new Path2D();for(const ring of f.paths){ring.forEach(([x,y],i)=>{const lon=(t.x+x/f.extent)/scale*360-180,lat=latAt((t.y+y/f.extent)/scale);i?path.lineTo(lon-west,lat-north):path.moveTo(lon-west,lat-north);});}out.push(path);}
+    // MVT polygon rings have consistent winding (exteriors and holes opposite).
+    // Batch the paths by layer and use nonzero fill so overlapping exteriors
+    // remain filled. This avoids tens of thousands of canvas draw calls.
+    const out={land:[],water:[],lines:[]};
+    decode(bytes,(kind,f)=>{
+      const path=out[kind][0]||(out[kind][0]=new Path2D());
+      for(const ring of f.paths){
+        ring.forEach(([x,y],i)=>{const lon=(t.x+x/f.extent)/scale*360-180,lat=latAt((t.y+y/f.extent)/scale);i?path.lineTo(lon-west,lat-north):path.moveTo(lon-west,lat-north);});
+        if(kind!=='lines')path.closePath();
+      }
+    });
     return out;
   }
   const mem=new Map(),pending=new Map(),failed=new Map();let booting=false,bootRetry=0,notify=()=>{},redraw=false,lastError='',status='Connecting';
@@ -206,8 +221,7 @@
   function request(t){
     if(mem.has(t.k)||pending.has(t.k)||pending.size>=4||(failed.get(t.k)||0)>Date.now())return;
     pending.set(t.k,tileBytes(t.z,t.x,t.y,false).then(({bytes})=>{
-      const g=decode(bytes);
-      const p={land:pathsFor(t,g.land),water:pathsFor(t,g.water),lines:pathsFor(t,g.lines)};
+      const p=pathsFor(t,bytes);
       mem.set(t.k,p);while(mem.size>72)mem.delete(mem.keys().next().value);failed.delete(t.k);
     }).catch(e=>{lastError=String(e?.message||e).slice(0,100);console.warn('Overture tile',t.k,lastError);failed.set(t.k,Date.now()+30000);while(failed.size>100)failed.delete(failed.keys().next().value);}).finally(()=>{pending.delete(t.k);refresh();}));
   }
@@ -260,8 +274,8 @@
           ctx.save();
           try{
             ctx.transform(a,b,c,d,o.x,o.y);ctx.beginPath();ctx.rect(0,south-north,east-west,north-south);ctx.clip();
-            ctx.fillStyle=hc?'#e9e4cf':'#294239';for(const path of p.land)ctx.fill(path,'evenodd');
-            ctx.fillStyle=hc?'#76c5e4':'#164663';for(const path of p.water)ctx.fill(path,'evenodd');
+            ctx.fillStyle=hc?'#e9e4cf':'#294239';for(const path of p.land)ctx.fill(path,'nonzero');
+            ctx.fillStyle=hc?'#76c5e4':'#164663';for(const path of p.water)ctx.fill(path,'nonzero');
             ctx.strokeStyle=hc?'#398db4':'#387a98';ctx.lineWidth=1/Math.max(Math.hypot(a,b),Math.hypot(c,d));for(const path of p.lines)ctx.stroke(path);
           }finally{ctx.restore();}
         }
@@ -281,5 +295,5 @@
     return {tiles:done,box,minZoom:Math.max(z.min,z.max-3),maxZoom:z.max};
   }
   async function clearSaved(){await cacheQueue;return typeof caches!=='undefined'&&caches.delete(CACHE);}
-  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range}};
+  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range,pathsFor}};
 })();
