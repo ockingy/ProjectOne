@@ -1,9 +1,10 @@
 /* SailHack service worker: cache the app shell so it runs 100% offline once loaded.
    One worker for the whole site (scope /): the web app lives at /app/ and the landing page at /.
    Bump CACHE when you change any file so phones pick up the new version. */
-const CACHE = 'sailhack-v1.31.0-map9';
+const CACHE = 'sailhack-v1.31.0-map10';
+const WORLD = 'sailhack-overture-v1';  // versioned, bounded world tiles; retained across shell updates
 const DATA = 'sailhack-data';   // saved venue maps: managed by the page, kept across app updates
-const ASSETS = ['./', './index.html', './site/site.css', './site/site.js', './app/', './app/index.html', './app/currents.html', './app/currents.js', './app/current-data.js', './app/survey-index.js', './app/survey-overview.js', './app/depth-datum.js', './app/uk-outline.json',
+const ASSETS = ['./', './index.html', './site/site.css', './site/site.js', './app/', './app/index.html', './app/currents.html', './app/currents.js', './app/current-data.js', './app/survey-index.js', './app/survey-overview.js', './app/depth-datum.js', './app/overture-map.js', './app/uk-outline.json',
   './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -13,7 +14,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== DATA).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== DATA && k !== WORLD).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

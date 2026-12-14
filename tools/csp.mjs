@@ -16,7 +16,7 @@ export function policy(html) {
     `script-src 'self' ${hashes.join(' ')}`,
     "style-src 'self' 'unsafe-inline'",              // many style="" attributes; styles can't run code
     "img-src 'self' data: blob:",
-    "connect-src 'self' https://api.sailhack.com",   // the app talks only to itself and the SailHack API
+    "connect-src 'self' https://api.sailhack.com https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com", // pinned Overture beta archive + SailHack API
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",

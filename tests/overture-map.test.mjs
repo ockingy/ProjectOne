@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+function harness(extra={}){
+  const context={window:{},TextDecoder,TextEncoder,Uint8Array,DataView,URL,Response,Blob,DecompressionStream,...extra};
+  vm.runInNewContext(read('app/overture-map.js'),context);
+  return context.window.SailHackOverture;
+}
+const m=harness().test;
+const plain=v=>JSON.parse(JSON.stringify(v));
+const vi=n=>{const out=[];while(n>127){out.push((n%128)|128);n=Math.floor(n/128);}out.push(n);return out;};
+const msg=(f,bytes)=>[...vi(f*8+2),...vi(bytes.length),...bytes];
+const v=(f,n)=>[...vi(f*8),...vi(n)];
+const layer=(name,type,geom)=>msg(3,[...msg(1,[...new TextEncoder().encode(name)]),...msg(2,[...v(3,type),...msg(4,geom)]),...v(5,4096),...v(15,2)]);
+test('PMTiles Hilbert IDs and range limits',()=>{
+  assert.equal(m.tileID(0,0,0),0);
+  assert.deepEqual([[0,0],[0,1],[1,1],[1,0]].map(([x,y])=>m.tileID(1,x,y)),[1,2,3,4]);
+  const ids=[];for(let x=0;x<4;x++)for(let y=0;y<4;y++)ids.push(m.tileID(2,x,y));assert.deepEqual(ids.sort((a,b)=>a-b),Array.from({length:16},(_,i)=>5+i));
+  assert.throws(()=>m.tileID(2,4,0));
+});
+test('PMTiles header validates compression, extent, and root directory',()=>{
+  const b=new Uint8Array(127),d=new DataView(b.buffer);b.set(new TextEncoder().encode('PMTiles'));b[7]=3;
+  d.setBigUint64(8,127n,true);d.setBigUint64(16,9n,true);b[97]=2;b[98]=2;b[99]=1;b[100]=0;b[101]=13;
+  const h=m.header(b);assert.equal(h.max,13);assert.equal(h.root,127);
+  b[99]=2;assert.throws(()=>m.header(b));
+});
+test('directory decoding handles runs, contiguous offsets, leaves and holes',()=>{
+  const d=m.directory(Uint8Array.from([2,5,4,2,0,3,4,1,0]));
+  assert.deepEqual(plain(d),[{id:5,run:2,length:3,offset:0},{id:9,run:0,length:4,offset:3}]);
+  assert.equal(m.entry(d,6).id,5);assert.equal(m.entry(d,7),null);assert.equal(m.entry(d,10).id,9);
+  assert.throws(()=>m.directory(Uint8Array.from([2,5])));
+});
+test('MVT reads polygon holes and lines; unrelated layers never become land',()=>{
+  const square=[9,0,0,26,20,0,0,20,19,0,15];
+  const hole=[9,4,15,26,0,12,12,0,0,11,15];
+  const stream=[9,2,2,10,6,0];
+  const bytes=Uint8Array.from([...layer('land',3,[...square,...hole]),...layer('water',3,square),...layer('water',2,stream),...layer('infrastructure',3,square)]);
+  const decoded=m.decode(bytes);
+  assert.equal(decoded.land.length,1);assert.equal(decoded.land[0].paths.length,2);
+  assert.deepEqual(plain(decoded.land[0].paths[0]),[[0,0],[10,0],[10,10],[0,10],[0,0]]);
+  assert.equal(decoded.water.length,1);assert.deepEqual(plain(decoded.lines[0].paths[0]),[[1,1],[4,1]]);
+  assert.throws(()=>m.geometry(Uint8Array.from([9,0,0]),3));
+});
+test('tile enumeration works in UK and southern hemisphere; unsupported polar or dateline boxes fall back',()=>{
+  for(const box of [[.95,51.78,1.07,51.83],[151.15,-33.9,151.27,-33.8]]){
+    const t=m.tileList(box,12);assert.ok(t.length>0);assert.ok(t.every(q=>q.x>=0&&q.y>=0&&q.x<4096&&q.y<4096));
+  }
+  assert.equal(m.tileList([179,0,181,1],13),null);assert.equal(m.tileList([-1,85,1,86],13),null);
+  assert.equal(m.tileList([-180,-80,180,80],13),null);
+});
+test('fallback is opt-in before production, legacy hydro and survey inputs remain separate',()=>{
+  const html=read('app/index.html'),sw=read('sw.js');
+  assert.equal(harness().config.production,false);
+  assert.match(html,/S\.layers\?\.overture \?\? \(window\.SailHackOverture\?\.config\.production === true\)/);
+  const lands=html.split('function landSources(){')[1].split('function landPaths')[0];
+  assert.doesNotMatch(lands,/Overture|overture/);
+  assert.match(html,/detailSurvey\(ctx,box/);assert.match(html,/drawStream\(\{ctx/);
+  assert.match(sw,/\.\/app\/overture-map\.js/);assert.match(sw,/k !== WORLD/);
+});
