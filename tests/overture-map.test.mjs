@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {gzipSync} from 'node:zlib';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 function harness(extra={}){
   const context={window:{},TextDecoder,TextEncoder,Uint8Array,DataView,URL,Response,Blob,DecompressionStream,...extra};
@@ -116,4 +117,27 @@ test('dense vector layers stream without an arbitrary 50,000-feature cutoff',()=
 });
 test('geometry rejects impossible coordinate counts without allocating them',()=>{
   assert.throws(()=>m.geometry(Uint8Array.from(vi(8*1000000+1)),3),/truncated geometry/);
+});
+
+test('oversized gzip tiles retain only needed land/water geometry, without retaining irrelevant payloads',async()=>{
+  const square=[9,0,0,26,20,0,0,20,19,0,15];
+  const name=msg(1,[...new TextEncoder().encode('land_cover')]);
+  const large=new Uint8Array(33*1024*1024);
+  const payloadHeader=[...vi(34),...vi(large.length)];
+  const layerLength=name.length+payloadHeader.length+large.length;
+  const head=Uint8Array.from([...vi(26),...vi(layerLength),...name,...payloadHeader]);
+  const useful=Uint8Array.from(layer('land',3,square));
+  const compressed=gzipSync(Buffer.concat([head,large,useful]));
+  const filtered=await m.filterTile(compressed,2);
+  assert.ok(filtered.length<100);
+  assert.deepEqual(plain(m.decode(filtered)),plain(m.decode(useful)));
+});
+test('filter keeps geometry when MVT name arrives after feature and strips attributes',async()=>{
+  const square=[9,0,0,26,20,0,0,20,19,0,15];
+  const feature=msg(2,[...v(1,123),...msg(2,[0,0]),...v(3,3),...msg(4,square)]);
+  const bytes=Uint8Array.from(msg(3,[...feature,...v(5,4096),...msg(1,[...new TextEncoder().encode('water')]),...v(15,2)]));
+  const out=await m.filterTile(bytes,1);
+  assert.ok(out.length<bytes.length);
+  assert.deepEqual(plain(m.decode(out)),plain(m.decode(bytes)));
+  await assert.rejects(m.filterTile(bytes.subarray(0,bytes.length-1),1),/truncated/);
 });
