@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-BkGLXobhE75+hgEWeV259wp2AIQqsWY6arApVy5blH8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-bMN6wu8Pu9n7BQ1ZAz776n2vsWSInef4og79+IK/iw8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -460,6 +460,7 @@ html.signed #gate{display:none}
 <script src="./survey-overview.js"></script>
 <script src="./current-data.js"></script>
 <script src="./depth-datum.js"></script>
+<script src="./overture-map.js"></script>
 <script>
 /* Before anything draws: a phone holding an unexpired account token opens straight into the app (offline too).
    The signature is checked properly once the main script runs (acctBoot); this only avoids a flash of the gate. */
@@ -549,6 +550,8 @@ html.signed #gate{display:none}
     <button id="vnSave" class="wide-btn vn-go">SAVE FOR OFFLINE</button>
     <button id="vnPick" class="wide-btn">CHANGE OR PREVIEW A VENUE ▾</button>
     <button id="coastSave" class="wide-btn">SAVE MAP FOR HERE · ANY UK COAST</button>
+    <button id="ovSave" class="wide-btn">SAVE WORLD MAP FOR HERE (BETA)</button>
+    <div class="hint" id="ovStatus" role="status" style="text-align:center;margin:4px 0"></div>
     <div class="hint" id="coastInfo" style="text-align:center;margin:4px 0 0"></div>
     <div class="hint" id="localInfo" style="text-align:center;margin:4px 0 0;font-weight:700"></div>
     <p class="hint help">Saves the shoreline, buoys, towns, main roads, sailing clubs and marinas for your sailing area on this phone, so the race map shows them with no signal. Tap a buoy on the race map to use it as Mark 1 or save it as a club mark. Buoy positions come from OpenStreetMap volunteers (OpenSeaMap): check them against your sailing instructions. SAVE MAP FOR HERE works anywhere on the UK and Ireland coast: it saves about 30 km around you, and with signal the map follows you as you sail. Turn the layers off in SETTINGS → Map layers. Map data © OpenStreetMap contributors.</p>
@@ -840,6 +843,7 @@ html.signed #gate{display:none}
     <p class="hint" style="margin:0 0 8px">Where SailHack's maps and tide data come from. None of it is for navigation: check it against your chart.</p>
     <div class="src-list">
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Shoreline and buoys</b><div class="hint" style="margin-top:2px">© OpenStreetMap contributors, including OpenSeaMap. Open Database Licence: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></div></div>
+      <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Worldwide water map (beta)</b><div class="hint">Overture Maps Foundation · © OpenStreetMap contributors · <a href="https://docs.overturemaps.org/attribution/">Sources and licence</a> · <a href="https://www.openstreetmap.org/copyright">ODbL</a>. The map is visual only and is not used in the tidal solver. Exploration tiles have limited native resolution; not for navigation.</div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Zoomed-out UK map</b><div class="hint" style="margin-top:2px">Coastline from Natural Earth (public domain): <a href="https://www.naturalearthdata.com" target="_blank" rel="noopener">naturalearthdata.com</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>Tidal stream and tide times (tide AUTO)</b><div class="hint" style="margin-top:2px">Generated using E.U. Copernicus Marine Service Information: North West Shelf physics forecast (NWSHELF_ANALYSISFORECAST_PHY_004_013). <a href="https://marine.copernicus.eu/user-corner/service-commitments-and-licence" target="_blank" rel="noopener">Copernicus Marine licence</a></div></div>
       <div style="margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line, #1e3350)"><b>EA SurfZone and multibeam survey depths (converted to chart datum, preview)</b><div class="hint" style="margin-top:2px">© Environment Agency copyright and/or database right 2019. All rights reserved. Data/image courtesy of the Channel Coastal Observatory. Data available under New Forest District Council. <a href="https://environment.data.gov.uk/dataset/77e6f743-d708-4909-a80f-9510b7dbaa16" target="_blank" rel="noopener">Source</a> · <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence</a>. SailHack derives 50 m grids from SurfZone 2019 and <a href="https://www.data.gov.uk/dataset/52b3a813-69c6-4b6f-8684-fd0bdc4aa71b/multibeam-bathymetry" target="_blank" rel="noopener">Environment Agency multibeam surveys</a> (2010–2022) and retains the 100 m venue packs. Data/image courtesy of the Northeast Regional Coastal Monitoring Programme. Data available under Scarborough Borough Council. Data/image courtesy of the East Riding of Yorkshire Coastal Monitoring Programme. Data available under East Riding of Yorkshire Council. Data/image courtesy of the Southwest Regional Coastal Monitoring Programme. Data available under Teignbridge District Council. Data/image courtesy of the Northwest Regional Coastal Monitoring Programme. Data available under Sefton Council. SailHack converts these elevations from ODN to chart datum using the official chart-datum offsets of nearby ports (National Tidal and Sea Level Facility, National Oceanography Centre, <a href="https://ntslf.org/node/36" target="_blank" rel="noopener">ntslf.org</a>), so they read like chart depths. Derived values: chart datum between ports is interpolated, so depths can be out by tens of centimetres. Not today's water depth; not for navigation. See the venue preview for pack-specific credits.</div></div>
@@ -2379,8 +2383,9 @@ function renderBrowse({ctx,cv,dpr,w,h,hc,col}){
   const args={ctx,dpr,w,h,k,cx,cy,O,ux,uy,S2,ref,hc,col,onScreen,span};
   const box=browseBox(centre,span,w,h);
   const near=visibleVenues(box,entries);
-  if(span<=40000)drawVenue({...args,exploring:true});
-  else drawUK({...args,far:1});
+  const overture=overtureBase(ctx,box,project,w,h,hc);
+  if(span<=40000)drawVenue({...args,exploring:true,overture});
+  else if(!overture)drawUK({...args,far:1});
   const sample=browse.pack?null:mapSamples(near);
   drawBrowseField(ctx,sample?sample.points:browse.points,project,w,h,span);
   if(span>30000)drawVenueDots({...args,racing:false,exploring:true});
@@ -2399,12 +2404,27 @@ function renderBrowse({ctx,cv,dpr,w,h,hc,col}){
   ctx.textAlign='right';ctx.font='bold 10px system-ui';ctx.fillStyle=col.muted;
   const bar=[1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000,50000,100000].filter(x=>x*k<78).pop()||10;
   ctx.fillRect(w-10-bar*k,h-29,bar*k,2);ctx.fillText((bar>=1000?bar/1000+' km':bar+' m')+' · N ↑',w-10,h-38);
-  ctx.fillText('© OpenStreetMap · Natural Earth · EA · Copernicus Marine',w-8,h-9,w-14);
+  if(!overture)ctx.fillText('© OpenStreetMap · Natural Earth · EA · Copernicus Marine',w-8,h-9,w-14);
+  overtureCredit(ctx,w,h,hc,overture);
 }
 /* race browse:end */
 const view = {k:null, cx:null, cy:null, uz:1, mode:'COURSE', modeT:0, peekUntil:0, hits:[], anchor:null, markKey:null, markPos:null, anim:null,
   ctrW:null, north:false, ukGo:false, touchT:0, kAuto:null, fr:null};   // ctrW: a dragged-to centre (world metres) instead of following the boat
-const lay = k => !S.layers || S.layers[k] !== false;
+const lay = k => k === 'overture' ? (S.layers?.overture ?? (window.SailHackOverture?.config.production === true)) : !S.layers || S.layers[k] !== false;
+// The Overture renderer is display-only; existing landSources() stays untouched for tidal calculations.
+function overtureBase(ctx, box, project, w, h, hc){
+  return !!(lay('land') && lay('overture') && window.SailHackOverture?.draw(ctx,box,project,w,h,hc));
+}
+function overtureFrame({ctx,w,h,k,cx,cy,O,ux,uy,S2,ref,hc}){
+  const centre=fromXY({x:O.x+cx*ux.x+cy*uy.x,y:O.y+cx*ux.y+cy*uy.y},ref);
+  const dy=(Math.abs(ux.y)*w+Math.abs(uy.y)*h)/(2*k*R*D2R), dx=(Math.abs(ux.x)*w+Math.abs(uy.x)*h)/(2*k*R*D2R*Math.cos(ref.lat*D2R));
+  return overtureBase(ctx,[centre.lon-dx,centre.lat-dy,centre.lon+dx,centre.lat+dy],p=>S2(toXY(p,ref)),w,h,hc);
+}
+function overtureCredit(ctx,w,h,hc,ready){
+  if(!lay('land')||!lay('overture'))return;
+  ctx.save();ctx.font='600 10px system-ui';ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.fillStyle=hc?'#173a57':'#d0e8f4';
+  ctx.fillText(ready?'Overture Maps · © OpenStreetMap · not for navigation':'Overture unavailable/loading · legacy map fallback',8,h-10,w-16);ctx.restore();
+}
 function cssVar(n){ return getComputedStyle(document.body).getPropertyValue(n).trim(); }
 function implNow(){ return lastImpl && Date.now() - lastImpl.t < 90000 ? lastImpl.w : null; }
 function arrowHead(ctx, x, y, dx, dy, s){ const px = -dy, py = dx; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dx*s + px*s*0.6, y - dy*s + py*s*0.6); ctx.lineTo(x - dx*s - px*s*0.6, y - dy*s - py*s*0.6); ctx.closePath(); ctx.fill(); }
@@ -2561,6 +2581,7 @@ function renderView(c, rem, up, motion){
   const vec = v => ({x:v.x*ux.x + v.y*ux.y, y:-(v.x*uy.x + v.y*uy.y)});
   const onScreen = (P, m) => P.x > m && P.x < w - m && P.y > m && P.y < h - m;
 
+  const overture=overtureFrame({ctx,w,h,k,cx,cy,O,ux,uy,S2,ref,hc});
   // background grid, fixed to the frame
   let step = [10, 25, 50, 100, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000].find(m => m*k >= Math.min(w, h)/7) || 200000;
   if (lay('grid')) {
@@ -2581,10 +2602,11 @@ function renderView(c, rem, up, motion){
     const dy = (Math.abs(ux.y)*w+Math.abs(uy.y)*h)/(2*k*R*D2R), dx = (Math.abs(ux.x)*w+Math.abs(uy.x)*h)/(2*k*R*D2R*Math.cos(ref.lat*D2R));
     ovDrew = overviewSurvey(ctx, [centre.lon-dx,centre.lat-dy,centre.lon+dx,centre.lat+dy], q => S2(toXY(q,ref)), hc);
   }
-  if (far > 0 && lay('land')) drawUK({ctx, dpr, w, h, k, cx, cy, O, ux, uy, ref, hc, far});
-  if (far < 1) drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen, far, span});
+  if (!overture && far > 0 && lay('land')) drawUK({ctx, dpr, w, h, k, cx, cy, O, ux, uy, ref, hc, far});
+  if (far < 1) drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen, far, span, overture});
   if (ovDrew) { ctx.fillStyle = hc ? '#7a3c00' : '#ffc46e'; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText('EA survey overview (250 m) · chart datum, derived · not for navigation', 8, h - 26); ctx.textAlign = 'center'; }
-  if (far >= 1) { ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('© OpenStreetMap · Natural Earth', 8, h - 10); ctx.textAlign = 'center'; }
+  if (!overture && far >= 1) { ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('© OpenStreetMap · Natural Earth', 8, h - 10); ctx.textAlign = 'center'; }
+  overtureCredit(ctx,w,h,hc,overture);
   if (far > 0.4) drawVenueDots({ctx, w, h, S2, ref, hc, col, onScreen, span, racing});
   if (TD.on && TD.mode === 'auto' && lay('stream') && span < 25000) drawStream({ctx, w, h, S2, ref, vec, onScreen, k});
 
@@ -3054,7 +3076,7 @@ function raceReadouts(){
 }
 const shortName = n => n.length > 18 ? n.slice(0, 17) + '…' : n;
 
-const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)'], ['land', 'Shoreline (venue map)'], ['places', 'Towns, roads, clubs and marinas (venue map)'], ['buoys', 'Buoys (venue map)'], ['stream', 'Tidal stream arrows (tide AUTO)'], ['seabed', 'Seabed depth shading (preview)'], ['contours', 'Depth contours (preview)'], ['surveyODN', 'EA survey depths (converted to chart datum)']];
+const LAYERS = [['grid', 'Background grid'], ['track', 'Track since the gun'], ['shiftCol', 'Colour the track by lift / header'], ['tacks', 'Tack markers'], ['ladder', 'Wind ladder'], ['strip', 'Shift strip (right edge)'], ['land', 'Shoreline (venue map)'], ['overture', 'Worldwide Overture map (beta; legacy fallback)'], ['places', 'Towns, roads, clubs and marinas (venue map)'], ['buoys', 'Buoys (venue map)'], ['stream', 'Tidal stream arrows (tide AUTO)'], ['seabed', 'Seabed depth shading (preview)'], ['contours', 'Depth contours (preview)'], ['surveyODN', 'EA survey depths (converted to chart datum)']];
 function buildLayers(){
   $$('.layers').forEach(box => {
     box.innerHTML = LAYERS.map(([k, t]) => '<label class="sw">' + t + '<input type="checkbox" data-layer="' + k + '"></label>').join('');
@@ -4275,6 +4297,7 @@ function renderVenueUI(){
   const cn = Object.keys(CS.t).length;
   setText($('coastInfo'), coastBusy ? 'Saving the coast map…' : cn ? 'Coast map: ' + cn + ' squares saved (about ' + cn*100 + ' km²), works offline' : '');
   $('coastSave').disabled = coastBusy;
+  $('ovSave').hidden = !lay('overture');
   const pvShow = !venue && !venueHere && !Object.keys(CS.t).length && !localStorage.getItem('sl.pvSeen') && RC.leg === 'PRE' && !T.running && !(gpsErr === 'GPS denied');
   $('pvBanner').hidden = !pvShow;
   localUI(pvShow);
@@ -4288,6 +4311,7 @@ function localState(){
   if (gpsErr) map = {ok:false, txt:gpsErr === 'GPS denied' ? 'location is off: allow it to load the map for here' : 'no GPS yet'};
   else if (venueBusy || coastBusy) map = {ok:null, txt:'loading the map…'};
   else if (here && venue && venue.id === here.id) map = {ok:true, txt:'map ✓'};
+  else if (!here && lay('overture') && fix) map={ok:null,txt:'worldwide map on Race screen · save before sailing'};
   else if (LS.mapErr) map = {ok:false, txt:'map ✗ ' + LS.mapErr};
   else if (here) map = {ok:null, txt:navigator.onLine ? 'loading the map…' : 'map ✗ no signal'};
   else if (cid && CS.t[cid]) map = {ok:true, txt:'coast map ✓'};
@@ -4476,7 +4500,7 @@ function drawVenueDots({ctx, w, h, S2, ref, hc, col, onScreen, span, racing, exp
   }
   ctx.textBaseline = 'alphabetic';
 }
-function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen, far = 0, span = 0, exploring=false}){
+function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onScreen, far = 0, span = 0, exploring=false, overture=false}){
   // world metres -> screen, the same mapping as S2(), so the shore rotates and zooms with the race map
   const a = k*ux.x, c = k*ux.y, e = w/2 - k*(ux.x*O.x + ux.y*O.y + cx);
   const b = -k*uy.x, d = -k*uy.y, f = h/2 + k*(uy.x*O.x + uy.y*O.y + cy);
@@ -4491,7 +4515,7 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
   const sb = venue && !emFailed(venue.id) && sbSelected(venue.id), T = [dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f];
   const sbOn = !!sb && far < 1 && detail !== 'far' && (detail === true ? sbUnderSurvey(ctx, sbCov.length, oc => drawSeabed(oc, sb, T, S2, onScreen, k, hc, ref, 1 - far)) : drawSeabed(ctx, sb, T, S2, onScreen, k, hc, ref, 1 - far));
   const labels = sbDefer; sbDefer = null;
-  const hatched = sbNoData(ctx, hc, 1 - far);
+  const hatched = overture ? (sbCov=null,false) : sbNoData(ctx, hc, 1 - far);
   const det = lay('places') && (mergeDetails(nearby.details) || (venue && detOf(venue.id)));
   if (lay('land')) {
     // solid land, so seabed survey cells above the waterline (EA tiles cover a strip of land) don't show as blocks
@@ -4499,9 +4523,9 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
     ctx.setTransform(dpr*a, dpr*b, dpr*c, dpr*d, dpr*e, dpr*f); ctx.globalAlpha = 1 - far;
     ctx.fillStyle = LAND_FILL(hc);
     ctx.strokeStyle = hc ? 'rgba(30,60,30,.7)' : 'rgba(140,180,150,.55)'; ctx.lineWidth = 1.2/k;
-    const lp = landPaths(ref,extra); ctx.fill(lp.fill, 'nonzero');
+    const lp = landPaths(ref,extra); if(!overture)ctx.fill(lp.fill, 'nonzero');
     if (det) { const dp = detPaths(det, ref); ctx.save(); ctx.clip(lp.fill, 'nonzero'); detShapes(ctx, dp.built, dp.roads, k, hc, span); ctx.restore(); }
-    ctx.stroke(lp.edge);
+    if(!overture)ctx.stroke(lp.edge);
     ctx.restore();
   }
   for (const [t, x, y] of labels) sbLabel(ctx, t, x, y, hc);
@@ -4521,7 +4545,7 @@ function drawVenue({ctx, dpr, w, h, k, cx, cy, O, ux, uy, S2, ref, hc, col, onSc
     }
   }
   ctx.fillStyle = col.muted; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  if(!exploring)ctx.fillText('© OpenStreetMap', 8, h - 10);
+  if(!exploring&&!overture)ctx.fillText('© OpenStreetMap', 8, h - 10);
   if (hatched) { ctx.fillStyle = col.muted; ctx.fillText('hatched water = no depth data', 8, h - 58); }
   { const t = detail === true ? 'EA survey 50 m' + (sbOn ? ' + EMODnet' : '') + ' · chart datum, derived · not for navigation'
       : sbOn ? 'Seabed PREVIEW (EMODnet) · chart datum · not for navigation'
@@ -5463,6 +5487,22 @@ $('coastSave').onclick = () => {
   coastSave(p, 1, false);
 };
 
+$('ovSave').onclick = async () => {
+  const p=fixFresh()?fix:fix||L.boat||W.mark||venue?.demo;
+  const button=$('ovSave'),status=$('ovStatus');
+  if(!p){toast('Needs a GPS fix or selected venue');return;}
+  if(!window.SailHackOverture){setText(status,'Worldwide map module unavailable');return;}
+  button.disabled=true;
+  try{
+    const result=await window.SailHackOverture.saveArea(p,(n,total)=>setText(status,'Saving worldwide map '+n+'/'+total+'…'));
+    surveySave(result.box);
+    if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
+    setText(status,'Saved '+result.tiles+' world tiles, about 10 km across · zoom '+result.minZoom+'–'+result.maxZoom+' · subject to device cache retention');
+    toast('World map area saved');renderNow();
+  }catch(e){setText(status,'World map not fully saved: '+e.message);}
+  finally{button.disabled=false;}
+};
+
 /* ---------------- seabed depths (free, PREVIEW): EMODnet DTM, 100 m grid, depths below LAT ----------------
    Built by ChatGPT's pipeline (data/bathymetry*.py) and released by .github/workflows/seabed-release.yml into R2,
    served by api.sailhack.com/data/bathymetry/<venue>/. Not validated: shown as a preview, never used in any sum.
@@ -6361,16 +6401,17 @@ function drawVenuePreview(){
   const M = 1/111195;   // degrees of latitude per metre
   const box=[pvInv(0,0).lon,pvInv(w,h).lat,pvInv(w,h).lon,pvInv(0,0).lat];
   const shores=[d,...visibleShore(box,d)];
+  const overture=overtureBase(ctx,box,p=>({x:X(p.lon),y:Y(p.lat)}),w,h,hc);
   sbCov = [];
   const detail=!venueInland(pv.id) && detailSurvey(ctx,box,p=>({x:X(p.lon),y:Y(p.lat)}),w,h,hc);
   const sb = !emFailed(pv.id) && sbSelected(pv.id);
   if (sb) detail ? sbUnderSurvey(ctx, sbCov.length, oc => drawSeabedPv(oc, sb, X, Y, w, h, hc)) : drawSeabedPv(ctx, sb, X, Y, w, h, hc);
-  sbNoData(ctx, hc);
+  if(overture)sbCov=null;else sbNoData(ctx, hc);
   { const e = $('pvSeabed'), stt = sbState[sbChoice(pv.id)], failed = emFailed(pv.id);
     const em = failed ? ' EMODnet depths are hidden here: they disagree with the official chart datum by more than 0.6 m.'
       : sb ? ' Elsewhere EMODnet, 100 m grid' + (emChecked(pv.id) ? ', checked against the survey here.' : ', not cross-checked here.') : '';
     e.hidden = !detail && (venueInland(pv.id) || (!stt && !failed));
-    setText(e, detail ? 'Depths below chart datum, one scale for every source: EA SurfZone and multibeam surveys (50 m) converted from ODN with official port offsets.' + em + ' Faintly hatched water has no checked depth data. Derived values, not today\'s water depth. Not for navigation. Credits in Data sources.'
+    setText(e, detail ? 'Depths below chart datum, one scale for every source: EA SurfZone and multibeam surveys (50 m) converted from ODN with official port offsets.' + em + ' ' + (overture ? 'Unshaded areas have no displayed depth. ' : 'Faintly hatched water has no checked depth data. ') + 'Derived values, not today\'s water depth. Not for navigation. Credits in Data sources.'
       : failed ? 'No EA survey here, and EMODnet depths are hidden: they disagree with the official chart datum by more than 0.6 m.'
       : sb ? 'Seabed PREVIEW, not for navigation: depths below chart datum from EMODnet, 100 m grid' + (emChecked(pv.id) ? ' (checked against the EA survey here)' : '') + '. Shading 0–2, 2–5, 5–10, 10–20, 20+ m; faintly hatched water has no depth data; lines at ' + SB_LEVELS.join(', ') + ' m. Switch it off in the map layers.'
       : stt === 'loading' ? 'Loading the seabed preview…' : stt === 'none' ? 'No seabed depths for this venue yet.' : stt === 'error' ? 'Could not load the seabed preview.' : ''); }
@@ -6389,7 +6430,7 @@ function drawVenuePreview(){
       last=boundary;
     }); ctx.closePath();
   });
-  ctx.fill('nonzero');
+  if(!overture)ctx.fill('nonzero');
   const pdet = lay('places') && detOf(pv.id), pspan = Math.min(w, h)/k*111195;   // metres across
   if (pdet) {   // towns, roads and clubs, on the land only
     ctx.save(); ctx.clip('nonzero');
@@ -6398,7 +6439,8 @@ function drawVenuePreview(){
     for (const r of pdet.roads) { if (r.bb[2] < box[0] || r.bb[0] > box[2] || r.bb[3] < box[1] || r.bb[1] > box[3]) continue; const p = roads[r.c] || roads[4]; r.pts.forEach(([lon, lat], i) => i ? p.lineTo(X(lon), Y(lat)) : p.moveTo(X(lon), Y(lat))); }
     detShapes(ctx, built, roads, 1, hc, pspan); ctx.restore();
   }
-  ctx.strokeStyle=hc?'#315839':'#8fb99f'; ctx.lineWidth=1; ctx.lineJoin='round'; ctx.stroke(edge);
+  ctx.strokeStyle=hc?'#315839':'#8fb99f'; ctx.lineWidth=1; ctx.lineJoin='round'; if(!overture)ctx.stroke(edge);
+  overtureCredit(ctx,w,h,hc,overture);
   if (pdet) detLabels(ctx, pdet, p => ({x:X(p.lon), y:Y(p.lat)}), w, h, hc, pspan, false, 66, [[0, 0, 160, 125]]);
   // tidal stream
   const st = pv.run || pv.creek ? null : pv.st;
@@ -6631,6 +6673,7 @@ $('tmClose').onclick = () => { $('tideMap').hidden = true; };
 $('tideMap').addEventListener('click', e => { if (e.target.id === 'tideMap') $('tideMap').hidden = true; });
 
 /* ---------------- boot ---------------- */
+window.SailHackOverture?.setRedraw(()=>{browse.dirty=true;renderNow();drawVenuePreview();});
 applyTheme();
 buildLayers();
 venueInit();
