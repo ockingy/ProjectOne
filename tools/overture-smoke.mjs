@@ -2,7 +2,8 @@
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const context={window:{},fetch,AbortController,setTimeout,clearTimeout,TextDecoder,TextEncoder,Blob,Response,URL,DecompressionStream,Uint8Array,DataView};
+class CheckedPath {moveTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));}lineTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));}closePath(){}}
+const context={window:{},Path2D:CheckedPath,fetch,AbortController,setTimeout,clearTimeout,TextDecoder,TextEncoder,Blob,Response,URL,DecompressionStream,Uint8Array,DataView};
 vm.runInNewContext(readFileSync(new URL('../app/overture-map.js',import.meta.url),'utf8'),context);
 const world=context.window.SailHackOverture;
 if(process.argv[2]){
@@ -33,7 +34,8 @@ for(const [name,box,width] of [
   const loaded=new Map();
   for(const t of list){
     const {bytes}=await m.tileBytes(t.z,t.x,t.y);
-    loaded.set(t.k,m.decode(bytes));
+    console.log(name,'tile',t.z,t.x,t.y,'decoded bytes',bytes.length);
+    loaded.set(t.k,m.pathsFor(t,bytes));
   }
   const coverage=m.coverage(list,loaded);
   console.log(name,'zoom',list[0].z,'coverage',coverage);
