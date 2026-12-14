@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const CONFIG={release:'2026-11-18.0',url:'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/base.pmtiles',production:false};
-  const CACHE='sailhack-overture-v1', MAX_BYTES=4*1024*1024, MAX_DECODE_BYTES=32*1024*1024, MAX_TILES=160, MAX_CACHE_BYTES=64*1024*1024;
+  const CACHE='sailhack-overture-v1', MAX_BYTES=4*1024*1024, MAX_OBJECT_BYTES=16*1024*1024, MAX_DECODE_BYTES=32*1024*1024, MAX_TILES=160, MAX_CACHE_BYTES=64*1024*1024;
   const deg=Math.PI/180, latLimit=85.05112878;
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
   function tileID(z,x,y){
@@ -39,7 +39,7 @@
     for(const e of a)e.run=r.var();
     for(const e of a)e.length=r.var();
     let end=0;
-    for(let i=0;i<n;i++){const off=r.var();if(!i&&!off)throw Error('directory offset');a[i].offset=off?off-1:end;end=a[i].offset+a[i].length;if(!a[i].length||a[i].length>MAX_BYTES||!Number.isSafeInteger(end))throw Error('directory entry');}
+    for(let i=0;i<n;i++){const off=r.var();if(!i&&!off)throw Error('directory offset');a[i].offset=off?off-1:end;end=a[i].offset+a[i].length;if((!a[i].length&&!a[i].run)||!Number.isSafeInteger(end)||!Number.isSafeInteger(a[i].id))throw Error('invalid directory entry '+a[i].id);}
     if(r.p!==r.b.length)throw Error('directory trailing bytes');
     return a;
   }
@@ -65,7 +65,7 @@
     const out=new Uint8Array(n);let p=0;for(const a of parts){out.set(a,p);p+=a.length;}return out;
   }
   let etag=null,archivePromise=null,roots=new Map();
-  async function range(off,len){
+  async function rangeChunk(off,len){
     if(!Number.isSafeInteger(off)||!Number.isSafeInteger(len)||off<0||len<1||len>MAX_BYTES)throw Error('archive range');
     const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),12000);
     try{
@@ -77,6 +77,15 @@
       if(e)etag=e;
       const a=await r.arrayBuffer();if(a.byteLength!==len)throw Error('archive range length');return a;
     }finally{clearTimeout(timer);}
+  }
+  // Directory entries describe the archive, not the HTTP request budget.
+  // Validate the selected object and split it into bounded ranges if necessary.
+  async function range(off,len){
+    if(!Number.isSafeInteger(off)||!Number.isSafeInteger(len)||off<0||len<1||len>MAX_OBJECT_BYTES||!Number.isSafeInteger(off+len))throw Error('archive object range: '+len+' bytes');
+    if(len<=MAX_BYTES)return rangeChunk(off,len);
+    const out=new Uint8Array(len);
+    for(let p=0;p<len;p+=MAX_BYTES)out.set(new Uint8Array(await rangeChunk(off+p,Math.min(MAX_BYTES,len-p))),p);
+    return out.buffer;
   }
   const version=CONFIG.release+(CONFIG.production?'-production':'-preview');
   const metaKey=version+'/metadata';
@@ -130,7 +139,7 @@
       const e=entry(dir,id);if(!e){const bytes=new Uint8Array(),saving=store(k,bytes);return {bytes,saved:requireSaved?await saving:false};}
       if(e.run){
         if(e.offset+e.length>h.dataLen)throw Error('tile outside archive');
-        const bytes=await inflate(await range(h.data+e.offset,e.length),h.compression);
+        const bytes=e.length?await inflate(await range(h.data+e.offset,e.length),h.compression):new Uint8Array();
         const saving=store(k,bytes);
         return {bytes,saved:requireSaved?await saving:false};
       }
@@ -272,5 +281,5 @@
     return {tiles:done,box,minZoom:Math.max(z.min,z.max-3),maxZoom:z.max};
   }
   async function clearSaved(){await cacheQueue;return typeof caches!=='undefined'&&caches.delete(CACHE);}
-  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage}};
+  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range}};
 })();
