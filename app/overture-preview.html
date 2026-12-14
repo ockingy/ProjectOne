@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; connect-src 'self' data: blob: https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com; worker-src 'self' blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>SailHack | Global water preview</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#06121f;color:#f4f8fb;font:15px system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh}header{padding:12px 16px;background:#0d2236}h1{margin:0;font-size:20px}p{margin:5px 0;color:#b7c8d6;font-size:13px}a{color:#2ec4ff}label{display:inline-flex;align-items:center;gap:5px}select,button{font:inherit;color:#fff;background:#173a57;border:1px solid #53758d;border-radius:7px;padding:8px;max-width:100%}button{cursor:pointer}.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}#map{flex:1;min-height:150px;background:#aab8c1}footer{padding:8px 16px;font-size:12px;background:#0d2236}#status{overflow-wrap:anywhere}#status[data-error=true]{color:#ffb020}.maplibregl-ctrl-attrib a{color:#06435b}
+</style>
+<script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script defer src="https://unpkg.com/pmtiles@3.2.0/dist/pmtiles.js"></script>
+<script defer src="./survey-index.js"></script>
+<script defer src="./depth-datum.js"></script>
+<script defer src="./overture-survey.js"></script>
+<script defer src="./overture-preview.js"></script>
+</head>
+<body>
+<header>
+<h1>SailHack · Global water <small>PREVIEW</small></h1>
+<p>Real Overture geometry + published EA survey depths where available · Not for navigation</p>
+<div class="controls">
+<label>Venue <select id="venue">
+<option value="brightlingsea">Brightlingsea / Colne</option>
+<option value="dart">Dartmouth to Dittisham</option>
+<option value="medina">Cowes / Medina</option>
+<option value="thames">Thames / Kingston</option>
+<option value="garda">Lake Garda</option>
+<option value="sydney">Sydney Harbour</option>
+<option value="sf">San Francisco Bay</option>
+<option value="world">World</option>
+</select></label>
+<label><input id="land" type="checkbox" checked> Land</label>
+<label><input id="water" type="checkbox" checked> Water</label>
+<label><input id="streams" type="checkbox" checked> River lines</label>
+<label><input id="depth-shade" type="checkbox" checked> DEFRA depths</label>
+<label><input id="depth-contours" type="checkbox" checked> Contours</label>
+<a href="./">Back to SailHack</a>
+</div>
+</header>
+<main id="map" aria-label="Interactive Overture global water map"></main>
+<footer><div id="status" role="status">Connecting to Overture…</div><div id="position"></div><div id="survey-status" role="status">Waiting for survey overlay…</div><div style="display:flex;gap:9px;flex-wrap:wrap;margin:5px 0"><span style="color:#b8b6a1">■ Drying / above CD</span><span style="color:#bde7db">■ 0–2 m</span><span style="color:#80c9c8">■ 2–5 m</span><span style="color:#4993ad">■ 5–10 m</span><span style="color:#74a2bc">■ 10–20 m</span><span>■ 20+ m</span></div><p>Depths below estimated chart datum, not today’s water depth. Tap contours for values. Unshaded water has no displayed survey depth.</p><details><summary>DEFRA survey credits and limitations</summary><p>© Environment Agency copyright and/or database right 2019. All rights reserved. Data/image courtesy of the Channel Coastal Observatory. Data available under New Forest District Council. Data/image courtesy of the Northeast Regional Coastal Monitoring Programme (Scarborough Borough Council), East Riding of Yorkshire Coastal Monitoring Programme (East Riding of Yorkshire Council), Southwest Regional Coastal Monitoring Programme (Teignbridge District Council), and Northwest Regional Coastal Monitoring Programme (Sefton Council). <a href="https://environment.data.gov.uk/dataset/77e6f743-d708-4909-a80f-9510b7dbaa16">SurfZone 2019</a> · <a href="https://www.data.gov.uk/dataset/52b3a813-69c6-4b6f-8684-fd0bdc4aa71b/multibeam-bathymetry">Multibeam surveys</a> · <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence</a>. Derived 50 m grids; ODN converted to estimated chart datum using nearby port offsets from <a href="https://ntslf.org/node/36">NTSLF / National Oceanography Centre</a>. Survey ages vary; no tidal adjustment. Missing samples remain transparent. Not for navigation.</p></details><p>Source: <a href="https://docs.overturemaps.org/attribution/">Overture Maps Foundation</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors (ODbL)</a> · Release 2026-11-18.0. Neutral grey indicates the background, not verified land or water.</p></footer>
+</body>
+</html>
