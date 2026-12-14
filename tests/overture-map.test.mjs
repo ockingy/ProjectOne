@@ -96,3 +96,24 @@ test('large selected objects use bounded byte ranges and preserve byte order',as
   assert.equal(data[chunk-1],1);assert.equal(data[chunk],2);
   await assert.rejects(w.test.range(0,17*1024*1024),/archive object range/);
 });
+
+test('dense vector layers stream without an arbitrary 50,000-feature cutoff',()=>{
+  const square=[9,0,0,26,20,0,0,20,19,0,15];
+  const feature=msg(2,[...v(3,3),...msg(4,square)]);
+  const n=50001, name=msg(1,[...new TextEncoder().encode('land')]), ext=v(5,4096);
+  const size=name.length+feature.length*n+ext.length, prefix=[...vi(26),...vi(size)];
+  const bytes=new Uint8Array(prefix.length+size);
+  bytes.set(prefix);let p=prefix.length;bytes.set(name,p);p+=name.length;
+  for(let i=0;i<n;i++){bytes.set(feature,p);p+=feature.length;}
+  bytes.set(ext,p);
+  let count=0;
+  const d=m.decode(bytes,(kind,value)=>{assert.equal(kind,'land');assert.equal(value.paths.length,1);count++;});
+  assert.equal(count,n);assert.equal(d.land.length,0);
+  class Path {moveTo(){}lineTo(){}closePath(){}}
+  const w=harness({Path2D:Path});
+  const paths=w.test.pathsFor({z:4,x:7,y:5},bytes);
+  assert.equal(paths.land.length,1);assert.equal(paths.water.length,0);
+});
+test('geometry rejects impossible coordinate counts without allocating them',()=>{
+  assert.throws(()=>m.geometry(Uint8Array.from(vi(8*1000000+1)),3),/truncated geometry/);
+});
