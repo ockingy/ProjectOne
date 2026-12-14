@@ -180,3 +180,42 @@ test('the stream filter accepts gzip data split across network chunks',async()=>
   const filtered=await m.filterTile(stream,2);
   assert.deepEqual(plain(m.decode(filtered)),plain(m.decode(useful)));
 });
+
+test('interrupted byte ranges retry the same bytes without duplicating stream output',async()=>{
+  const requests=[],chunk=4*1024*1024;
+  const w=harness({AbortController,setTimeout,clearTimeout,console,fetch:async (url,options)=>{
+    const wanted=options.headers.Range;
+    requests.push(wanted);
+    const [a,b]=wanted.slice(6).split('-').map(Number);
+    if(requests.length===2)throw new TypeError('fetch failed: socket closed');
+    if(requests.length===3)return new Response(null,{status:503});
+    return new Response(new Uint8Array(b-a+1).fill(a===100?1:2),{
+      status:206,headers:{'content-range':'bytes '+a+'-'+b+'/99999999',etag:'"same"'}
+    });
+  }});
+  const reader=w.test.rangeStream(100,chunk+7).getReader();let total=0;
+  for(;;){const {done,value}=await reader.read();if(done)break;
+    assert.ok(value.every(v=>v===(total<chunk?1:2)));total+=value.length;
+  }
+  assert.equal(total,chunk+7);
+  assert.equal(requests.length,4);
+  assert.equal(requests[1],requests[2]);assert.equal(requests[2],requests[3]);
+});
+test('range retries are finite and never hide archive integrity or permanent HTTP errors',async()=>{
+  let calls=0;
+  const context={AbortController,setTimeout:(fn,ms)=>setTimeout(fn,ms===12000?12000:0),clearTimeout,console};
+  const dead=harness({...context,fetch:async()=>{calls++;throw new TypeError('socket closed');}});
+  await assert.rejects(dead.test.range(0,3),/socket closed/);assert.equal(calls,4);
+  calls=0;
+  const bad=harness({...context,fetch:async()=>{calls++;return new Response(null,{status:403});}});
+  await assert.rejects(bad.test.range(0,3),/HTTP 403/);assert.equal(calls,1);
+  calls=0;
+  const changed=harness({...context,fetch:async()=>{
+    calls++;return new Response(new Uint8Array(3),{status:206,headers:{etag:calls===1?'"old"':'"new"'}});
+  }});
+  await changed.test.range(0,3);
+  await assert.rejects(changed.test.range(3,3),/archive changed/);assert.equal(calls,2);
+  calls=0;
+  const wrong=harness({...context,fetch:async()=>{calls++;return new Response(new Uint8Array(3),{status:206,headers:{'content-range':'bytes 3-5/10'}});}});
+  await assert.rejects(wrong.test.range(0,3),/range mismatch/);assert.equal(calls,1);
+});
