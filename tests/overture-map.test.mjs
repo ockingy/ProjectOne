@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {gzipSync} from 'node:zlib';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 function harness(extra={}){
   const context={window:{},TextDecoder,TextEncoder,Uint8Array,DataView,URL,Response,Blob,DecompressionStream,...extra};
@@ -58,4 +59,85 @@ test('fallback is opt-in before production, legacy hydro and survey inputs remai
   assert.doesNotMatch(lands,/Overture|overture/);
   assert.match(html,/detailSurvey\(ctx,box/);assert.match(html,/drawStream\(\{ctx/);
   assert.match(sw,/\.\/app\/overture-map\.js/);assert.match(sw,/k !== WORLD/);
+});
+
+test('a successful empty tile does not force the entire UK view back to legacy',()=>{
+  const list=m.viewport([-22,43,20,67],380,{min:0,max:13});
+  assert.ok(list.length>1);
+  const available=new Map(list.map(t=>[t.k,{land:[],water:[]}]));
+  available.set(list[0].k,{land:[{}],water:[]});
+  assert.equal(m.coverage(list,available).ready,true);
+  available.delete(list[1].k);
+  assert.equal(m.coverage(list,available).ready,false);
+  available.set(list[1].k,{land:[],water:[]});
+  available.set(list[0].k,{land:[],water:[]});
+  assert.equal(m.coverage(list,available).ready,false);
+});
+
+test('directory accepts large unrequested tile entries and zero-byte tile runs',()=>{
+  const big=5*1024*1024;
+  const dir=m.directory(Uint8Array.from([2,5,4,1,1,...vi(big),0,1,0]));
+  assert.equal(m.entry(dir,5).length,big);
+  assert.equal(m.entry(dir,9).length,0);
+  assert.equal(m.entry(dir,9).offset,big);
+  assert.throws(()=>m.directory(Uint8Array.from([1,5,0,0,1])));
+});
+test('large selected objects use bounded byte ranges and preserve byte order',async()=>{
+  const requests=[],chunk=4*1024*1024;
+  const w=harness({AbortController,setTimeout,clearTimeout,fetch:async (url,options)=>{
+    const [a,b]=options.headers.Range.slice(6).split('-').map(Number);
+    requests.push([a,b]);
+    return new Response(new Uint8Array(b-a+1).fill(requests.length),{
+      status:206,headers:{'content-range':'bytes '+a+'-'+b+'/99999999',etag:'"test"'}
+    });
+  }});
+  const data=new Uint8Array(await w.test.range(100,chunk+3));
+  assert.deepEqual(requests,[[100,100+chunk-1],[100+chunk,100+chunk+2]]);
+  assert.equal(data.length,chunk+3);
+  assert.equal(data[chunk-1],1);assert.equal(data[chunk],2);
+  await assert.rejects(w.test.range(0,17*1024*1024),/archive object range/);
+});
+
+test('dense vector layers stream without an arbitrary 50,000-feature cutoff',()=>{
+  const square=[9,0,0,26,20,0,0,20,19,0,15];
+  const feature=msg(2,[...v(3,3),...msg(4,square)]);
+  const n=50001, name=msg(1,[...new TextEncoder().encode('land')]), ext=v(5,4096);
+  const size=name.length+feature.length*n+ext.length, prefix=[...vi(26),...vi(size)];
+  const bytes=new Uint8Array(prefix.length+size);
+  bytes.set(prefix);let p=prefix.length;bytes.set(name,p);p+=name.length;
+  for(let i=0;i<n;i++){bytes.set(feature,p);p+=feature.length;}
+  bytes.set(ext,p);
+  let count=0;
+  const d=m.decode(bytes,(kind,value)=>{assert.equal(kind,'land');assert.equal(value.paths.length,1);count++;});
+  assert.equal(count,n);assert.equal(d.land.length,0);
+  class Path {moveTo(){}lineTo(){}closePath(){}}
+  const w=harness({Path2D:Path});
+  const paths=w.test.pathsFor({z:4,x:7,y:5},bytes);
+  assert.equal(paths.land.length,1);assert.equal(paths.water.length,0);
+});
+test('geometry rejects impossible coordinate counts without allocating them',()=>{
+  assert.throws(()=>m.geometry(Uint8Array.from(vi(8*1000000+1)),3),/truncated geometry/);
+});
+
+test('oversized gzip tiles retain only needed land/water geometry, without retaining irrelevant payloads',async()=>{
+  const square=[9,0,0,26,20,0,0,20,19,0,15];
+  const name=msg(1,[...new TextEncoder().encode('land_cover')]);
+  const large=new Uint8Array(33*1024*1024);
+  const payloadHeader=[...vi(34),...vi(large.length)];
+  const layerLength=name.length+payloadHeader.length+large.length;
+  const head=Uint8Array.from([...vi(26),...vi(layerLength),...name,...payloadHeader]);
+  const useful=Uint8Array.from(layer('land',3,square));
+  const compressed=gzipSync(Buffer.concat([head,large,useful]));
+  const filtered=await m.filterTile(compressed,2);
+  assert.ok(filtered.length<100);
+  assert.deepEqual(plain(m.decode(filtered)),plain(m.decode(useful)));
+});
+test('filter keeps geometry when MVT name arrives after feature and strips attributes',async()=>{
+  const square=[9,0,0,26,20,0,0,20,19,0,15];
+  const feature=msg(2,[...v(1,123),...msg(2,[0,0]),...v(3,3),...msg(4,square)]);
+  const bytes=Uint8Array.from(msg(3,[...feature,...v(5,4096),...msg(1,[...new TextEncoder().encode('water')]),...v(15,2)]));
+  const out=await m.filterTile(bytes,1);
+  assert.ok(out.length<bytes.length);
+  assert.deepEqual(plain(m.decode(out)),plain(m.decode(bytes)));
+  await assert.rejects(m.filterTile(bytes.subarray(0,bytes.length-1),1),/truncated/);
 });
