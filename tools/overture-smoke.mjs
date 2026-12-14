@@ -38,10 +38,18 @@ for(const [name,box,width] of [
   const list=m.viewport(box,width,z);
   assert.ok(list?.length,name+' no viewport tiles');
   const loaded=new Map();
+  if(name==='World'){
+    const coarse=m.tileList(box,0);
+    for(const t of coarse){const {bytes}=await m.tileBytes(t.z,t.x,t.y);loaded.set(t.k,m.pathsFor(t,bytes));}
+    assert.ok(m.coverage(coarse,loaded).ready,'coarse world viewport must load');
+    assert.ok(m.displayPlan(list,[coarse],loaded,false)?.complete,'coarse coverage available before detailed world tiles');
+    console.log('World coarse-first viewport passed');
+  }
   for(const t of list){
     const {bytes}=await m.tileBytes(t.z,t.x,t.y);
     console.log(name,'tile',t.z,t.x,t.y,'decoded bytes',bytes.length);
     loaded.set(t.k,m.pathsFor(t,bytes));
+    if(name==='World')assert.ok(m.displayPlan(list,[m.tileList(box,0)],loaded,true),'progressive world viewport remains drawable');
   }
   const coverage=m.coverage(list,loaded);
   console.log(name,'zoom',list[0].z,'coverage',coverage);
