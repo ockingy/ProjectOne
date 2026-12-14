@@ -385,27 +385,55 @@
     // Successful empty tiles are valid. Failed or still-loading requests are not.
     return {loaded,polygons,ready:loaded===list.length&&polygons>0};
   }
-  function ready(box,w){
+  // Choose already decoded geometry only. A complete coarse viewport is
+  // preferable to an incomplete detailed one. Missing tiles are never ocean.
+  function displayPlan(target,parents,available,allowPartial){
+    const c=coverage(target,available);
+    if(c.ready)return {base:target,detail:[],complete:true,loaded:c.loaded,total:target.length};
+    const base=parents.find(p=>coverage(p,available).ready);
+    const detail=target.filter(t=>available.has(t.k));
+    if(base)return {base,detail,complete:true,loaded:c.loaded,total:target.length};
+    if(allowPartial&&c.polygons>0)return {base:[],detail,complete:false,loaded:c.loaded,total:target.length};
+    return null;
+  }
+  function ready(box,w,allowPartial){
     if(!zoomInfo){
       if(!booting&&Date.now()>bootRetry){booting=true;lastError='';metadata().catch(e=>{lastError=String(e?.message||e).slice(0,100);bootRetry=Date.now()+30000;console.warn('Overture archive',lastError);}).finally(()=>{booting=false;refresh();});}
       status=lastError?'Archive: '+lastError:'Connecting to Overture';return null;
     }
     const list=viewport(box,w,zoomInfo);
     if(!list){status='View outside supported tile bounds';return null;}
-    for(const t of list){if(!mem.has(t.k))request(t);else{const v=mem.get(t.k);mem.delete(t.k);mem.set(t.k,v);}}
+    const z=list[0].z,parents=[];
+    for(let q=z-1;q>=Math.max(zoomInfo.min,z-3);q--){
+      const parent=tileList(box,q);if(parent?.length)parents.push(parent);
+    }
+    // At continental zoom, get a coarse map first if nothing is cached.
+    // Fine local/offline views request their native tiles directly.
     const c=coverage(list,mem);
-    if(c.ready){status='Overture z'+list[0].z+' · '+c.loaded+' tiles';return list;}
+    const lower=parents.find(p=>coverage(p,mem).ready);
+    const first=!lower&&c.loaded===0&&z<=7?parents.find(p=>p.length<=4):null;
+    if(first){
+      for(const t of first)if(!mem.has(t.k))request(t);
+    }
+    for(const t of list)if(!mem.has(t.k))request(t);
+    const plan=displayPlan(list,parents,mem,allowPartial);
+    if(plan){
+      for(const t of [...plan.base,...plan.detail]){
+        const v=mem.get(t.k);mem.delete(t.k);mem.set(t.k,v);
+      }
+      const error=list.some(t=>(failed.get(t.k)||0)>Date.now());
+      status=plan.loaded===plan.total&&c.ready?'Overture z'+z+' · '+c.loaded+' tiles':
+        'Overture '+(plan.complete?'coarse map':'partial map')+' · '+plan.loaded+'/'+plan.total+(error?' · '+(lastError||'request failed'):' loading');
+      return plan;
+    }
     if(c.loaded===list.length){status='No polygon geometry at this zoom';return null;}
     status='Tiles '+c.loaded+'/'+list.length+(list.some(t=>(failed.get(t.k)||0)>Date.now())?' · '+(lastError||'request failed'):' loading');
-    // A complete, previously loaded lower zoom is preferable to switching maps while zooming.
-    for(let z=list[0].z-1;z>=Math.max(zoomInfo.min,list[0].z-3);z--){
-      const lower=tileList(box,z);if(lower?.length&&coverage(lower,mem).ready){status='Overture z'+z+' · refining';return lower;}
-    }
     return null;
   }
-  function draw(ctx,box,project,w,h,hc){
+  function draw(ctx,box,project,w,h,hc,allowPartial=false){
     try{
-      const list=ready(box,w);if(!list)return false;
+      const plan=ready(box,w,allowPartial);if(!plan)return false;
+      const list=[...plan.base,...plan.detail];
       // Precompute all transforms before touching the canvas: all-or-nothing fallback.
       const prepared=list.map(t=>{
         const scale=2**t.z,west=t.x/scale*360-180+t.shift,east=(t.x+1)/scale*360-180+t.shift,north=latAt(t.y/scale),south=latAt((t.y+1)/scale);
@@ -422,6 +450,9 @@
           ctx.save();
           try{
             ctx.transform(a,b,c,d,o.x,o.y);ctx.beginPath();ctx.rect(0,south-north,east-west,north-south);ctx.clip();
+            // A decoded empty detail tile must not erase valid parent geometry.
+            if(plan.base.length&&plan.detail.includes(t)&&!p.land.length&&!p.water.length)continue;
+            ctx.fillStyle=hc?'#d5e0e5':'#243746';ctx.fillRect(0,south-north,east-west,north-south);
             ctx.fillStyle=hc?'#e9e4cf':'#294239';for(const path of p.land)ctx.fill(path,'nonzero');
             ctx.fillStyle=hc?'#76c5e4':'#164663';for(const path of p.water)ctx.fill(path,'nonzero');
             ctx.strokeStyle=hc?'#398db4':'#387a98';ctx.lineWidth=1/Math.max(Math.hypot(a,b),Math.hypot(c,d));for(const path of p.lines)ctx.stroke(path);
@@ -444,5 +475,5 @@
     return {tiles:done,box,minZoom:Math.max(z.min,z.max-3),maxZoom:z.max};
   }
   async function clearSaved(){await cacheQueue;return typeof caches!=='undefined'&&caches.delete(CACHE);}
-  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range,pathsFor,filterTile,rangeStream}};
+  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range,pathsFor,filterTile,rangeStream,displayPlan}};
 })();
