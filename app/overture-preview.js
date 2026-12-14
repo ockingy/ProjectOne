@@ -63,6 +63,10 @@
         control.addEventListener('change',()=>map.setLayoutProperty(id,'visibility',control.checked?'visible':'none'));
       });
     }
+    map.once('load',()=>{
+      try { window.SailHackSurveyPreview.attach(map); }
+      catch(error){ document.getElementById('survey-status').textContent='DEFRA overlay failed: '+error.message; }
+    });
     report('Archive metadata loaded · requesting visible tiles…');
   }
   boot().catch(error=>report('Connection failed: '+error.message,true));
