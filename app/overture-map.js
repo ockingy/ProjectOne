@@ -290,12 +290,21 @@
   const latAt=y=>Math.atan(Math.sinh(Math.PI*(1-2*y)))/deg;
   const yAt=lat=>(1-Math.asinh(Math.tan(clamp(lat,-latLimit,latLimit)*deg))/Math.PI)/2;
   function tileList(box,z){
-    const [w,s,e,n]=box,scale=2**z;
-    if(!box.every(Number.isFinite)||w>=e||s>=n||w< -180||e>180||s< -latLimit||n>latLimit)return null;
-    const x0=clamp(Math.floor((w+180)/360*scale),0,scale-1),x1=clamp(Math.ceil((e+180)/360*scale)-1,0,scale-1);
+    if(!Array.isArray(box)||box.length!==4||!box.every(Number.isFinite))return null;
+    let [w,s,e,n]=box;const scale=2**z;
+    if(w>=e||s>=n||s>=latLimit||n<=-latLimit)return null;
+    // Limit to a single world; retain unwrapped longitude for drawing across 180°.
+    if(e-w>360){const centre=(w+e)/2;w=centre-180;e=centre+180;}
+    s=Math.max(s,-latLimit);n=Math.min(n,latLimit);
+    const x0=Math.floor((w+180)/360*scale),x1=Math.ceil((e+180)/360*scale)-1;
     const y0=clamp(Math.floor(yAt(n)*scale),0,scale-1),y1=clamp(Math.ceil(yAt(s)*scale)-1,0,scale-1);
     if((x1-x0+1)*(y1-y0+1)>48)return null;
-    const out=[];for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)out.push({z,x,y,k:key(z,x,y)});return out;
+    const out=[];
+    for(let raw=x0;raw<=x1;raw++)for(let y=y0;y<=y1;y++){
+      const x=((raw%scale)+scale)%scale;
+      out.push({z,x,y,k:key(z,x,y),shift:(raw-x)/scale*360});
+    }
+    return out;
   }
   function pathsFor(t,bytes){
     const scale=2**t.z,west=t.x/scale*360-180,north=latAt(t.y/scale);
@@ -322,7 +331,7 @@
     }).catch(e=>{lastError=String(e?.message||e).slice(0,100);console.warn('Overture tile',t.k,lastError);failed.set(t.k,Date.now()+30000);while(failed.size>100)failed.delete(failed.keys().next().value);}).finally(()=>{pending.delete(t.k);refresh();}));
   }
   function viewport(box,w,info){
-    const width=box[2]-box[0];if(!(width>0)||!(w>0))return null;
+    const width=Math.min(360,box[2]-box[0]);if(!(width>0)||!(w>0))return null;
     let z=clamp(Math.ceil(Math.log2(360*w/(256*width))),info.min,info.max),list;
     while(z>=info.min&&!(list=tileList(box,z)))z--;
     return list?.length?list:null;
@@ -356,7 +365,7 @@
       const list=ready(box,w);if(!list)return false;
       // Precompute all transforms before touching the canvas: all-or-nothing fallback.
       const prepared=list.map(t=>{
-        const scale=2**t.z,west=t.x/scale*360-180,east=(t.x+1)/scale*360-180,north=latAt(t.y/scale),south=latAt((t.y+1)/scale);
+        const scale=2**t.z,west=t.x/scale*360-180+t.shift,east=(t.x+1)/scale*360-180+t.shift,north=latAt(t.y/scale),south=latAt((t.y+1)/scale);
         const o=project({lon:west,lat:north}),u=project({lon:east,lat:north}),v=project({lon:west,lat:south});
         const a=(u.x-o.x)/(east-west),b=(u.y-o.y)/(east-west),c=(v.x-o.x)/(south-north),d=(v.y-o.y)/(south-north);
         if(![a,b,c,d,o.x,o.y].every(Number.isFinite)||Math.abs(a*d-b*c)<1e-12)throw Error('projection');
@@ -384,10 +393,11 @@
     const z=await metadata(),dy=0.045,dx=dy/Math.cos(p.lat*deg),box=[p.lon-dx,p.lat-dy,p.lon+dx,p.lat+dy];
     const items=[];
     for(let i=Math.max(z.min,z.max-3);i<=z.max;i++){const l=tileList(box,i);if(!l)throw Error('area exceeds download limit');items.push(...l);}
-    if(items.length>90)throw Error('area exceeds download limit');
+    const unique=[...new Map(items.map(t=>[t.k,t])).values()];
+    if(unique.length>90)throw Error('area exceeds download limit');
     let done=0;
-    for(const t of items){const r=await tileBytes(t.z,t.x,t.y);decode(r.bytes,()=>{});if(!r.saved)throw Error('device storage unavailable or full');progress(++done,items.length);}
-    for(const t of items)if(!(await cached(t.k)))throw Error('offline area exceeds cache budget');
+    for(const t of unique){const r=await tileBytes(t.z,t.x,t.y);decode(r.bytes,()=>{});if(!r.saved)throw Error('device storage unavailable or full');progress(++done,unique.length);}
+    for(const t of unique)if(!(await cached(t.k)))throw Error('offline area exceeds cache budget');
     return {tiles:done,box,minZoom:Math.max(z.min,z.max-3),maxZoom:z.max};
   }
   async function clearSaved(){await cacheQueue;return typeof caches!=='undefined'&&caches.delete(CACHE);}
