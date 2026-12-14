@@ -22,14 +22,14 @@
   }
   class Reader{
     constructor(bytes){this.b=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);this.p=0;}
-    var(){
+    var(allowLarge=false){
       let v=0,m=1;
-      for(let i=0;i<8;i++){if(this.p>=this.b.length)throw Error('truncated varint');const b=this.b[this.p++];v+=(b&127)*m;if(!Number.isSafeInteger(v))throw Error('unsafe varint');if(!(b&128))return v;m*=128;}
+      for(let i=0;i<10;i++){if(this.p>=this.b.length)throw Error('truncated varint');const b=this.b[this.p++];v+=(b&127)*m;if(!Number.isSafeInteger(v)&&!allowLarge)throw Error('unsafe varint');if(!(b&128))return Number.isSafeInteger(v)?v:NaN;m*=128;}
       throw Error('oversize varint');
     }
     take(n){if(!Number.isSafeInteger(n)||n<0||this.p+n>this.b.length)throw Error('truncated bytes');const out=this.b.subarray(this.p,this.p+n);this.p+=n;return out;}
     bytes(){return this.take(this.var());}
-    fields(fn){while(this.p<this.b.length){const tag=this.var(),field=Math.floor(tag/8),wire=tag%8;if(!field)throw Error('invalid field');if(wire===0)fn(field,wire,this.var());else if(wire===2)fn(field,wire,this.bytes());else if(wire===1)this.take(8);else if(wire===5)this.take(4);else throw Error('unsupported wire');}}
+    fields(fn){while(this.p<this.b.length){const tag=this.var(),field=Math.floor(tag/8),wire=tag%8;if(!field)throw Error('invalid field');if(wire===0)fn(field,wire,this.var(true));else if(wire===2)fn(field,wire,this.bytes());else if(wire===1)this.take(8);else if(wire===5)this.take(4);else throw Error('unsupported wire');}}
   }
   function directory(bytes){
     const r=new Reader(bytes),n=r.var();
@@ -78,7 +78,9 @@
       const a=await r.arrayBuffer();if(a.byteLength!==len)throw Error('archive range length');return a;
     }finally{clearTimeout(timer);}
   }
-  const key=(z,x,y)=>CONFIG.release+'/'+z+'/'+x+'/'+y;
+  const version=CONFIG.release+(CONFIG.production?'-production':'-preview');
+  const metaKey=version+'/metadata';
+  const key=(z,x,y)=>version+'/'+z+'/'+x+'/'+y;
   const cacheURL=k=>new URL('./__overture_cache__/'+k,location.href.split('#')[0]).href;
   async function cacheOpen(){return typeof caches==='undefined'?null:caches.open(CACHE).catch(()=>null);}
   async function cached(k){const c=await cacheOpen();const r=c&&await c.match(cacheURL(k));return r?new Uint8Array(await r.arrayBuffer()):null;}
@@ -91,6 +93,7 @@
       await c.put(u,new Response(bytes,{headers:{'content-length':String(bytes.byteLength)}}));
       const keys=await c.keys();let total=0,count=0;
       for(const req of keys.reverse()){
+        if(req.url===cacheURL(metaKey))continue;
         const r=await c.match(req),n=Number(r?.headers.get('content-length')||MAX_BYTES);
         total+=n;count++;
         if(count>MAX_TILES||total>MAX_CACHE_BYTES)await c.delete(req);
@@ -109,14 +112,14 @@
       const names=(meta.vector_layers||[]).map(l=>l.id);
       if(!names.includes('land')||!names.includes('water'))throw Error('missing Overture land/water layers');
       zoomInfo={min:h.min,max:h.max};
-      await store('metadata',new TextEncoder().encode(JSON.stringify(zoomInfo)));
+      await store(metaKey,new TextEncoder().encode(JSON.stringify(zoomInfo)));
       return {h,root};
     })().catch(e=>{archivePromise=null;throw e;});
     return archivePromise;
   }
   async function metadata(){
     if(zoomInfo)return zoomInfo;
-    try{const data=await cached('metadata');if(data){const z=JSON.parse(new TextDecoder().decode(data));if(Number.isInteger(z.min)&&Number.isInteger(z.max)&&z.min>=0&&z.max<=22&&z.min<=z.max)return zoomInfo=z;}}catch{}
+    try{const data=await cached(metaKey);if(data){const z=JSON.parse(new TextDecoder().decode(data));if(Number.isInteger(z.min)&&Number.isInteger(z.max)&&z.min>=0&&z.max<=22&&z.min<=z.max)return zoomInfo=z;}}catch{}
     return (await archive()).h&&zoomInfo;
   }
   async function tileBytes(z,x,y){
@@ -240,7 +243,8 @@
     }catch(e){console.warn('Overture drawing fallback',e);return false;}
   }
   async function saveArea(p,progress=()=>{}){
-    const z=await metadata(),dy=0.09,dx=dy/Math.cos(p.lat*deg),box=[p.lon-dx,p.lat-dy,p.lon+dx,p.lat+dy];
+    if(!p||!Number.isFinite(p.lat)||!Number.isFinite(p.lon))throw Error('location unavailable');
+    const z=await metadata(),dy=0.045,dx=dy/Math.cos(p.lat*deg),box=[p.lon-dx,p.lat-dy,p.lon+dx,p.lat+dy];
     const items=[];
     for(let i=Math.max(z.min,z.max-3);i<=z.max;i++){const l=tileList(box,i);if(!l)throw Error('area exceeds download limit');items.push(...l);}
     if(items.length>90)throw Error('area exceeds download limit');
@@ -249,5 +253,6 @@
     for(const t of items)if(!(await cached(t.k)))throw Error('offline area exceeds cache budget');
     return {tiles:done,box,minZoom:Math.max(z.min,z.max-3),maxZoom:z.max};
   }
-  window.SailHackOverture={config:CONFIG,draw,saveArea,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt}};
+  async function clearSaved(){await cacheQueue;return typeof caches!=='undefined'&&caches.delete(CACHE);}
+  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt}};
 })();
