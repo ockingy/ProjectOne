@@ -59,3 +59,16 @@ test('fallback is opt-in before production, legacy hydro and survey inputs remai
   assert.match(html,/detailSurvey\(ctx,box/);assert.match(html,/drawStream\(\{ctx/);
   assert.match(sw,/\.\/app\/overture-map\.js/);assert.match(sw,/k !== WORLD/);
 });
+
+test('a successful empty tile does not force the entire UK view back to legacy',()=>{
+  const list=m.viewport([-22,43,20,67],380,{min:0,max:13});
+  assert.ok(list.length>1);
+  const available=new Map(list.map(t=>[t.k,{land:[],water:[]}]));
+  available.set(list[0].k,{land:[{}],water:[]});
+  assert.equal(m.coverage(list,available).ready,true);
+  available.delete(list[1].k);
+  assert.equal(m.coverage(list,available).ready,false);
+  available.set(list[1].k,{land:[],water:[]});
+  available.set(list[0].k,{land:[],water:[]});
+  assert.equal(m.coverage(list,available).ready,false);
+});
