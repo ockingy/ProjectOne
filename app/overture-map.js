@@ -254,5 +254,5 @@
     return {tiles:done,box,minZoom:Math.max(z.min,z.max-3),maxZoom:z.max};
   }
   async function clearSaved(){await cacheQueue;return typeof caches!=='undefined'&&caches.delete(CACHE);}
-  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt}};
+  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes}};
 })();
