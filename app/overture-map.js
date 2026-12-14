@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const CONFIG={release:'2026-11-18.0',url:'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/base.pmtiles',production:false};
-  const CACHE='sailhack-overture-v1', MAX_BYTES=4*1024*1024, MAX_OBJECT_BYTES=16*1024*1024, MAX_DECODE_BYTES=32*1024*1024, MAX_TILES=160, MAX_CACHE_BYTES=64*1024*1024;
+  const CACHE='sailhack-overture-v1', MAX_BYTES=4*1024*1024, MAX_OBJECT_BYTES=16*1024*1024, MAX_TILE_INPUT_BYTES=64*1024*1024, MAX_DECODE_BYTES=32*1024*1024, MAX_TILES=160, MAX_CACHE_BYTES=64*1024*1024;
   const deg=Math.PI/180, latLimit=85.05112878;
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
   function tileID(z,x,y){
@@ -123,7 +123,7 @@
   }
   async function filterTile(bytes,kind){
     if(![1,2].includes(kind))throw Error('unsupported tile compression');
-    let stream=new Blob([bytes]).stream();
+    let stream=bytes&&typeof bytes.getReader==='function'?bytes:new Blob([bytes]).stream();
     if(kind===2){if(typeof DecompressionStream!=='function')throw Error('gzip unavailable');stream=stream.pipeThrough(new DecompressionStream('gzip'));}
     const rd=stream.getReader(),r=new StreamReader(rd),out=new Writer(),decoder=new TextDecoder(),encoder=new TextEncoder();
     try{
@@ -183,6 +183,29 @@
     for(let p=0;p<len;p+=MAX_BYTES)out.set(new Uint8Array(await rangeChunk(off+p,Math.min(MAX_BYTES,len-p))),p);
     return out.buffer;
   }
+  // Stream large compressed tile objects without allocating an object-sized
+  // buffer. Keep directory reads separate and capped at MAX_OBJECT_BYTES.
+  // Limit each network request and each chunk fed into decompression.
+  function rangeStream(off,len){
+    if(!Number.isSafeInteger(off)||!Number.isSafeInteger(len)||off<0||len<1||len>MAX_TILE_INPUT_BYTES||!Number.isSafeInteger(off+len))throw Error('tile compressed input budget: '+len+' bytes');
+    let received=0,buffer=null,cursor=0,cancelled=false;
+    return new ReadableStream({
+      async pull(controller){
+        if(cancelled)return;
+        if(!buffer||cursor===buffer.length){
+          if(received===len){controller.close();return;}
+          const count=Math.min(MAX_BYTES,len-received);
+          const part=new Uint8Array(await rangeChunk(off+received,count));
+          if(cancelled)return;
+          received+=count;buffer=part;cursor=0;
+        }
+        const end=Math.min(buffer.length,cursor+65536);
+        controller.enqueue(buffer.subarray(cursor,end));cursor=end;
+        if(cursor===buffer.length){buffer=null;cursor=0;}
+      },
+      cancel(){cancelled=true;buffer=null;}
+    },{highWaterMark:0});
+  }
   const version=CONFIG.release+(CONFIG.production?'-production':'-preview');
   const metaKey=version+'/metadata';
   const key=(z,x,y)=>version+'/'+z+'/'+x+'/'+y;
@@ -235,7 +258,7 @@
       const e=entry(dir,id);if(!e){const bytes=new Uint8Array(),saving=store(k,bytes);return {bytes,saved:requireSaved?await saving:false};}
       if(e.run){
         if(e.offset+e.length>h.dataLen)throw Error('tile outside archive');
-        const bytes=e.length?await filterTile(await range(h.data+e.offset,e.length),h.compression):new Uint8Array();
+        const bytes=e.length?await filterTile(rangeStream(h.data+e.offset,e.length),h.compression):new Uint8Array();
         const saving=store(k,bytes);
         return {bytes,saved:requireSaved?await saving:false};
       }
@@ -401,5 +424,5 @@
     return {tiles:done,box,minZoom:Math.max(z.min,z.max-3),maxZoom:z.max};
   }
   async function clearSaved(){await cacheQueue;return typeof caches!=='undefined'&&caches.delete(CACHE);}
-  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range,pathsFor,filterTile}};
+  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range,pathsFor,filterTile,rangeStream}};
 })();
