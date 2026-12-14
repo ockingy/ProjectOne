@@ -235,12 +235,12 @@ test('bundled world overview is small, spans both hemispheres and is cached offl
 });
 test('world outline draws while Overture is unavailable, but not at racing zoom',async()=>{
   const data=JSON.parse(read('app/world-outline.json'));
-  const redraws=[];
+  const redraws=[],requests=[];
   class Path {constructor(){this.points=[];}moveTo(x,y){this.points.push([x,y]);}lineTo(x,y){this.points.push([x,y]);}closePath(){}}
   const w=harness({Path2D:Path,AbortController,setTimeout,clearTimeout,console,
     location:{href:'https://sailhack.com/app/'},
     requestAnimationFrame:fn=>queueMicrotask(fn),
-    fetch:async url=>String(url).endsWith('/world-outline.json')?new Response(JSON.stringify(data)):new Response(null,{status:403})
+    fetch:async url=>{requests.push(String(url));return String(url).endsWith('/world-outline.json')?new Response(JSON.stringify(data)):new Response(null,{status:403});}
   });
   await new Promise(resolve=>w.setRedraw(()=>{redraws.push(true);resolve();}));
   const fills=[];
@@ -251,6 +251,21 @@ test('world outline draws while Overture is unavailable, but not at racing zoom'
   assert.ok(fills[0].points.length>1000);
   assert.ok(fills[0].points.some(([x,y])=>x<60&&y<50));
   assert.ok(fills[0].points.some(([x,y])=>x>300&&y>100));
+  const europe=[-13,30,37,66],projectEurope=p=>({x:(p.lon+13)*8,y:(66-p.lat)*8});
+  for(let i=0;i<5;i++){
+    assert.equal(w.draw(ctx,europe,projectEurope,400,288,false),true);
+    assert.equal(w.display(),'overview');
+    assert.match(w.status(),/Zoom in for detailed Overture/);
+  }
+  assert.deepEqual(requests,['https://sailhack.com/app/world-outline.json']);
   assert.equal(w.draw(ctx,[.95,51.78,1.07,51.83],project,380,400,false),false);
   assert.equal(w.display(),'legacy');
+});
+
+test('fresh HTML and precached shell use the same versioned map renderer',()=>{
+  const html=read('app/index.html'),sw=read('sw.js'),smoke=read('tools/overture-smoke.mjs');
+  assert.match(html,/<script src="\.\/overture-map-v14\.js"><\/script>/);
+  assert.match(sw,/\.\/app\/overture-map-v14\.js/);
+  assert.match(smoke,/app\/overture-map-v14\.js/);
+  assert.doesNotMatch(html,/<script src="\.\/overture-map\.js"><\/script>/);
 });
