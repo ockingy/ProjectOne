@@ -219,3 +219,34 @@ test('range retries are finite and never hide archive integrity or permanent HTT
   const wrong=harness({...context,fetch:async()=>{calls++;return new Response(new Uint8Array(3),{status:206,headers:{'content-range':'bytes 3-5/10'}});}});
   await assert.rejects(wrong.test.range(0,3),/range mismatch/);assert.equal(calls,1);
 });
+
+test('world Explore displays available Overture tiles without waiting for all four',()=>{
+  const box=[-180,-85,180,85],target=m.viewport(box,380,{min:0,max:13});
+  assert.equal(target.length,4);
+  const parents=[m.tileList(box,0)],available=new Map();
+  const polygon={land:[{}],water:[{}],lines:[]};
+  available.set(target[0].k,polygon);available.set(target[1].k,polygon);
+  const partial=m.displayPlan(target,parents,available,true);
+  assert.equal(partial.complete,false);assert.equal(partial.loaded,2);
+  assert.equal(partial.detail.length,2);assert.equal(partial.base.length,0);
+  assert.equal(m.displayPlan(target,parents,available,false),null);
+  available.set(parents[0][0].k,polygon);
+  const coarse=m.displayPlan(target,parents,available,false);
+  assert.equal(coarse.complete,true);assert.equal(coarse.base.length,1);
+  assert.equal(coarse.detail.length,2);
+  for(const t of target)available.set(t.k,polygon);
+  const full=m.displayPlan(target,parents,available,false);
+  assert.equal(full.base.length,4);assert.equal(full.detail.length,0);
+  assert.equal(full.loaded,4);
+});
+test('unavailable tiles never count as complete coverage during progressive loading',()=>{
+  const target=m.tileList([-22,43,20,67],4),parents=[m.tileList([-22,43,20,67],3)],available=new Map();
+  const empty={land:[],water:[],lines:[]};
+  for(const t of target.slice(0,-1))available.set(t.k,empty);
+  assert.equal(m.displayPlan(target,parents,available,true),null);
+  available.set(target[0].k,{...empty,land:[{}]});
+  assert.equal(m.displayPlan(target,parents,available,true).complete,false);
+  assert.equal(m.displayPlan(target,parents,available,false),null);
+  available.set(target.at(-1).k,empty);
+  assert.equal(m.displayPlan(target,parents,available,false).complete,true);
+});
