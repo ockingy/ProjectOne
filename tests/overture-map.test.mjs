@@ -72,3 +72,27 @@ test('a successful empty tile does not force the entire UK view back to legacy',
   available.set(list[0].k,{land:[],water:[]});
   assert.equal(m.coverage(list,available).ready,false);
 });
+
+test('directory accepts large unrequested tile entries and zero-byte tile runs',()=>{
+  const big=5*1024*1024;
+  const dir=m.directory(Uint8Array.from([2,5,4,1,1,...vi(big),0,1,0]));
+  assert.equal(m.entry(dir,5).length,big);
+  assert.equal(m.entry(dir,9).length,0);
+  assert.equal(m.entry(dir,9).offset,big);
+  assert.throws(()=>m.directory(Uint8Array.from([1,5,0,0,1])));
+});
+test('large selected objects use bounded byte ranges and preserve byte order',async()=>{
+  const requests=[],chunk=4*1024*1024;
+  const w=harness({AbortController,setTimeout,clearTimeout,fetch:async (url,options)=>{
+    const [a,b]=options.headers.Range.slice(6).split('-').map(Number);
+    requests.push([a,b]);
+    return new Response(new Uint8Array(b-a+1).fill(requests.length),{
+      status:206,headers:{'content-range':'bytes '+a+'-'+b+'/99999999',etag:'"test"'}
+    });
+  }});
+  const data=new Uint8Array(await w.test.range(100,chunk+3));
+  assert.deepEqual(requests,[[100,100+chunk-1],[100+chunk,100+chunk+2]]);
+  assert.equal(data.length,chunk+3);
+  assert.equal(data[chunk-1],1);assert.equal(data[chunk],2);
+  await assert.rejects(w.test.range(0,17*1024*1024),/archive object range/);
+});
