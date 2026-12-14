@@ -64,6 +64,102 @@
     finally{rd.cancel().catch(()=>{});}
     const out=new Uint8Array(n);let p=0;for(const a of parts){out.set(a,p);p+=a.length;}return out;
   }
+  // Read a gzip tile as a stream. Keep only land/water geometry, not land
+  // cover, infrastructure, keys, values, IDs or feature tags. The input budget
+  // is separate from the smaller retained geometry budget.
+  const MAX_STREAM_BYTES=256*1024*1024;
+  class StreamReader{
+    constructor(rd){this.rd=rd;this.b=new Uint8Array();this.i=0;this.pos=0;this.total=0;}
+    async next(){
+      while(this.i===this.b.length){
+        const {done,value}=await this.rd.read();
+        if(done)return false;
+        this.total+=value.byteLength;
+        if(this.total>MAX_STREAM_BYTES)throw Error('tile input exceeds streaming budget');
+        this.b=value;this.i=0;
+      }
+      return true;
+    }
+    async var(end=Infinity){
+      let n=0,m=1;
+      for(let i=0;i<10;i++){
+        if(this.pos>=end||!(await this.next()))throw Error('truncated stream varint');
+        const v=this.b[this.i++];this.pos++;n+=(v&127)*m;
+        if(!(v&128))return Number.isSafeInteger(n)?n:NaN;
+        m*=128;
+      }
+      throw Error('stream varint too long');
+    }
+    async take(n,end,keep=false){
+      if(!Number.isSafeInteger(n)||n<0||n>end-this.pos||(keep&&n>MAX_DECODE_BYTES))throw Error('stream field length');
+      const out=keep?new Uint8Array(n):null;
+      for(let p=0;p<n;){
+        if(!(await this.next()))throw Error('truncated stream field');
+        const count=Math.min(n-p,this.b.length-this.i);
+        if(keep)out.set(this.b.subarray(this.i,this.i+count),p);
+        this.i+=count;this.pos+=count;p+=count;
+      }
+      return out;
+    }
+    async skip(w,end){
+      if(w===0)await this.var(end);
+      else if(w===2)await this.take(await this.var(end),end);
+      else if(w===1||w===5)await this.take(w===1?8:4,end);
+      else throw Error('unsupported stream wire');
+    }
+  }
+  function vi(n){
+    const a=[];while(n>=128){a.push((n%128)|128);n=Math.floor(n/128);}a.push(n);return Uint8Array.from(a);
+  }
+  class Writer{
+    constructor(){this.parts=[];this.buf=new Uint8Array(65536);this.p=0;this.length=0;}
+    add(bytes){
+      this.length+=bytes.length;if(this.length>MAX_DECODE_BYTES)throw Error('retained land/water geometry exceeds byte budget');
+      for(let i=0;i<bytes.length;){const n=Math.min(bytes.length-i,this.buf.length-this.p);this.buf.set(bytes.subarray(i,i+n),this.p);this.p+=n;i+=n;if(this.p===this.buf.length){this.parts.push(this.buf);this.buf=new Uint8Array(65536);this.p=0;}}
+    }
+    field(f,bytes){this.add(vi(f*8+2));this.add(vi(bytes.length));this.add(bytes);}
+    num(f,n){this.add(vi(f*8));this.add(vi(n));}
+    finish(){const a=new Uint8Array(this.length);let p=0;for(const b of this.parts){a.set(b,p);p+=b.length;}a.set(this.buf.subarray(0,this.p),p);return a;}
+  }
+  async function filterTile(bytes,kind){
+    if(![1,2].includes(kind))throw Error('unsupported tile compression');
+    let stream=new Blob([bytes]).stream();
+    if(kind===2){if(typeof DecompressionStream!=='function')throw Error('gzip unavailable');stream=stream.pipeThrough(new DecompressionStream('gzip'));}
+    const rd=stream.getReader(),r=new StreamReader(rd),out=new Writer(),decoder=new TextDecoder(),encoder=new TextEncoder();
+    try{
+      while(await r.next()){
+        const tag=await r.var(),f=Math.floor(tag/8),w=tag%8;
+        if(f!==3||w!==2){await r.skip(w,Infinity);continue;}
+        const n=await r.var(),end=r.pos+n;
+        if(!Number.isSafeInteger(end)||end>MAX_STREAM_BYTES)throw Error('invalid vector layer length');
+        let name='',extent=4096,version=2,features=new Writer();
+        while(r.pos<end){
+          const tag=await r.var(end),f=Math.floor(tag/8),w=tag%8;
+          if(f===1&&w===2){
+            name=decoder.decode(await r.take(await r.var(end),end,true));
+            if(name!=='land'&&name!=='water'){await r.take(end-r.pos,end);features=null;break;}
+          }else if(f===2&&w===2){
+            const feature=await r.take(await r.var(end),end,true);
+            let type=0,raw=null;
+            new Reader(feature).fields((f,w,v)=>{if(f===3&&w===0)type=v;else if(f===4&&w===2)raw=v;});
+            // Some writers put the layer name last; retain eligible geometry
+            // until the name is known. No tags or IDs survive.
+            if(raw&&(type===3||(type===2&&name!=='land'))){
+              const size=2+1+vi(raw.length).length+raw.length;
+              features.add(vi(18));features.add(vi(size));features.num(3,type);features.field(4,raw);
+            }
+          }else if(f===5&&w===0)extent=await r.var(end);
+          else if(f===15&&w===0)version=await r.var(end);
+          else await r.skip(w,end);
+        }
+        if(!features||!['land','water'].includes(name))continue;
+        if(!Number.isInteger(extent)||extent<1||extent>0xffffffff||![1,2].includes(version))throw Error('invalid MVT layer metadata');
+        const layer=new Writer();layer.field(1,encoder.encode(name));layer.num(5,extent);layer.num(15,version);layer.add(features.finish());
+        out.field(3,layer.finish());
+      }
+      return out.finish();
+    }finally{rd.cancel().catch(()=>{});}
+  }
   let etag=null,archivePromise=null,roots=new Map();
   async function rangeChunk(off,len){
     if(!Number.isSafeInteger(off)||!Number.isSafeInteger(len)||off<0||len<1||len>MAX_BYTES)throw Error('archive range');
@@ -139,7 +235,7 @@
       const e=entry(dir,id);if(!e){const bytes=new Uint8Array(),saving=store(k,bytes);return {bytes,saved:requireSaved?await saving:false};}
       if(e.run){
         if(e.offset+e.length>h.dataLen)throw Error('tile outside archive');
-        const bytes=e.length?await inflate(await range(h.data+e.offset,e.length),h.compression):new Uint8Array();
+        const bytes=e.length?await filterTile(await range(h.data+e.offset,e.length),h.compression):new Uint8Array();
         const saving=store(k,bytes);
         return {bytes,saved:requireSaved?await saving:false};
       }
@@ -219,7 +315,7 @@
   const mem=new Map(),pending=new Map(),failed=new Map();let booting=false,bootRetry=0,notify=()=>{},redraw=false,lastError='',status='Connecting';
   function refresh(){if(redraw)return;redraw=true;requestAnimationFrame(()=>{redraw=false;try{notify();}catch(e){console.warn('Overture redraw',e);}});}
   function request(t){
-    if(mem.has(t.k)||pending.has(t.k)||pending.size>=4||(failed.get(t.k)||0)>Date.now())return;
+    if(mem.has(t.k)||pending.has(t.k)||pending.size>=(t.z<=7?1:4)||(failed.get(t.k)||0)>Date.now())return;
     pending.set(t.k,tileBytes(t.z,t.x,t.y,false).then(({bytes})=>{
       const p=pathsFor(t,bytes);
       mem.set(t.k,p);while(mem.size>72)mem.delete(mem.keys().next().value);failed.delete(t.k);
@@ -290,10 +386,10 @@
     for(let i=Math.max(z.min,z.max-3);i<=z.max;i++){const l=tileList(box,i);if(!l)throw Error('area exceeds download limit');items.push(...l);}
     if(items.length>90)throw Error('area exceeds download limit');
     let done=0;
-    for(const t of items){const r=await tileBytes(t.z,t.x,t.y);decode(r.bytes);if(!r.saved)throw Error('device storage unavailable or full');progress(++done,items.length);}
+    for(const t of items){const r=await tileBytes(t.z,t.x,t.y);decode(r.bytes,()=>{});if(!r.saved)throw Error('device storage unavailable or full');progress(++done,items.length);}
     for(const t of items)if(!(await cached(t.k)))throw Error('offline area exceeds cache budget');
     return {tiles:done,box,minZoom:Math.max(z.min,z.max-3),maxZoom:z.max};
   }
   async function clearSaved(){await cacheQueue;return typeof caches!=='undefined'&&caches.delete(CACHE);}
-  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range,pathsFor}};
+  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range,pathsFor,filterTile}};
 })();
