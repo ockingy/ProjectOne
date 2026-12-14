@@ -219,3 +219,38 @@ test('range retries are finite and never hide archive integrity or permanent HTT
   const wrong=harness({...context,fetch:async()=>{calls++;return new Response(new Uint8Array(3),{status:206,headers:{'content-range':'bytes 3-5/10'}});}});
   await assert.rejects(wrong.test.range(0,3),/range mismatch/);assert.equal(calls,1);
 });
+
+test('bundled world overview is small, spans both hemispheres and is cached offline',()=>{
+  const raw=read('app/world-outline.json'),doc=JSON.parse(raw),rings=m.parseOverview(doc);
+  assert.ok(raw.length<100000);
+  assert.ok(rings.length>100);
+  assert.ok(rings.some(r=>r.minX< -120&&r.maxY>50));
+  assert.ok(rings.some(r=>r.maxX>140&&r.minY< -30));
+  assert.ok(rings.some(r=>r.minX< -50&&r.minY< -45));
+  assert.ok(rings.some(r=>r.minX<20&&r.maxX>30&&r.minY< -25&&r.maxY>20));
+  assert.match(read('sw.js'),/\.\/app\/world-outline\.json/);
+  assert.equal(m.broadView([-180,-85,180,85]),true);
+  assert.equal(m.broadView([.95,51.78,1.07,51.83]),false);
+  assert.throws(()=>m.parseOverview({q:1000,rings:[[181000,0,1,1,1,1,1,1]]}),/bounds/);
+});
+test('world outline draws while Overture is unavailable, but not at racing zoom',async()=>{
+  const data=JSON.parse(read('app/world-outline.json'));
+  const redraws=[];
+  class Path {constructor(){this.points=[];}moveTo(x,y){this.points.push([x,y]);}lineTo(x,y){this.points.push([x,y]);}closePath(){}}
+  const w=harness({Path2D:Path,AbortController,setTimeout,clearTimeout,console,
+    location:{href:'https://sailhack.com/app/'},
+    requestAnimationFrame:fn=>queueMicrotask(fn),
+    fetch:async url=>String(url).endsWith('/world-outline.json')?new Response(JSON.stringify(data)):new Response(null,{status:403})
+  });
+  await new Promise(resolve=>w.setRedraw(()=>{redraws.push(true);resolve();}));
+  const fills=[];
+  const ctx={save(){},restore(){},fillRect(){},fill(p){fills.push(p);}};
+  const project=p=>({x:p.lon+180,y:85-p.lat});
+  assert.equal(w.draw(ctx,[-180,-85,180,85],project,360,170,false),true);
+  assert.equal(w.display(),'overview');
+  assert.ok(fills[0].points.length>1000);
+  assert.ok(fills[0].points.some(([x,y])=>x<60&&y<50));
+  assert.ok(fills[0].points.some(([x,y])=>x>300&&y>100));
+  assert.equal(w.draw(ctx,[.95,51.78,1.07,51.83],project,380,400,false),false);
+  assert.equal(w.display(),'legacy');
+});

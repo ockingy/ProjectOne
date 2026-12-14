@@ -364,6 +364,58 @@
     });
     return out;
   }
+  // A small offline overview is a truthful fallback for country/continent
+  // views. Never use this generalized geometry for close-up racing.
+  let overview=null,overviewLoading=false,overviewRetry=0,display='legacy';
+  function parseOverview(data){
+    if(data?.q!==1000||!Array.isArray(data.rings)||data.rings.length>1000)throw Error('world overview format');
+    let points=0;
+    return data.rings.map(r=>{
+      if(!Array.isArray(r)||r.length<8||r.length%2)throw Error('world overview ring');
+      let x=0,y=0,minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+      const xy=[];
+      for(let i=0;i<r.length;i+=2){
+        if(!Number.isSafeInteger(r[i])||!Number.isSafeInteger(r[i+1]))throw Error('world overview coordinate');
+        x+=r[i];y+=r[i+1];
+        if(Math.abs(x)>180001||Math.abs(y)>90001||++points>30000)throw Error('world overview bounds');
+        const lon=x/1000,lat=y/1000;
+        xy.push([lon,lat]);minX=Math.min(minX,lon);maxX=Math.max(maxX,lon);minY=Math.min(minY,lat);maxY=Math.max(maxY,lat);
+      }
+      return {xy,minX,maxX,minY,maxY};
+    });
+  }
+  function loadOverview(){
+    if(overview||overviewLoading||Date.now()<overviewRetry)return;
+    overviewLoading=true;
+    fetch(new URL('./world-outline.json',location.href),{credentials:'same-origin'}).then(r=>{
+      if(!r.ok)throw Error('world overview HTTP '+r.status);
+      return r.json();
+    }).then(d=>{overview=parseOverview(d);}).catch(e=>{overviewRetry=Date.now()+30000;console.warn('World overview',e);}).finally(()=>{overviewLoading=false;refresh();});
+  }
+  function broadView(box){return box[2]-box[0]>=8||box[3]-box[1]>=8;}
+  function drawOverview(ctx,box,project,w,h,hc){
+    if(!broadView(box))return false;
+    if(!overview){loadOverview();display='loading';return true;}
+    const [west,south,east,north]=box,mid=(west+east)/2;
+    const shift=Math.round(mid/360)*360,path=new Path2D();
+    for(const r of overview){
+      if(r.maxY<south||r.minY>north)continue;
+      for(const off of [shift-360,shift,shift+360]){
+        if(r.maxX+off<west||r.minX+off>east)continue;
+        for(let i=0;i<r.xy.length;i++){
+          const [lon,lat]=r.xy[i],p=project({lon:lon+off,lat:clamp(lat,-latLimit,latLimit)});
+          if(i)path.lineTo(p.x,p.y);else path.moveTo(p.x,p.y);
+        }
+        path.closePath();
+      }
+    }
+    ctx.save();
+    try{
+      ctx.fillStyle=hc?'#daedfa':'#103653';ctx.fillRect(0,0,w,h);
+      ctx.fillStyle=hc?'#e9e4cf':'#294239';ctx.fill(path,'nonzero');
+    }finally{ctx.restore();}
+    display='overview';return true;
+  }
   const mem=new Map(),pending=new Map(),failed=new Map();let booting=false,bootRetry=0,notify=()=>{},redraw=false,lastError='',status='Connecting';
   function refresh(){if(redraw)return;redraw=true;requestAnimationFrame(()=>{redraw=false;try{notify();}catch(e){console.warn('Overture redraw',e);}});}
   function request(t){
@@ -404,8 +456,10 @@
     return null;
   }
   function draw(ctx,box,project,w,h,hc){
+    display='legacy';
     try{
-      const list=ready(box,w);if(!list)return false;
+      const list=ready(box,w);
+      if(!list)return drawOverview(ctx,box,project,w,h,hc);
       // Precompute all transforms before touching the canvas: all-or-nothing fallback.
       const prepared=list.map(t=>{
         const scale=2**t.z,west=t.x/scale*360-180+t.shift,east=(t.x+1)/scale*360-180+t.shift,north=latAt(t.y/scale),south=latAt((t.y+1)/scale);
@@ -428,8 +482,8 @@
           }finally{ctx.restore();}
         }
       }finally{ctx.restore();}
-      return true;
-    }catch(e){status='Draw: '+String(e?.message||e).slice(0,100);console.warn('Overture drawing fallback',e);return false;}
+      display='overture';return true;
+    }catch(e){status='Draw: '+String(e?.message||e).slice(0,100);console.warn('Overture drawing fallback',e);return drawOverview(ctx,box,project,w,h,hc);}
   }
   async function saveArea(p,progress=()=>{}){
     if(!p||!Number.isFinite(p.lat)||!Number.isFinite(p.lon))throw Error('location unavailable');
@@ -444,5 +498,5 @@
     return {tiles:done,box,minZoom:Math.max(z.min,z.max-3),maxZoom:z.max};
   }
   async function clearSaved(){await cacheQueue;return typeof caches!=='undefined'&&caches.delete(CACHE);}
-  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range,pathsFor,filterTile,rangeStream}};
+  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,display:()=>display,setRedraw:fn=>{notify=fn;loadOverview();},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range,pathsFor,filterTile,rangeStream,parseOverview,broadView}};
 })();
