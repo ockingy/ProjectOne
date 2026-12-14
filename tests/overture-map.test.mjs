@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import {gzipSync} from 'node:zlib';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 function harness(extra={}){
-  const context={window:{},TextDecoder,TextEncoder,Uint8Array,DataView,URL,Response,Blob,DecompressionStream,...extra};
+  const context={window:{},TextDecoder,TextEncoder,Uint8Array,DataView,URL,Response,Blob,ReadableStream,DecompressionStream,...extra};
   vm.runInNewContext(read('app/overture-map.js'),context);
   return context.window.SailHackOverture;
 }
@@ -44,11 +44,12 @@ test('MVT reads polygon holes and lines; unrelated layers never become land',()=
   assert.equal(decoded.water.length,1);assert.deepEqual(plain(decoded.lines[0].paths[0]),[[1,1],[4,1]]);
   assert.throws(()=>m.geometry(Uint8Array.from([9,0,0]),3));
 });
-test('tile enumeration works in UK and southern hemisphere; unsupported polar or dateline boxes fall back',()=>{
+test('tile enumeration works in UK and southern hemisphere; wrap the dateline and clip at Mercator limits',()=>{
   for(const box of [[.95,51.78,1.07,51.83],[151.15,-33.9,151.27,-33.8]]){
     const t=m.tileList(box,12);assert.ok(t.length>0);assert.ok(t.every(q=>q.x>=0&&q.y>=0&&q.x<4096&&q.y<4096));
   }
-  assert.equal(m.tileList([179,0,181,1],13),null);assert.equal(m.tileList([-1,85,1,86],13),null);
+  const wrap=m.tileList([179,0,181,1],7);assert.ok(wrap.some(t=>t.x===127&&t.shift===0));assert.ok(wrap.some(t=>t.x===0&&t.shift===360));
+  assert.ok(m.tileList([-1,85,1,86],7).length);assert.equal(m.tileList([-1,86,1,89],7),null);
   assert.equal(m.tileList([-180,-80,180,80],13),null);
 });
 test('fallback is opt-in before production, legacy hydro and survey inputs remain separate',()=>{
@@ -140,4 +141,81 @@ test('filter keeps geometry when MVT name arrives after feature and strips attri
   assert.ok(out.length<bytes.length);
   assert.deepEqual(plain(m.decode(out)),plain(m.decode(bytes)));
   await assert.rejects(m.filterTile(bytes.subarray(0,bytes.length-1),1),/truncated/);
+});
+
+test('global view clips to one world and uses valid wrapped tile IDs',()=>{
+  const list=m.viewport([-200,-150,200,150],380,{min:0,max:13});
+  assert.ok(list.length>0&&list.length<=48);
+  assert.ok(list.every(t=>t.x>=0&&t.x<2**t.z&&t.y>=0&&t.y<2**t.z));
+  const west=m.tileList([-181,-1,-179,1],7);
+  assert.ok(west.some(t=>t.x===127&&t.shift===-360));
+  assert.ok(west.some(t=>t.x===0&&t.shift===0));
+});
+
+test('continental tile inputs exceeding the directory object limit stream in bounded requests',async()=>{
+  const requests=[],chunk=4*1024*1024,len=17327764;
+  const w=harness({AbortController,setTimeout,clearTimeout,fetch:async (url,options)=>{
+    const [a,b]=options.headers.Range.slice(6).split('-').map(Number);
+    requests.push([a,b]);
+    return new Response(new Uint8Array(b-a+1).fill(requests.length),{
+      status:206,headers:{'content-range':'bytes '+a+'-'+b+'/99999999',etag:'"test"'}
+    });
+  }});
+  const reader=w.test.rangeStream(100,len).getReader();
+  let total=0;
+  for(;;){
+    const {done,value}=await reader.read();if(done)break;
+    assert.ok(value.length<=65536);
+    assert.equal(value[0],Math.floor(total/chunk)+1);
+    total+=value.length;
+  }
+  assert.equal(total,len);assert.equal(requests.length,5);
+  assert.equal(requests[4][1],100+len-1);
+  assert.throws(()=>w.test.rangeStream(0,65*1024*1024),/compressed input budget/);
+});
+test('the stream filter accepts gzip data split across network chunks',async()=>{
+  const useful=Uint8Array.from(layer('water',3,[9,0,0,26,20,0,0,20,19,0,15]));
+  const compressed=gzipSync(useful);
+  const stream=new ReadableStream({start(c){for(let p=0;p<compressed.length;p+=3)c.enqueue(compressed.subarray(p,p+3));c.close();}});
+  const filtered=await m.filterTile(stream,2);
+  assert.deepEqual(plain(m.decode(filtered)),plain(m.decode(useful)));
+});
+
+test('interrupted byte ranges retry the same bytes without duplicating stream output',async()=>{
+  const requests=[],chunk=4*1024*1024;
+  const w=harness({AbortController,setTimeout,clearTimeout,console,fetch:async (url,options)=>{
+    const wanted=options.headers.Range;
+    requests.push(wanted);
+    const [a,b]=wanted.slice(6).split('-').map(Number);
+    if(requests.length===2)throw new TypeError('fetch failed: socket closed');
+    if(requests.length===3)return new Response(null,{status:503});
+    return new Response(new Uint8Array(b-a+1).fill(a===100?1:2),{
+      status:206,headers:{'content-range':'bytes '+a+'-'+b+'/99999999',etag:'"same"'}
+    });
+  }});
+  const reader=w.test.rangeStream(100,chunk+7).getReader();let total=0;
+  for(;;){const {done,value}=await reader.read();if(done)break;
+    assert.ok(value.every(v=>v===(total<chunk?1:2)));total+=value.length;
+  }
+  assert.equal(total,chunk+7);
+  assert.equal(requests.length,4);
+  assert.equal(requests[1],requests[2]);assert.equal(requests[2],requests[3]);
+});
+test('range retries are finite and never hide archive integrity or permanent HTTP errors',async()=>{
+  let calls=0;
+  const context={AbortController,setTimeout:(fn,ms)=>setTimeout(fn,ms===12000?12000:0),clearTimeout,console};
+  const dead=harness({...context,fetch:async()=>{calls++;throw new TypeError('socket closed');}});
+  await assert.rejects(dead.test.range(0,3),/socket closed/);assert.equal(calls,4);
+  calls=0;
+  const bad=harness({...context,fetch:async()=>{calls++;return new Response(null,{status:403});}});
+  await assert.rejects(bad.test.range(0,3),/HTTP 403/);assert.equal(calls,1);
+  calls=0;
+  const changed=harness({...context,fetch:async()=>{
+    calls++;return new Response(new Uint8Array(3),{status:206,headers:{etag:calls===1?'"old"':'"new"'}});
+  }});
+  await changed.test.range(0,3);
+  await assert.rejects(changed.test.range(3,3),/archive changed/);assert.equal(calls,2);
+  calls=0;
+  const wrong=harness({...context,fetch:async()=>{calls++;return new Response(new Uint8Array(3),{status:206,headers:{'content-range':'bytes 3-5/10'}});}});
+  await assert.rejects(wrong.test.range(0,3),/range mismatch/);assert.equal(calls,1);
 });

@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const CONFIG={release:'2026-11-18.0',url:'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/base.pmtiles',production:false};
-  const CACHE='sailhack-overture-v1', MAX_BYTES=4*1024*1024, MAX_OBJECT_BYTES=16*1024*1024, MAX_DECODE_BYTES=32*1024*1024, MAX_TILES=160, MAX_CACHE_BYTES=64*1024*1024;
+  const CACHE='sailhack-overture-v1', MAX_BYTES=4*1024*1024, MAX_OBJECT_BYTES=16*1024*1024, MAX_TILE_INPUT_BYTES=64*1024*1024, MAX_DECODE_BYTES=32*1024*1024, MAX_TILES=160, MAX_CACHE_BYTES=64*1024*1024;
   const deg=Math.PI/180, latLimit=85.05112878;
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
   function tileID(z,x,y){
@@ -123,7 +123,7 @@
   }
   async function filterTile(bytes,kind){
     if(![1,2].includes(kind))throw Error('unsupported tile compression');
-    let stream=new Blob([bytes]).stream();
+    let stream=bytes&&typeof bytes.getReader==='function'?bytes:new Blob([bytes]).stream();
     if(kind===2){if(typeof DecompressionStream!=='function')throw Error('gzip unavailable');stream=stream.pipeThrough(new DecompressionStream('gzip'));}
     const rd=stream.getReader(),r=new StreamReader(rd),out=new Writer(),decoder=new TextDecoder(),encoder=new TextEncoder();
     try{
@@ -161,18 +161,38 @@
     }finally{rd.cancel().catch(()=>{});}
   }
   let etag=null,archivePromise=null,roots=new Map();
+  // Retrying a complete byte range is safe: no bytes are released to the
+  // decompressor until the response length and archive identity are checked.
+  // Never retry a wrong range, changed ETag or permanent HTTP rejection.
   async function rangeChunk(off,len){
     if(!Number.isSafeInteger(off)||!Number.isSafeInteger(len)||off<0||len<1||len>MAX_BYTES)throw Error('archive range');
-    const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),12000);
-    try{
-      const r=await fetch(CONFIG.url,{headers:{Range:'bytes='+off+'-'+(off+len-1)},signal:ac.signal,credentials:'omit',cache:'no-store'});
-      if(r.status!==206){if(r.body)r.body.cancel().catch(()=>{});throw Error('archive HTTP '+r.status);}
-      const cr=r.headers.get('content-range'),e=r.headers.get('etag');
-      if(cr&&!cr.startsWith('bytes '+off+'-'+(off+len-1)+'/'))throw Error('archive range mismatch');
-      if(etag&&e&&etag!==e)throw Error('archive changed; reload app');
-      if(e)etag=e;
-      const a=await r.arrayBuffer();if(a.byteLength!==len)throw Error('archive range length');return a;
-    }finally{clearTimeout(timer);}
+    const wanted='bytes='+off+'-'+(off+len-1);
+    for(let attempt=0;attempt<4;attempt++){
+      const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),12000);
+      let response,retry=false;
+      try{
+        try{response=await fetch(CONFIG.url,{headers:{Range:wanted},signal:ac.signal,credentials:'omit',cache:'no-store'});}
+        catch(e){retry=true;throw e;}
+        if(response.status!==206){
+          retry=[408,429,500,502,503,504].includes(response.status);
+          throw Error('archive HTTP '+response.status);
+        }
+        const cr=response.headers.get('content-range'),e=response.headers.get('etag');
+        if(cr&&!cr.startsWith('bytes '+off+'-'+(off+len-1)+'/'))throw Error('archive range mismatch');
+        if(etag&&e&&etag!==e)throw Error('archive changed; reload app');
+        if(e)etag=e;
+        let a;
+        try{a=await response.arrayBuffer();}
+        catch(e){retry=true;throw e;}
+        if(a.byteLength!==len){retry=a.byteLength<len;throw Error('archive range length');}
+        return a;
+      }catch(e){
+        if(response?.body&&!response.bodyUsed)response.body.cancel().catch(()=>{});
+        if(!retry||attempt===3)throw e;
+        console.warn('Overture range retry',wanted,attempt+1,String(e?.message||e));
+      }finally{clearTimeout(timer);}
+      await new Promise(resolve=>setTimeout(resolve,250*2**attempt));
+    }
   }
   // Directory entries describe the archive, not the HTTP request budget.
   // Validate the selected object and split it into bounded ranges if necessary.
@@ -182,6 +202,29 @@
     const out=new Uint8Array(len);
     for(let p=0;p<len;p+=MAX_BYTES)out.set(new Uint8Array(await rangeChunk(off+p,Math.min(MAX_BYTES,len-p))),p);
     return out.buffer;
+  }
+  // Stream large compressed tile objects without allocating an object-sized
+  // buffer. Keep directory reads separate and capped at MAX_OBJECT_BYTES.
+  // Limit each network request and each chunk fed into decompression.
+  function rangeStream(off,len){
+    if(!Number.isSafeInteger(off)||!Number.isSafeInteger(len)||off<0||len<1||len>MAX_TILE_INPUT_BYTES||!Number.isSafeInteger(off+len))throw Error('tile compressed input budget: '+len+' bytes');
+    let received=0,buffer=null,cursor=0,cancelled=false;
+    return new ReadableStream({
+      async pull(controller){
+        if(cancelled)return;
+        if(!buffer||cursor===buffer.length){
+          if(received===len){controller.close();return;}
+          const count=Math.min(MAX_BYTES,len-received);
+          const part=new Uint8Array(await rangeChunk(off+received,count));
+          if(cancelled)return;
+          received+=count;buffer=part;cursor=0;
+        }
+        const end=Math.min(buffer.length,cursor+65536);
+        controller.enqueue(buffer.subarray(cursor,end));cursor=end;
+        if(cursor===buffer.length){buffer=null;cursor=0;}
+      },
+      cancel(){cancelled=true;buffer=null;}
+    },{highWaterMark:0});
   }
   const version=CONFIG.release+(CONFIG.production?'-production':'-preview');
   const metaKey=version+'/metadata';
@@ -235,7 +278,7 @@
       const e=entry(dir,id);if(!e){const bytes=new Uint8Array(),saving=store(k,bytes);return {bytes,saved:requireSaved?await saving:false};}
       if(e.run){
         if(e.offset+e.length>h.dataLen)throw Error('tile outside archive');
-        const bytes=e.length?await filterTile(await range(h.data+e.offset,e.length),h.compression):new Uint8Array();
+        const bytes=e.length?await filterTile(rangeStream(h.data+e.offset,e.length),h.compression):new Uint8Array();
         const saving=store(k,bytes);
         return {bytes,saved:requireSaved?await saving:false};
       }
@@ -290,12 +333,21 @@
   const latAt=y=>Math.atan(Math.sinh(Math.PI*(1-2*y)))/deg;
   const yAt=lat=>(1-Math.asinh(Math.tan(clamp(lat,-latLimit,latLimit)*deg))/Math.PI)/2;
   function tileList(box,z){
-    const [w,s,e,n]=box,scale=2**z;
-    if(!box.every(Number.isFinite)||w>=e||s>=n||w< -180||e>180||s< -latLimit||n>latLimit)return null;
-    const x0=clamp(Math.floor((w+180)/360*scale),0,scale-1),x1=clamp(Math.ceil((e+180)/360*scale)-1,0,scale-1);
+    if(!Array.isArray(box)||box.length!==4||!box.every(Number.isFinite))return null;
+    let [w,s,e,n]=box;const scale=2**z;
+    if(w>=e||s>=n||s>=latLimit||n<=-latLimit)return null;
+    // Limit to a single world; retain unwrapped longitude for drawing across 180°.
+    if(e-w>360){const centre=(w+e)/2;w=centre-180;e=centre+180;}
+    s=Math.max(s,-latLimit);n=Math.min(n,latLimit);
+    const x0=Math.floor((w+180)/360*scale),x1=Math.ceil((e+180)/360*scale)-1;
     const y0=clamp(Math.floor(yAt(n)*scale),0,scale-1),y1=clamp(Math.ceil(yAt(s)*scale)-1,0,scale-1);
     if((x1-x0+1)*(y1-y0+1)>48)return null;
-    const out=[];for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)out.push({z,x,y,k:key(z,x,y)});return out;
+    const out=[];
+    for(let raw=x0;raw<=x1;raw++)for(let y=y0;y<=y1;y++){
+      const x=((raw%scale)+scale)%scale;
+      out.push({z,x,y,k:key(z,x,y),shift:(raw-x)/scale*360});
+    }
+    return out;
   }
   function pathsFor(t,bytes){
     const scale=2**t.z,west=t.x/scale*360-180,north=latAt(t.y/scale);
@@ -322,7 +374,7 @@
     }).catch(e=>{lastError=String(e?.message||e).slice(0,100);console.warn('Overture tile',t.k,lastError);failed.set(t.k,Date.now()+30000);while(failed.size>100)failed.delete(failed.keys().next().value);}).finally(()=>{pending.delete(t.k);refresh();}));
   }
   function viewport(box,w,info){
-    const width=box[2]-box[0];if(!(width>0)||!(w>0))return null;
+    const width=Math.min(360,box[2]-box[0]);if(!(width>0)||!(w>0))return null;
     let z=clamp(Math.ceil(Math.log2(360*w/(256*width))),info.min,info.max),list;
     while(z>=info.min&&!(list=tileList(box,z)))z--;
     return list?.length?list:null;
@@ -356,7 +408,7 @@
       const list=ready(box,w);if(!list)return false;
       // Precompute all transforms before touching the canvas: all-or-nothing fallback.
       const prepared=list.map(t=>{
-        const scale=2**t.z,west=t.x/scale*360-180,east=(t.x+1)/scale*360-180,north=latAt(t.y/scale),south=latAt((t.y+1)/scale);
+        const scale=2**t.z,west=t.x/scale*360-180+t.shift,east=(t.x+1)/scale*360-180+t.shift,north=latAt(t.y/scale),south=latAt((t.y+1)/scale);
         const o=project({lon:west,lat:north}),u=project({lon:east,lat:north}),v=project({lon:west,lat:south});
         const a=(u.x-o.x)/(east-west),b=(u.y-o.y)/(east-west),c=(v.x-o.x)/(south-north),d=(v.y-o.y)/(south-north);
         if(![a,b,c,d,o.x,o.y].every(Number.isFinite)||Math.abs(a*d-b*c)<1e-12)throw Error('projection');
@@ -384,12 +436,13 @@
     const z=await metadata(),dy=0.045,dx=dy/Math.cos(p.lat*deg),box=[p.lon-dx,p.lat-dy,p.lon+dx,p.lat+dy];
     const items=[];
     for(let i=Math.max(z.min,z.max-3);i<=z.max;i++){const l=tileList(box,i);if(!l)throw Error('area exceeds download limit');items.push(...l);}
-    if(items.length>90)throw Error('area exceeds download limit');
+    const unique=[...new Map(items.map(t=>[t.k,t])).values()];
+    if(unique.length>90)throw Error('area exceeds download limit');
     let done=0;
-    for(const t of items){const r=await tileBytes(t.z,t.x,t.y);decode(r.bytes,()=>{});if(!r.saved)throw Error('device storage unavailable or full');progress(++done,items.length);}
-    for(const t of items)if(!(await cached(t.k)))throw Error('offline area exceeds cache budget');
+    for(const t of unique){const r=await tileBytes(t.z,t.x,t.y);decode(r.bytes,()=>{});if(!r.saved)throw Error('device storage unavailable or full');progress(++done,unique.length);}
+    for(const t of unique)if(!(await cached(t.k)))throw Error('offline area exceeds cache budget');
     return {tiles:done,box,minZoom:Math.max(z.min,z.max-3),maxZoom:z.max};
   }
   async function clearSaved(){await cacheQueue;return typeof caches!=='undefined'&&caches.delete(CACHE);}
-  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range,pathsFor,filterTile}};
+  window.SailHackOverture={config:CONFIG,draw,saveArea,clearSaved,status:()=>status,setRedraw:fn=>{notify=fn;},test:{tileID,header,directory,entry,geometry,decode,tileList,latAt,yAt,metadata,tileBytes,viewport,coverage,range,pathsFor,filterTile,rangeStream}};
 })();

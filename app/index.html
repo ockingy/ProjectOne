@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Changed an inline script in this file? Run: node tools/csp.mjs (updates the script hashes below, or the app won't start) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-ACno8NFqcs2vkMWLxKQ/7xlnwN9BhHuy0C5J2P/031w='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p2EDKnxSMosefVd+FvOTsySQWCbQd3yNwf3yGjRIygw=' 'sha256-bOyutRaqf4ex40NSCXByIyrpPc8KACY0aMw9vksgMN4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.sailhack.com https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#06121f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -502,7 +502,7 @@ html.signed #gate{display:none}
   </div>
   <div class="mapwrap"><canvas id="viewCanvas"></canvas><div id="exploreTools" hidden>
   <div class="exRow"><select id="exPlace" aria-label="Go to venue"><option value="">All venues</option></select>
-  <button id="exUK">UK &amp; IE</button><button id="exLoad">Load replay</button><input type="file" id="exFile" accept=".json,application/json" hidden></div>
+  <button id="exUK">UK &amp; IE</button><button id="exWorld" hidden>WORLD</button><button id="exLoad">Load replay</button><input type="file" id="exFile" accept=".json,application/json" hidden></div>
   <div class="exRow" id="exTimeline" hidden><output id="exClock"></output><input type="range" id="exTime" min="0" aria-label="Historical time"></div>
   <div id="exStatus"></div>
 </div>
@@ -2264,19 +2264,42 @@ function mergeDetails(list){
   return browse.combined={places:list.flatMap(d=>d.places).sort((a,b)=>a.r-b.r),pois:list.flatMap(d=>d.pois),
     built:list.flatMap(d=>d.built),roads:list.flatMap(d=>d.roads)};
 }
+// International destinations are map shortcuts, not venue/model assignments.
+const WORLD_REGIONS=[
+  ['world','World',0,0,0],['europe','Europe',48,12,3500000],
+  ['north-america','North America',40,-100,6200000],['south-america','South America',-18,-60,6500000],
+  ['africa','Africa',0,20,6500000],['asia','Asia',35,95,7000000],['oceania','Australia & Oceania',-25,155,5500000],
+  ['garda','Lake Garda',45.72,10.75,45000],['sydney','Sydney Harbour',-33.85,151.25,15000],
+  ['auckland','Auckland',-36.84,174.82,25000],['san-francisco','San Francisco Bay',37.81,-122.39,45000],
+  ['chesapeake','Chesapeake Bay',38.6,-76.4,200000],['quiberon','Quiberon',47.55,-3.05,35000],
+  ['ijsselmeer','IJsselmeer',52.75,5.4,85000],['cape-town','Cape Town',-33.91,18.43,30000],
+  ['hong-kong','Hong Kong',22.28,114.18,30000],['fiji','Fiji',-17.75,178.1,220000]
+];
+const globalBrowse=()=>typeof lay==='function'&&lay('land')&&lay('overture');
+const wrapBrowseLon=x=>((x+180)%360+360)%360-180;
+function worldBrowseSpan(w,h){return Math.min(w,h)*111195*Math.max(360/Math.max(1,w),170.10225756/Math.max(1,h));}
 function browseBox(p,span,w,h){
   const metres=span/Math.min(w,h),dy=h*metres/222390,dx=w*metres/(222390*Math.cos(p.lat*D2R));
   return [p.lon-dx,p.lat-dy,p.lon+dx,p.lat+dy];
 }
 function moveBrowse(f,x,y,dx=0,dy=0){
   const cv=$('viewCanvas'),w=cv.clientWidth,h=cv.clientHeight;
-  const before=browse.span,next=Math.min(1600000,Math.max(350,before/f));
+  if(!w||!h||!Number.isFinite(f)||f<=0||!browse.centre)return;
+  const global=globalBrowse(),before=browse.span,next=Math.min(global?40075000:1600000,Math.max(350,before/f));
   const q=browse.centre,scale=111195*Math.min(w,h);
-  const lat=Math.max(47,Math.min(63,q.lat-(((y??h/2)-h/2)*(before-next)-dy*before)/scale));
-  const lon=Math.max(-14,Math.min(5,q.lon+(((x??w/2)-w/2)*(before-next)-dx*before)/(scale*Math.cos(q.lat*D2R))));
+  const lat=Math.max(global?-80:47,Math.min(global?80:63,q.lat-(((y??h/2)-h/2)*(before-next)-dy*before)/scale));
+  const rawLon=q.lon+(((x??w/2)-w/2)*(before-next)-dx*before)/(scale*Math.cos(q.lat*D2R));
+  const lon=global?wrapBrowseLon(rawLon):Math.max(-14,Math.min(5,rawLon));
   browse.centre={lat,lon};browse.span=next;browse.pick=null;browse.dirty=true;renderNow();
 }
 function locateBrowse(id){
+  const region=globalBrowse()&&id?.startsWith('world:')&&WORLD_REGIONS.find(v=>v[0]===id.slice(6));
+  if(region){
+    const cv=$('viewCanvas');
+    browse.centre={lat:region[2],lon:region[3]};
+    browse.span=region[4]||worldBrowseSpan(cv.clientWidth||380,cv.clientHeight||500);
+    browse.pin=null;browse.lastId=id;$('exPlace').value=id;browse.pick=null;browse.dirty=true;renderNow();return;
+  }
   const e=venueIdx?.venues.find(v=>v.id===id);
   const [a,b,c,d]=e?.bbox||[-11,49,2.4,61.6];
   browse.centre=id==='brightlingsea'?{lon:1.01,lat:51.8}:id==='solent'?{lon:-1.207,lat:50.77}:{lon:(a+c)/2,lat:(b+d)/2};
@@ -2293,7 +2316,7 @@ function showBrowse(on,redraw=true){
     if(!venueIdx) vGet('index.json',false).then(d=>{venueIdx=d;browse.dirty=true;renderNow()}).catch(()=>setText($('exStatus'),'Connect once to load venue maps'));
     if(!browse.centre){
       if(fixFresh())browse.centre={lat:fix.lat,lon:fix.lon};
-      else return locateBrowse(venue?.id||'brightlingsea');
+      else return locateBrowse(venue?.id||(globalBrowse()?'world:world':'brightlingsea'));
     }
   }
   if(redraw)renderNow();
@@ -2367,12 +2390,21 @@ function drawBrowseField(ctx,points,project,w,h,span,target=browse){
 }
 function renderBrowse({ctx,cv,dpr,w,h,hc,col}){
   const entries=venueIdx?.venues||[];
-  if(browse.index!==entries&&entries.length){
-    browse.index=entries;
-    const prior=$('exPlace').value||browse.lastId||'';
-    $('exPlace').replaceChildren(new Option('All venues',''));
-    for(const e of [...entries].sort((a,b)=>a.name.localeCompare(b.name)))$('exPlace').append(new Option(e.name,e.id));
-    $('exPlace').value=prior;
+  const global=globalBrowse();
+  $('exWorld').hidden=!global;
+  if(browse.index!==venueIdx?.venues||browse.global!==global){
+    browse.index=venueIdx?.venues;browse.global=global;
+    const prior=browse.lastId||$('exPlace').value||'';
+    const select=$('exPlace');select.replaceChildren(new Option('UK & Ireland',''));
+    if(global){
+      const group=document.createElement('optgroup');group.label='Worldwide map';
+      for(const r of WORLD_REGIONS)group.append(new Option(r[1],'world:'+r[0]));
+      select.append(group);
+    }
+    const group=document.createElement('optgroup');group.label='Local sailing venues';
+    for(const e of [...entries].sort((a,b)=>a.name.localeCompare(b.name)))group.append(new Option(e.name,e.id));
+    if(entries.length)select.append(group);
+    select.value=prior;if(select.selectedIndex<0)select.value='';
   }
   $('vZoom').hidden=false;zoomUI($('vZoom'),1,'');
   const span=browse.span,centre=browse.centre,k=Math.min(w,h)/span;
@@ -2382,13 +2414,13 @@ function renderBrowse({ctx,cv,dpr,w,h,hc,col}){
   const project=p=>S2(toXY(p,ref)),onScreen=(p,m)=>p.x>m&&p.x<w-m&&p.y>m&&p.y<h-m;
   const args={ctx,dpr,w,h,k,cx,cy,O,ux,uy,S2,ref,hc,col,onScreen,span};
   const box=browseBox(centre,span,w,h);
-  const near=visibleVenues(box,entries);
+  const near=span<=1600000?visibleVenues(box,entries):[];
   const overture=overtureBase(ctx,box,project,w,h,hc);
   if(span<=40000)drawVenue({...args,exploring:true,overture});
-  else if(!overture)drawUK({...args,far:1});
+  else if(!overture&&(!global||(box[0]<5&&box[2]>-14&&box[1]<63&&box[3]>47)))drawUK({...args,far:1});
   const sample=browse.pack?null:mapSamples(near);
   drawBrowseField(ctx,sample?sample.points:browse.points,project,w,h,span);
-  if(span>30000)drawVenueDots({...args,racing:false,exploring:true});
+  if(span>30000&&span<=1600000)drawVenueDots({...args,racing:false,exploring:true});
   const picked=browse.drawn.find(q=>q.p===browse.pick);
   let label='';
   if(picked){
@@ -2399,10 +2431,10 @@ function renderBrowse({ctx,cv,dpr,w,h,hc,col}){
   if(picked?.p.step)label+=' · '+waterText(picked.p);
   if(browse.pack&&browse.pin&&!browse.pick)label='Selected cell dry or unavailable';
   const source=browse.pack?'Replay · red 50/100 m · amber uncertain · violet ~1.5 km':
-    sample.stamp?'Sample '+sample.stamp+' · violet ~1.5 km':'Sample · zoom to a coastal venue or load a pack';
+    sample.stamp?'Sample '+sample.stamp+' · violet ~1.5 km':global?'Worldwide map · tide only at supported venues':'Sample · zoom to a coastal venue or load a pack';
   setText($('exStatus'),(label?(browse.pack?'Replay · ':'Sample · ')+label:source)+' · '+browse.drawn.length+' arrows · experimental');
   ctx.textAlign='right';ctx.font='bold 10px system-ui';ctx.fillStyle=col.muted;
-  const bar=[1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000,50000,100000].filter(x=>x*k<78).pop()||10;
+  const bar=[1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000,50000,100000,200000,500000,1000000,2000000,5000000].filter(x=>x*k<78).pop()||10;
   ctx.fillRect(w-10-bar*k,h-29,bar*k,2);ctx.fillText((bar>=1000?bar/1000+' km':bar+' m')+' · N ↑',w-10,h-38);
   if(!overture)ctx.fillText('© OpenStreetMap · Natural Earth · EA · Copernicus Marine',w-8,h-9,w-14);
   overtureCredit(ctx,w,h,hc,overture);
@@ -2448,6 +2480,9 @@ function renderView(c, rem, up, motion){
   const hc = !!S.contrast;
   const locked=T.running||RC.leg!=='PRE';
   $('exToggle').hidden=locked;
+  const worldButton=$('vZoom').querySelector('[data-z="uk"]');
+  const worldMode=!locked&&globalBrowse();
+  setText(worldButton,worldMode?'WORLD':'UK');worldButton.setAttribute('aria-label',worldMode?'Explore worldwide map':'Zoom out to the whole UK');
   if(locked&&browse.open)showBrowse(false,false);
   if(browse.open){
     const key=[w,h,dpr,hc,landVer,detVer,venueIdx?.venues.length,!!ukOut,Math.floor(now/1500)].join('|');
@@ -3372,6 +3407,7 @@ function pinchPan(cv, {zoom, pan}){
 $('exToggle').onclick=()=>showBrowse(!browse.open);
 $('exPlace').onchange=e=>locateBrowse(e.target.value);
 $('exUK').onclick=()=>locateBrowse('');
+$('exWorld').onclick=()=>locateBrowse('world:world');
 $('exTime').oninput=e=>setBrowseTime(+e.target.value);
 $('exLoad').onclick=()=>{
   if(!browse.pack)return $('exFile').click();
@@ -3395,6 +3431,7 @@ zoomButtons($('vZoom'), () => browse.open ? .5 : view.uz, z => {
     return moveBrowse(z/.5);
   }
   view.touchT = Date.now();
+  if(z==='uk'&&globalBrowse()&&!T.running&&RC.leg==='PRE'){showBrowse(true,false);return locateBrowse('world:world');}
   if (z === 'uk') view.ukGo = true; else { view.uz = z; if (z === 1) view.ctrW = null; }
   renderNow();
 }, zClampR);

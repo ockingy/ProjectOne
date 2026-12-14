@@ -6,7 +6,7 @@ const code=html.split('/* race browse:begin */')[1].split('/* race browse:end */
 function harness(extra={}){
   const args={D2R:Math.PI/180,renderNow:()=>{},$:()=>({clientWidth:800,clientHeight:400}),
     intersectsMap:([w,s,e,n],[l,b,r,t])=>w<=r&&e>=l&&s<=t&&n>=b,...extra};
-  return Function(...Object.keys(args),code+';return {browse,moveBrowse,mapVenues,mergeDetails,mapSamples,visibleVenues,browseBox,drawBrowseField}')(...Object.values(args));
+  return Function(...Object.keys(args),code+';return {browse,moveBrowse,mapVenues,mergeDetails,mapSamples,visibleVenues,browseBox,drawBrowseField,locateBrowse,worldBrowseSpan}')(...Object.values(args));
 }
 test('pan across venue boundaries without changing the saved map',()=>{
   const entries=[{id:'a',bbox:[0,50,1,52],dv:'1'},{id:'b',bbox:[1,50,2,52],dv:'1'},{id:'c',bbox:[3,50,4,52]}];
@@ -48,4 +48,23 @@ test('exploration is locked out when timing or racing and has no access to live 
   assert.match(html,/const locked=T.running\|\|RC.leg!=='PRE'/);
   assert.match(html,/if\(locked&&browse.open\)showBrowse\(false,false\)/);
   assert.doesNotMatch(code,/tideNow|layDirs|sdoc|streamLoad|saveVenue|localStorage|latest\.json/);
+});
+
+test('world exploration moves beyond UK limits and wraps longitude without moving the race course',()=>{
+  const h=harness({lay:()=>true});
+  h.browse.centre={lat:-33.85,lon:151.25};h.browse.span=8000;
+  h.moveBrowse(1,null,null,-200,100);
+  assert.ok(h.browse.centre.lat<0&&h.browse.centre.lon>151);
+  h.browse.centre={lat:0,lon:179.9};h.browse.span=1000000;
+  h.moveBrowse(1,null,null,-200,0);
+  assert.ok(h.browse.centre.lon< -170&&h.browse.centre.lon>=-180);
+  h.moveBrowse(.001);assert.equal(h.browse.span,40075000);
+  assert.ok(h.worldBrowseSpan(380,500)>10000000);
+});
+test('world shortcuts do not require local venue metadata',()=>{
+  const select={value:''};
+  const h=harness({lay:()=>true,$:id=>id==='exPlace'?select:{clientWidth:380,clientHeight:500}});
+  h.locateBrowse('world:sydney');assert.equal(h.browse.centre.lat,-33.85);assert.equal(h.browse.centre.lon,151.25);
+  h.locateBrowse('world:world');assert.equal(h.browse.centre.lat,0);assert.ok(h.browse.span>10000000);
+  assert.equal(select.value,'world:world');
 });
