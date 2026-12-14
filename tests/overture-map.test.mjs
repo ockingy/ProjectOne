@@ -44,11 +44,12 @@ test('MVT reads polygon holes and lines; unrelated layers never become land',()=
   assert.equal(decoded.water.length,1);assert.deepEqual(plain(decoded.lines[0].paths[0]),[[1,1],[4,1]]);
   assert.throws(()=>m.geometry(Uint8Array.from([9,0,0]),3));
 });
-test('tile enumeration works in UK and southern hemisphere; unsupported polar or dateline boxes fall back',()=>{
+test('tile enumeration works in UK and southern hemisphere; wrap the dateline and clip at Mercator limits',()=>{
   for(const box of [[.95,51.78,1.07,51.83],[151.15,-33.9,151.27,-33.8]]){
     const t=m.tileList(box,12);assert.ok(t.length>0);assert.ok(t.every(q=>q.x>=0&&q.y>=0&&q.x<4096&&q.y<4096));
   }
-  assert.equal(m.tileList([179,0,181,1],13),null);assert.equal(m.tileList([-1,85,1,86],13),null);
+  const wrap=m.tileList([179,0,181,1],7);assert.ok(wrap.some(t=>t.x===127&&t.shift===0));assert.ok(wrap.some(t=>t.x===0&&t.shift===360));
+  assert.ok(m.tileList([-1,85,1,86],7).length);assert.equal(m.tileList([-1,86,1,89],7),null);
   assert.equal(m.tileList([-180,-80,180,80],13),null);
 });
 test('fallback is opt-in before production, legacy hydro and survey inputs remain separate',()=>{
@@ -140,4 +141,13 @@ test('filter keeps geometry when MVT name arrives after feature and strips attri
   assert.ok(out.length<bytes.length);
   assert.deepEqual(plain(m.decode(out)),plain(m.decode(bytes)));
   await assert.rejects(m.filterTile(bytes.subarray(0,bytes.length-1),1),/truncated/);
+});
+
+test('global view clips to one world and uses valid wrapped tile IDs',()=>{
+  const list=m.viewport([-200,-150,200,150],380,{min:0,max:13});
+  assert.ok(list.length>0&&list.length<=48);
+  assert.ok(list.every(t=>t.x>=0&&t.x<2**t.z&&t.y>=0&&t.y<2**t.z));
+  const west=m.tileList([-181,-1,-179,1],7);
+  assert.ok(west.some(t=>t.x===127&&t.shift===-360));
+  assert.ok(west.some(t=>t.x===0&&t.shift===0));
 });
