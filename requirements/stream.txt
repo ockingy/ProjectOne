@@ -255,7 +255,7 @@ google-crc32c==1.9.0 \
     --hash=sha256:fb63a8d7fa2e95dcff1ca16af2f4d88b526fa5ff72d1696285884ac2d49b6963 \
     --hash=sha256:fbef61a3794e011c65fb4396a196cf123a7f474fe5a443db8e5dd7d751b9e6d4
     # via zarr
-h5netcdf==1.8.3 \
+h5netcdf[h5py]==1.8.3 \
     --hash=sha256:767a61acaf0a2a2a99937ecd92c496c78dd54ad207b693c57211c466a975c75b \
     --hash=sha256:95b5d1972894a28f3237aa6497fd34d365610c22880803c2640b0b49dcae85da
     # via copernicusmarine
@@ -1043,9 +1043,9 @@ urllib3==2.8.0 \
     # via
     #   botocore
     #   requests
-xarray==2026.9.0 \
-    --hash=sha256:6abc69694c22fa1f0fb2f357ff4e41d88beb4477ed71091f944b7dbf67ed54fe \
-    --hash=sha256:fe349fa871628b1a0a5217af3fe1283a2862d5485156e6eda354fffb81c3bb7c
+xarray==2026.12.0 \
+    --hash=sha256:1daa1b3e66faf64499048192d11c5e636e76c20ffa396ff25d9cad93232a3e89 \
+    --hash=sha256:3fd23e27b7eb5d61d49db8fd6aa533338b97432984969ca39df2c2af9f18e78d
     # via
     #   -r stream.in
     #   copernicusmarine
